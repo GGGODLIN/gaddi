@@ -246,9 +246,10 @@ for (const mode of [
       });
       const before = await boxes(block);
       await page.clock.runFor(2000);
-      await code.getByRole("button").click();
+      // Named: the fork's code block also holds a Wrap long lines toggle.
+      await button.click();
       await expect(code).toHaveAttribute("data-copied", "");
-      await expect(code.getByRole("button")).not.toHaveAttribute("data-copied");
+      await expect(code.getByRole("button", { name: en["copyable.done"] })).not.toHaveAttribute("data-copied");
       expect(await copied(page)).toEqual([CODE]);
       expect(await boxes(block)).toEqual(before);
       await page.clock.runFor(800);
