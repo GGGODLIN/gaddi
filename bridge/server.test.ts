@@ -234,6 +234,7 @@ function cfg(overrides: Partial<Config> = {}): Config {
     pollIdleMs: 12_000,
     notifyDelayMs: 30_000,
     notifyDescription: false,
+    pushWords: false,
     cacheWarnSeconds: 300,
     readLines: 200,
     transcript: true,
@@ -289,6 +290,7 @@ function cfg(overrides: Partial<Config> = {}): Config {
     inside: false,
     sendProtocol: false,
     walky: true,
+    doorAllowed: true,
     walkyPairLimit: 12,
     projectFiles: true,
     skipServe: false,
@@ -2237,7 +2239,7 @@ describe("open routes — every /api route but health and pair asks the pairing 
     expect(crewGate("read", cfg(), crewDeviceOf(forwarded))).toEqual({ ok: true });
     expect(crewGate("read", cfg({ deviceHeader: "x-device", deviceAllowlist: [] }), null)).toEqual({ ok: true });
     // And the dispatch closure is the one that asks it, with no `guard` and no pairing store in it.
-    const at = src.indexOf("dispatch: async (req, url, from) => {");
+    const at = src.indexOf("dispatch: async (req, url, from, client) => {");
     expect(at).toBeGreaterThan(0);
     const dispatch = src.slice(at, src.indexOf("\n    },\n", at));
     expect(dispatch).toContain("crewGate(level, cfg, device)");
@@ -3574,7 +3576,7 @@ describe("muxConfigBody — the capability declaration, as the phone reads it", 
     const adapter = herdrMuxFactory.create({ endpoint: "/tmp/none.sock", timeoutMs: 100, options: {} });
     const wire = muxConfigBody(withWorktreeCapability(adapter, { git: "/usr/bin/git" }));
     // The controls of a durable program (M51 spec 08, M53 spec 05) are the program's to declare, never Herdr's.
-    const program = new Set(["steerTurn", "abortTurn", "starters", "renameSpace", "programActions", "programHistory", "reopenConversation"]);
+    const program = new Set(["sendTurn", "steerTurn", "abortTurn", "starters", "renameSpace", "programActions", "programHistory", "reopenConversation"]);
     // Since M81 the bridge makes a worktree with git and Herdr opens it as a space: `createWorktree` is
     // lifted from `createSpace` by the wrapper above.
     for (const cap of MUX_CAPABILITIES) expect({ cap, on: wire.capabilities[cap] }).toEqual({ cap, on: !program.has(cap) });
@@ -3958,7 +3960,7 @@ describe("the host gate — `?host=` selects among enrolled members and nothing 
     // The load-bearing claim: `?h=laptop` + `w1:p1` must never be served the DESK's `w1:p1`, and
     // pane ids collide across machines, so a fall-through here is a cross-host write.
     //
-    // All THIRTY-SEVEN session-scoped route handlers (tab create, workspace create, launch, this host's
+    // All THIRTY-EIGHT session-scoped route handlers (tab create, workspace create, launch, this host's
     // launcher rows, this host's folder list and a star on it, one journal blob, a reply deliverable, a
     // Claude subagent transcript, a
     // dev-server port probe (ADR 9007), the Claude commands a pane would load (ADR 9009), a workspace's
@@ -3971,17 +3973,18 @@ describe("the host gate — `?host=` selects among enrolled members and nothing 
     // read that checks a typed line before it runs (ADR 0095, amendment), and a durable program's
     // conversation list and the items or reopen of one (M53 spec 11), and Sent's read and its two
     // writes, served by one function with one resolve for the read and one for the writes (ADR 0107),
-    // and the New page's folder browser (#467), and a session's walky talky off switch (M89 spec 04), and the two routes of this machine's "Worktree folder" setting (ADR 0093, note of 2026-11-13), and
+    // and the New page's folder browser (#467) and its Folder field completion, and a session's walky talky off switch (M89 spec 04), and the two routes of this machine's "Worktree folder" setting (ADR 0093, note of 2026-11-13), and
     // this machine's accounts, one resolve for the read and one for the two writes (M101), and an
     // answer to an ask by id, the hook hold card's tap on a member's pane (M56 spec 12)) reach their runtime through the caller's resolver and
     // nothing else. One of them, the launcher rows, hands the resolver the lead's merge (ADR 0127), and
     // two, the launch and the branch create, hand it the lead's row carry (ADR 0127 point 3). The project
-    // picture (ADR 0160) is one more read, resolved like a blob.
+    // picture (ADR 0160) is one more read, resolved like a blob. Taking a waiting message back also
+    // resolves the caller’s session before reading the journal.
     const carry = String.raw`undefined, leadRowCarry\(allowedLaunchers, homedir\(\)\)`;
-    expect([...src.matchAll(new RegExp(String.raw`await caller\.resolve\((?:leadRows|${carry})?\);`, "g"))]).toHaveLength(37);
+    expect([...src.matchAll(new RegExp(String.raw`await caller\.resolve\((?:leadRows|${carry})?\);`, "g"))]).toHaveLength(38);
     expect([...src.matchAll(/await caller\.resolve\(leadRows\);/g)]).toHaveLength(1);
     expect([...src.matchAll(new RegExp(String.raw`await caller\.resolve\(${carry}\);`, "g"))]).toHaveLength(2);
-    // Exactly eight `registry.get(` calls remain, and each is a sanctioned one, named here rather
+    // Exactly nine `registry.get(` calls remain, and each is a sanctioned one, named here rather
     // than exempted: assembling THIS collie's own snapshot body; `localRuntime`, the single
     // "(session) → runtime, or 404" helper both callers share; `/api/config`, which reports THIS
     // collie's own multiplexer (M10/06) and is not session-scoped at all; `/api/mux/logo.svg`,
@@ -3997,9 +4000,11 @@ describe("the host gate — `?host=` selects among enrolled members and nothing 
     // swept body instead, exactly as `bridge/crew/notify.ts` does, and writes to no terminal at all;
     // and the hot intent after an input FORWARDED to a member, which tightens THIS collie's primary
     // engine because the sweep that brings the member's answer back rides its tick (CREW_PROTOCOL.md
-    // §10.1). It runs after the forward has answered and writes nothing. A NINTH would be a route
-    // reaching past the gate.
-    expect([...src.matchAll(/registry\.get\(/g)]).toHaveLength(8);
+    // §10.1). It runs after the forward has answered and writes nothing; and a control token's start
+    // (M109 spec 05, ADR 0189), which is THIS machine's primary session by design: its route refuses
+    // `?host=` and every other query before it runs, so there is no member to resolve. A TENTH would be
+    // a route reaching past the gate.
+    expect([...src.matchAll(/registry\.get\(/g)]).toHaveLength(9);
     // The mux read is a read of a LOCAL session (the primary unless `?session=` names one, M55), never
     // `?host=`, because a peer's capabilities are its own business and reach the lead over the crew
     // API, never out of this registry.
@@ -6460,9 +6465,10 @@ describe("journalRefOf — which session the history and chat routes read", () =
   // reported ref and every case above still passes while the resumed session goes unread again.
   test("every journal route reads the ref journalRefOf settles on, never the reported one", () => {
     const src = readFileSync(join(import.meta.dir, "server.ts"), "utf8");
-    // history, chat, the reply-file read (ADR 9006), the subagent transcript read and the pins (M90),
-    // each handing discovery the hints built for the pane (screen and argv)
-    expect([...src.matchAll(/journalRefOf\(adapter, pane, panes, await discoveryHints\(/g)]).toHaveLength(5);
+    // history, chat, the reply-file read (ADR 9006), the subagent transcript read, the pins (M90) and the take-back of a waiting message (it
+    // reads the session log to check the queue came back), each handing discovery the hints built for the
+    // pane (screen and argv)
+    expect([...src.matchAll(/journalRefOf\(adapter, pane, panes, await discoveryHints\(/g)]).toHaveLength(6);
     expect(src).not.toMatch(/pane\.agentSession \?\?/);
   });
 });

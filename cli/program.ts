@@ -1,5 +1,6 @@
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 
 import { Command as Program, CommanderError } from "commander";
 
@@ -17,7 +18,7 @@ import {
   CONFIG_SUBCOMMANDS,
   type ConfigDeps,
 } from "./config.ts";
-import { collieVersion, loadContext } from "./context.ts";
+import { collieVersion, listInstancesOnDisk, loadContext, resolveHome, type CliContext } from "./context.ts";
 import {
   cmdHooks,
   cmdHooksInstall,
@@ -25,9 +26,11 @@ import {
   cmdHooksUninstall,
   type HooksDeps,
   HOOKS_SUBCOMMANDS,
+  resolveHookCommand,
 } from "./hooks.ts";
 import { lifecycleDeps, updateDeps } from "./deps.ts";
 import { cmdDoctor, doctorDeps } from "./doctor.ts";
+import { cmdDoor, DOOR_USAGE } from "./door.ts";
 import { chooseDoctorInstanceHere } from "./doctor-instance.ts";
 import { cmdDocs, cmdSkill } from "./docs.ts";
 import {
@@ -120,6 +123,7 @@ import { realExec, realFiles } from "./sys.ts";
 import { HOST } from "../bridge/host.ts";
 import { cmdSupervise, realSuperviseDeps } from "./task-scheduler.ts";
 import { cmdApplyUpdate, cmdUpdate } from "./update.ts";
+import { cmdToken, TOKEN_SUBCOMMANDS, TOKEN_USAGE, type TokenDeps } from "./token.ts";
 import {
   askPaneKind,
   askPanePlace,
@@ -133,11 +137,16 @@ import {
   cmdWalkySend,
   cmdWalkyStatus,
   cmdWalkyWho,
+  paneNotProvenShell,
+  type PanePlace,
   WALKY_SUBCOMMANDS,
   type WalkyDeps,
 } from "./walky.ts";
-import { apiHelp, cmdApi, declaredOperations, type ApiDeps } from "./api.ts";
-import { cmdHill, cmdHillClear, cmdHillList, cmdHillPost, cmdHillState, cmdHillOn, cmdHillStatus, cmdHillSwitch, cmdHillWithdraw, HILL_SUBCOMMANDS, hillPostHelp, type HillDeps } from "./hill.ts";
+import { apiHelp, cmdApi } from "./api.ts";
+import { cmdMcp, MCP_USAGE } from "./mcp.ts";
+import { ASK_HELP, cmdAskCancel, cmdAskStatus, cmdWalkyAsk, cmdWalkyAsks, namesAnAsk } from "./ask.ts";
+import { type BeaconAsksDeps, runBeaconAsks, socketAsk } from "./beacon-asks.ts";
+import { ASKS_SUBCOMMANDS, ASKS_WHAT, cmdAsks, cmdHillClear, cmdHillOn, cmdHillState, cmdHillSwitch, cmdOldHill, type HillDeps } from "./hill.ts";
 import { cmdTrickView, viewTopLines, type ViewDeps } from "./trick-view.ts";
 import { cmdTricks, cmdTricksOn, cmdTricksStatus, cmdTricksSwitch, TRICKS_SUBCOMMANDS } from "./tricks-switch.ts";
 import { cmdUpdateCheck, updateCheckDeps, wantsCheck } from "./update-check.ts";
@@ -266,6 +275,29 @@ function pairingDeps(io: Io): PairingDeps {
 }
 
 /**
+ * The token verbs' seams (cli/token.ts): the context, the state folder made privately, the audit trail,
+ * and the pane check every verb asks: `paneNotProvenShell` over the bridge's placement of this pane.
+ */
+function tokenDeps(io: Io): TokenDeps {
+  const ctx = loadContext(io.err);
+  return {
+    ctx,
+    io,
+    // token.ts hands it `ctx.stateDir` only: the state folder, a private root.
+    mkdirPrivate: (path) => realFiles.mkdirp(path, 0o700),
+    appendAudit: (line) => appendFileSync(join(ctx.stateDir, "audit.log"), `${line}\n`, { mode: 0o600 }),
+    paneCheck: async () => {
+      let place: PanePlace = { kind: "unknown" };
+      const refuse = await paneNotProvenShell(ctx.env, async () => {
+        place = await askPanePlace(walkyDeps(io));
+        return place.kind;
+      });
+      return { refuse, place };
+    },
+  };
+}
+
+/**
  * The push verbs' seams: the resolved context and the output seam, nothing else. The subscription
  * store is read and written by `bridge/push.ts` — the CLI holds no second parser for it.
  */
@@ -348,9 +380,9 @@ function skillDeps(io: Io): SkillDeps {
  * question IS the consent (ADR 0029).
  */
 /** `walky`: the context and the filesystem (the socket checks), stdin for a body, and the socket itself. */
-function walkyDeps(io: Io): WalkyDeps {
+function walkyDeps(io: Io, ctx: CliContext = loadContext(io.err)): WalkyDeps {
   return {
-    ctx: loadContext(io.err),
+    ctx,
     files: realFiles,
     uid: process.getuid?.(),
     io,
@@ -361,60 +393,34 @@ function walkyDeps(io: Io): WalkyDeps {
   };
 }
 
-/** `api` (M105): the state dir, the files that vouch for the socket, and the socket itself. */
-function apiDeps(io: Io): ApiDeps {
-  return { io };
-}
-
-/** `hill` (M96): walky's own deps, since the hill speaks over the walky socket. */
+/** `asks` and `walky ask` (M96, ADR 0179): walky's own deps, since asks speak over the walky socket. */
 function hillDeps(io: Io): HillDeps {
   // The person's verbs ask what this pane runs, as `collie trick on` does.
   return { ...walkyDeps(io), paneKind: () => askPaneKind(walkyDeps(io)) };
 }
 
-/** The sub-verbs of `hill` (M96). `post --help` prints the usage and the rules an agent reads first. */
-const HILL_TREE: readonly Subcommand[] = [
-  {
-    name: "post",
-    summary: "post a decision for your person: `hill post --title ... --summary ... --option <intent>=<label> --recommend <intent> --why ...`; prints its id",
-    usage: hillPostHelp,
-    run: (args, s) => cmdHillPost(hillDeps(s.io), args),
-  },
-  {
-    name: "status",
-    summary: "a decision's state, and the answer when there is one: `hill status <dc_id>`",
-    run: (args, s) => cmdHillStatus(hillDeps(s.io), args),
-  },
-  {
-    name: "withdraw",
-    summary: "take back an open decision you posted: `hill withdraw <dc_id>`",
-    run: (args, s) => cmdHillWithdraw(hillDeps(s.io), args),
-  },
-  {
-    name: "list",
-    summary: "your own decisions, open first",
-    run: (args, s) => cmdHillList(hillDeps(s.io), args),
-  },
+/** The sub-verbs of `asks` (ADR 0179): the person's own. An agent asks with `walky ask`. */
+const ASKS_TREE: readonly Subcommand[] = [
   {
     name: "clear",
-    summary: "remove every closed decision from the Hill (open ones stay): `hill clear`",
+    summary: "remove every closed ask from Asks (open ones stay): `asks clear`; `--spoken` closes the cards you answered in the session",
     run: (args, s) => cmdHillClear(hillDeps(s.io), args),
   },
   // The crew state (1.29.0): anyone reads it; the person sets it, never from an agent's pane.
   {
     name: "state",
-    summary: "the crew state (here, quiet or away) and since when; `hill state away` sets it, from your own terminal",
+    summary: "the crew state (here, quiet or away) and since when; `asks state away` sets it, from your own terminal",
     run: (args, s) => cmdHillState(hillDeps(s.io), args),
   },
-  // The Hill's switch: a file in this instance's state folder, read again by the running bridge.
+  // The switch of Asks: a file in this instance's state folder, read again by the running bridge.
   {
     name: "on",
-    summary: "switch the Hill on for this Collie (it is off until switched on)",
+    summary: "switch Asks on for this Collie (it is off until switched on)",
     run: (args, s) => cmdHillOn({ ...hillDeps(s.io), followSkill: (on) => skillFollowsSwitch(skillDeps(s.io))(on) }, args),
   },
   {
     name: "off",
-    summary: "switch the Hill off: agents and tricks cannot post, the open decisions stay",
+    summary: "switch Asks off: agents and tricks cannot ask you, the open asks stay",
     run: (args, s) => cmdHillSwitch({ ...hillDeps(s.io), followSkill: (on) => skillFollowsSwitch(skillDeps(s.io))(on) }, "off", args),
   },
 ];
@@ -448,13 +454,14 @@ const WALKY_TREE: readonly Subcommand[] = [
   },
   {
     name: "status",
-    summary: "a message's receipt: `walky status <id>`",
-    run: (args, s) => cmdWalkyStatus(walkyDeps(s.io), args),
+    summary: "a message's receipt, or an ask's state: `walky status <wt_ or ak_ id>`",
+    // The id's prefix says which: an ask (ak_) or a message (wt_). An old dc_ id gets one line (cli/ask.ts).
+    run: (args, s) => (namesAnAsk(args) ? cmdAskStatus(hillDeps(s.io), args) : cmdWalkyStatus(walkyDeps(s.io), args)),
   },
   {
     name: "cancel",
-    summary: "take back a held message you sent: `walky cancel <id>` (it stays in the inbox, not typed)",
-    run: (args, s) => cmdWalkyCancel(walkyDeps(s.io), args),
+    summary: "take back a held message you sent (`wt_`), or an ask (`ak_`, with --answered or --because <reason>)",
+    run: (args, s) => (namesAnAsk(args) ? cmdAskCancel(hillDeps(s.io), args) : cmdWalkyCancel(walkyDeps(s.io), args)),
   },
   {
     name: "off",
@@ -465,6 +472,17 @@ const WALKY_TREE: readonly Subcommand[] = [
     name: "on",
     summary: "turn this session's WalkyTalky on again",
     run: (args, s) => cmdWalkyOn(walkyDeps(s.io), args),
+  },
+  {
+    name: "ask",
+    summary: 'send one open question to your operator: `walky ask "<question>" --fact ... --option <id>=<label> --does <id>=<text>`; prints its id and card',
+    usage: () => ASK_HELP,
+    run: (args, s) => cmdWalkyAsk(hillDeps(s.io), args),
+  },
+  {
+    name: "asks",
+    summary: "the open asks this session sent (your own list; your person's verbs are `collie asks`)",
+    run: (args, s) => cmdWalkyAsks(hillDeps(s.io), args),
   },
 ];
 
@@ -556,6 +574,29 @@ function holdDeps(): HoldDeps {
     connect: netConnect,
     print: async (text) => {
       await Bun.write(Bun.stdout, `${text}\n`);
+    },
+  };
+}
+
+/** `beacon asks` (.adr/0178): like the hold, no `Io`; it prints only the one line a bridge's list makes. */
+function asksDeps(): BeaconAsksDeps {
+  const ctx = loadContext(() => {});
+  return {
+    ctx,
+    files: realFiles,
+    readStdin: () => Bun.stdin.text(),
+    uid: process.getuid?.(),
+    ask: socketAsk,
+    print: async (text) => {
+      await Bun.write(Bun.stdout, `${text}\n`);
+    },
+    // The binary the skill names for this install, so the commands in the text are the ones it already knows.
+    binary: () => {
+      try {
+        return resolveHookCommand(ctx, realLinkFs).binary;
+      } catch {
+        return "collie";
+      }
     },
   };
 }
@@ -913,7 +954,7 @@ export const COMMANDS: readonly Command[] = [
   },
   {
     name: "beacon",
-    summary: "internal: `beacon emit`, `beacon hold` and `beacon statusline`, the agent hooks Collie installs",
+    summary: "internal: `beacon emit`, `beacon hold`, `beacon asks` and `beacon statusline`, the agent hooks Collie installs",
     internal: true,
     subcommands: [
       {
@@ -926,6 +967,15 @@ export const COMMANDS: readonly Command[] = [
         name: "hold",
         summary: "internal: hold one permission request for a tap on the phone (M56 spec 12)",
         run: () => runBeaconHold(holdDeps),
+      },
+      {
+        name: "asks",
+        summary: "internal: at a prompt or a session start, put the agent's open asks next to it as context (.adr/0178)",
+        // The hook's own time limit is inside the verb; the exit ends a socket or a stdin read still pending.
+        run: async () => {
+          await runBeaconAsks(asksDeps);
+          process.exit(EXIT.OK);
+        },
       },
       {
         name: "statusline",
@@ -974,6 +1024,24 @@ export const COMMANDS: readonly Command[] = [
     ],
     // Bare or misspelt lands here, and `cmdDevices` owns that message — as `cmdCrew` does.
     run: (args, s) => cmdDevices(pairingDeps(s.io), args),
+  },
+  // ── Named client tokens (M109 spec 01, cli/token.ts) ───────────────────────
+  // Another program's way in: a name, a level and an expiry, in their own file the bridge re-reads per
+  // request. Every verb is a person's act and refuses in a pane the bridge does not prove a shell.
+  {
+    name: "token",
+    summary: `named client tokens for other programs (experimental): ${TOKEN_SUBCOMMANDS.join(", ")}`,
+    subcommands: [
+      { name: "mint", summary: "make a token: `token mint <name> --level see|read|send|control [--expires 30d|never] [--out <file>]`, or `--owner` for your own client; shown once, or written to a new owner-only file", run: (args, s) => cmdToken(tokenDeps(s.io), "mint", args) },
+      { name: "list", summary: "the client tokens: name, id, level, kind, created, last used, expires; never a secret", run: (args, s) => cmdToken(tokenDeps(s.io), "list", args) },
+      { name: "revoke", summary: "drop one token: `token revoke <name|id>`", run: (args, s) => cmdToken(tokenDeps(s.io), "revoke", args) },
+      { name: "off", summary: "refuse every client token, from the next request; paired devices are not touched", run: (args, s) => cmdToken(tokenDeps(s.io), "off", args) },
+      { name: "on", summary: "let client tokens work again", run: (args, s) => cmdToken(tokenDeps(s.io), "on", args) },
+    ],
+    run: (_args, s) => {
+      for (const line of TOKEN_USAGE) s.io.err(line);
+      return EXIT.USAGE;
+    },
   },
   // ── Push subscriptions ─────────────────────────────────────────────────────
   // Next to `devices` because it answers the same shape of question — who is registered with this
@@ -1143,7 +1211,7 @@ export const COMMANDS: readonly Command[] = [
       },
       {
         name: "propose",
-        summary: "hand a trick folder to your person: a card on the lead's Hill, nothing runs before their yes: <folder> (--json)",
+        summary: "hand a trick folder to your person: a card in the lead's Asks, nothing runs before their yes: <folder> (--json)",
         run: async (args, s) => await cmdTrickPropose(walkyDeps(s.io), args),
       },
       {
@@ -1271,23 +1339,93 @@ export const COMMANDS: readonly Command[] = [
     subcommands: WALKY_TREE,
     run: (args, s) => cmdWalky({ io: s.io }, args),
   },
-  // ── The hill (M96) ─────────────────────────────────────────────────────────
-  // An agent posts a Decision for its person over the walky socket; the answer comes back as a
-  // WalkyTalky message. Declared after `walky`, whose socket and markers it uses.
+  // ── Asks (M96, ADR 0179) ───────────────────────────────────────────────────
+  // The person's verbs for the open asks of their agents and tricks. An agent asks with `walky ask`, over
+  // the walky socket. Declared after `walky`, whose socket and markers it uses.
+  {
+    name: "asks",
+    summary: `${ASKS_WHAT} Verbs: ${ASKS_SUBCOMMANDS.join(", ")}`,
+    subcommands: ASKS_TREE,
+    run: (args, s) => cmdAsks({ io: s.io }, args),
+  },
+  // `collie hill` is gone (ADR 0179, no alias): every old verb, `--help` too, fails with one line that
+  // names the new verb. Hidden from the usage list.
   {
     name: "hill",
-    summary: `the hill, decisions an agent asks its person: ${HILL_SUBCOMMANDS.join(", ")}`,
-    subcommands: HILL_TREE,
-    run: (args, s) => cmdHill({ io: s.io }, args),
+    summary: "gone: every old verb names its new one",
+    internal: true,
+    // A parent with no children: every argv, `--help` included, reaches `run` past the help guard.
+    subcommands: [],
+    run: (args, s) => cmdOldHill({ io: s.io }, args),
   },
-  // ── The local API (M105 spec 03) ───────────────────────────────────────────
-  // EXPERIMENTAL. One verb, its help generated from the operation table. The local API answers a trick's
-  // own run (ADR 0155), so `collie api <operation>` prints one line and reads nothing in this release.
+  // ── The local door (ADR 0181) ──────────────────────────────────────────────
+  // EXPERIMENTAL, Linux only, off by default. The switch is a file the running bridge reads again within
+  // two seconds; `on` is refused in an agent's pane, as `pair` is.
+  {
+    name: "door",
+    summary: "experimental, Linux only: the local door, a socket through which a program that runs as you reaches this Collie with no pairing: on, off, status (--instance <name>)",
+    usage: () => [DOOR_USAGE],
+    // `--instance <name>` is read in `cmdDoor`, against this machine's instances, and the lane's own `.env`
+    // decides its state folder, as it does for `doctor`. The pane is asked as that lane (its sockets).
+    run: async (args, s) =>
+      cmdDoor(
+        {
+          io: s.io,
+          load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
+          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          ambient: process.env,
+          panePlace: (ctx) => askPanePlace(walkyDeps(s.io, ctx)),
+        },
+        args,
+      ),
+  },
+  {
+    name: "_door-probe",
+    summary: "internal: the local door's self-check child, for the bridge",
+    internal: true,
+    run: async (args, s) => {
+      const { runDoorProbe } = await import("../bridge/door/probe.ts");
+      return runDoorProbe(args[0], s.io.out);
+    },
+  },
+  // ── The API over HTTP (M109 spec 02) ───────────────────────────────────────
+  // EXPERIMENTAL. One verb, a client of the HTTP port with a client token (`collie token mint`), its help
+  // generated from the rights table's client rows. It reads only. The trick socket's operations (ADR 0155)
+  // are a trick's own and unchanged. `--instance <name>` is resolved as `collie door` resolves it.
   {
     name: "api",
-    summary: "experimental: the operations of the local API a trick reads with t.api; it answers a trick's own run in this release",
-    usage: () => apiHelp(declaredOperations()),
-    run: (args, s) => cmdApi(apiDeps(s.io), args),
+    summary: "experimental: read sessions, screens, chat, receipts, config, machines and events over HTTP with a client token (COLLIE_API_TOKEN or --token-file; --instance <name>)",
+    usage: () => apiHelp(),
+    run: (args, s) =>
+      cmdApi(
+        {
+          io: s.io,
+          load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
+          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          ambient: process.env,
+        },
+        args,
+      ),
+  },
+  // ── The MCP server (M109 spec 03) ──────────────────────────────────────────
+  // EXPERIMENTAL. The stdio face of `POST /api/mcp`: an MCP client starts it, it forwards each line to this
+  // machine's Collie with a client token, and stdout carries MCP messages only. It reads only, mints nothing,
+  // and runs in an agent's pane by design. `--print-config <client>` prints a client's config block.
+  {
+    name: "mcp",
+    summary: "experimental: the stdio MCP server for an agent's client, three read tools, with a client token (COLLIE_API_TOKEN or --token-file); --print-config claude|codex|opencode|gemini",
+    usage: () => [...MCP_USAGE],
+    run: (args, s) =>
+      cmdMcp(
+        {
+          io: s.io,
+          load: (instance) => loadContext(s.io.err, instance === undefined ? {} : { instance }),
+          known: () => listInstancesOnDisk(resolveHome(process.env)),
+          ambient: process.env,
+          lines: () => createInterface({ input: process.stdin, crlfDelay: Infinity }),
+        },
+        args,
+      ),
   },
   // ── Themes (M59 spec 05) ───────────────────────────────────────────────────
   // `theme check` runs the app's own theme parser and contrast report over files on disk, for a

@@ -16,6 +16,8 @@ import {
 import { StatusCounts, StatusSummaryLine } from "@/components/status-counts";
 import { ATTENTION, bucketOf, needsYou, triage, worstTriage } from "@/lib/triage";
 import { groupHost, pinnedRows, shownGroups, stripEntries } from "@/lib/dash-view";
+import { SpaceLanding } from "@/components/space-landing";
+import { peekSpaceLanding } from "@/lib/space-landing";
 import type { AgentView, BridgeStatus, ServerSummary, SessionSummary, TabView, WorkspaceView } from "@/lib/types";
 import { paneRowKey, paneScope } from "@/lib/hosts";
 import { nestPanes, parentRowKeyOf, toggleFoldedParent, useFoldedParents, type PaneTreeRow } from "@/lib/pane-tree";
@@ -416,8 +418,8 @@ export function AgentList({
   const stillShells = useStillList(shellPanes, paneRowKey, listRoot);
   const listAgents = stillAgents.items;
   const listShells = stillShells.items;
-  // A row's PLACE is read from the tab and the workspace it sits in (tabs by number, workspaces by number), so
-  // those two lists are held with the panes: a pane held through its tab's removal must keep the place it was
+  // A row's PLACE is read from the tab and the workspace it sits in (tabs in the multiplexer's tab order,
+  // workspaces by number), so those two lists are held with the panes: a pane held through its tab's removal must keep the place it was
   // drawn at, not fall to the fallback sort of a tab the live list no longer has.
   const heldTabs = useStillWhileTouched(tabs ?? NO_TABS, tabRowKey, listRoot);
   const heldWorkspaces = useStillWhileTouched(workspaces ?? NO_WORKSPACES, workspaceRowKey, listRoot);
@@ -539,9 +541,9 @@ export function AgentList({
   }
 
   // ONE PASS, NOTHING MOVES (2026-09-16, after four arrangements on the phone and a counsel).
-  // Every pane stays in its workspace, in the multiplexer's own order: workspaces by number, tabs by
-  // number, panes by id. A status change never moves a row or a group, because the operator finds a
-  // pane by where it sits, and the urgent sections that used to pull a pane to the top broke exactly
+  // Every pane stays in its workspace, in the multiplexer's own order: workspaces by number, tabs in the
+  // multiplexer's tab order (a moved tab keeps its number), panes by their position in the tab. A status
+  // change never moves a row or a group, because the operator finds a pane by where it sits, and the urgent sections that used to pull a pane to the top broke exactly
   // that. Urgency is a MARK now, never a position: a full-row wash, a lit heading, a lit chip, and
   // the one summary line. Push and the badge carry the alarm; this screen answers "where".
   const all = triage(agents);
@@ -882,8 +884,46 @@ export function AgentList({
       : waitingPanes(shown, heldNeeds === null ? needsYou : (p) => heldNeeds.has(paneRowKey(p))).filter(keep);
     const bandOpen = waiting.length > 0;
     const place = !ranked && bestRows === null && !renderBody;
+    // THE LANDING (open_space, lib/space-landing.ts): the Dashboard opened at one space. What this list narrows
+    // by (the workspace choice, hide, the machine, the needs-you switch, the filter text) is read as it stands,
+    // and the component clears the one that hides the space. The sort is never touched.
+    const askedKey = peekSpaceLanding();
+    const asked = askedKey === null ? undefined : groups.find((g) => g.key === askedKey);
+    const askedColumn = asked === undefined || !place ? undefined : drawnShown.find((d) => d.group === asked);
+    const askedRows = asked === undefined ? NO_PANES : shownRows.filter((p) => workspaceGroupKey(p) === asked.key);
+    const askedFirst = askedColumn?.rows[0] ?? askedRows[0];
+    const landing =
+      askedKey === null ? null : (
+        <SpaceLanding
+          facts={{
+            exists: asked !== undefined,
+            choiceExcludes: asked !== undefined && isolatedGroups.length > 0 && !isolatedGroups.includes(asked),
+            hiddenSpace: asked !== undefined && isolatedGroups.length === 0 && hiddenSet.has(workspacePrefKey(asked)),
+            hiddenMachine: asked !== undefined && isolatedGroups.length === 0 && machineHidden.has(groupHost(asked)),
+            needsYouHides: asked !== undefined && needsYouOnly && asked.panes.some((p) => !isPinned(p)) && !drawn.some((d) => d.group === asked),
+            queryHides: asked !== undefined && hits !== null && askedRows.length === 0 && baseRows.some((p) => workspaceGroupKey(p) === asked.key),
+            drawn: askedFirst !== undefined,
+          }}
+          clear={{
+            workspaceChoice: () => {
+              if (asked !== undefined) onIsolate?.(groups.filter((x) => x === asked || isolatedGroups.includes(x)).map(workspacePrefKey));
+            },
+            hiddenSpace: () => {
+              if (asked !== undefined) onToggleHidden?.(workspacePrefKey(asked));
+            },
+            hiddenMachine: () => {
+              if (asked !== undefined) onShowMachine?.(groupHost(asked));
+            },
+            needsYouOnly: () => onNeedsYouOnlyChange?.(false),
+            query: () => filter.setQuery(""),
+          }}
+          columnId={askedColumn === undefined || asked === undefined ? null : groupDomId(asked.key)}
+          rowId={askedFirst === undefined ? null : rowDomId(paneRowKey(askedFirst))}
+        />
+      );
     return (
       <div ref={listRoot} data-slot="wide-dashboard" className="flex flex-col pb-4">
+        {landing}
         {/* THE COMMAND ROW STAYS (ADR 0158, addendum 2026-11-21): the summary, the filter, the order, the switch, the
             magnifier and New, sticky under the header on the page plane, so New and the filter are always in reach.
             It wears the page's own ground (the theme's grain, fixed to the window like the page's, which never scrolls),

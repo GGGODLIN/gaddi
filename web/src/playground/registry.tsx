@@ -69,7 +69,7 @@ export const ENTRIES: readonly SectionEntry[] = [
     load: () => import("./sections/machines").then((m) => ({ default: m.MachinesSection })),
   },
   {
-    def: { id: "settings", group: "Settings", title: "Settings", keywords: ["LauncherHowSheet", "launcher", "CommandPicker", "FolderBrowse", "NotifyPrefsCard", "notifications", "theme", "ThemePickerControl", "ThemeBrowseSheet", "ThemePasteSheet", "ThemePreviewSheet", "codex", "consent", "speech", "voice", "SpeechCards", "prompts"] },
+    def: { id: "settings", group: "Settings", title: "Settings", keywords: ["LauncherHowSheet", "launcher", "CommandPicker", "FolderBrowse", "NotifyPrefsCard", "notifications", "theme", "ThemePickerControl", "ThemeBrowseSheet", "ThemePasteSheet", "ThemePreviewSheet", "speech", "voice", "SpeechCards", "prompts"] },
     load: () => import("./sections/settings").then((m) => ({ default: m.SettingsSection })),
   },
   {
@@ -199,6 +199,10 @@ export const ENTRIES: readonly SectionEntry[] = [
   {
     def: { id: "hill", group: "Tricks and Hill", title: "Hill", keywords: ["hill", "decision", "DecisionCard", "HillView", "HillHeader", "DashboardTabBar", "answer", "images", "ChatApprovalCard", "proposal", "chat-approval"] },
     load: () => import("./sections/hill").then((m) => ({ default: m.HillSection })),
+  },
+  {
+    def: { id: "asks", group: "Tricks and Hill", title: "Asks", keywords: ["asks", "ask", "board", "AskScreen", "AsksBoard", "AskAnswerCard", "AskClosed", "answer", "send", "mark", "context"] },
+    load: () => import("./sections/asks").then((m) => ({ default: m.AsksSection })),
   },
   {
     def: { id: "token-label", group: "Tricks and Hill", title: "Uses agent tokens", keywords: ["tokens", "token-use", "label", "chip", "TokenUseLookProvider", "TricksSettingsCard"] },

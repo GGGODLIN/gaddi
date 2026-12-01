@@ -255,7 +255,30 @@ user, host or path is in either file.
 | `pi--v150-gentle-review-consent-fullscreen--w129.txt`, `-fullscreen--w198.txt` | Gentle Shell fullscreen: one blank row under the footer, then a right-aligned `branch │ mode … ctx … $` row | walk |
 | `pi--v150-gentle-review-consent-regular--w69.txt` | Gentle Shell regular mode: a `✿ gentle shell ⟡ …` row under the footer, and an indented widget row straight over the title. The reporter's user name is cut to `someuse` | walk |
 | `pi--v150-gentle-review-consent-rail-tall--w198.txt` | Gentle Shell's side rail over the top rows, the dialog under it, no status row | walk |
-| `pi--v150-gentle-review-consent-rail-beside--w198.txt` | The dialog's rows beside the rail's boxes (issue 710, open) | raw, Escape card |
+| `pi--v150-gentle-review-consent-rail-beside--w198.txt` | The dialog's rows beside the rail's boxes: pi's content 136 columns wide, columns 136 and 137 blank, the boxes in columns 138 to 196 with their edges in one grey, the footer row under the rail | walk, from the rows cut at column 136, bound to columns 0 to 136 (issue 710, `pi/rail.ts`) |
+
+### Gentle Shell's side rail beside pi's dialogs (issues 710, 778, 779, derived 2026-11-26)
+
+**Derived**, not captured: no capture of a framed dialog beside the rail was posted. Each file is 198
+columns and 26 rows, LF line ends, no trailing newline, written with neutral text of our own. The rail
+copies the structure of `pi--v150-gentle-review-consent-rail-beside--w198.txt`: a tab row from column
+138 on row 0, then a `╶───╴` header and three stacked boxes `┌───┐`, `│ … │`, `└───┘` on rows 1 to 24,
+59 columns wide in columns 138 to 196, edges in `38;2;149;149;149`, column 197 a space. pi's content
+stands in the first 136 columns, padded to column 138; a framed dialog's rules are 136 columns, as
+issue 710 measured them at 198x26, and the rail's row on its top rule reads `─` x 136, two spaces,
+`│ … │`. The `norail` files are the same left rows with nothing in the rail's columns.
+`pi--v130-gentle-review-consent-moved.txt` (gentle-pi 4.2.0, 199 columns) holds a rail too: one Todos
+box in columns 139 to 198, so W is 137 there; the dialog stands under it and reads as before.
+
+| Fixture | State | Reads as |
+| --- | --- | --- |
+| `pi--v150-gentle-rail-choice--w198.txt` | An `ask_user_choice` shape (` → Grid`, `   List`, `   Stack`, each with a description row), framed, the rail beside its top rule and every row to the hint row | walk, bound to columns 0 to 136 |
+| `pi--v150-gentle-rail-confirm--w198.txt` | pi's own `ctx.ui.confirm` shape (` → Yes`, `   No`, `↑↓ navigate  enter select  escape/ctrl+c cancel`), framed, the rail beside it | walk, bound to columns 0 to 136 |
+| `pi--v150-gentle-rail-review-consent--w198.txt` | The review consent, no frame, the rail beside every row but the footer | walk, bound to columns 0 to 136 |
+| `pi--v150-gentle-rail-choice-moved--w198.txt`, `-rail-confirm-moved--w198.txt`, `-rail-review-consent-moved--w198.txt` | The three dialogs beside the rail with the pointer on option 2 (the consent's `Effect:` text is not changed) | walk (the pairs in `walk-pairs.ts`) |
+| `pi--v150-gentle-norail-choice--w198.txt`, `-norail-confirm--w198.txt`, `-norail-review-consent--w198.txt` | The same three dialogs with no rail | walk, whole rows, the same options and signature |
+| `pi--v150-gentle-rail-no-dialog--w198.txt` | The rail beside prose that quotes numbered rows and a key hint, no dialog | raw, no modal |
+| `pi--v150-gentle-rail-choice-cut--w198.txt` | The choice dialog with its marked row running into the rail's columns, the rail over its end | raw: the band is not proven, the screen reads as it is |
 
 ## gentle-pi soft-wrapped draft on pi 1.3.0 (issue 553, captured 2026-10-21, Herdr 0.9.5)
 
@@ -2680,8 +2703,17 @@ account offered.
 | Fixture | State / what's in it |
 |---|---|
 | `codex--v0162-idle.txt` | Codex 0.162.1 start screen and an empty input box (`›`), footer `GPT-6-Luna low · <cwd>` and the `← for agents · ? for shortcuts` hint row |
-| `codex--v0162-picker-model.txt` | `/model` picker, title `Select Model and Effort`, eight numbered rows, `› ` on the current one, footer `enter select · esc back`. The corpus had no 0.16x picker |
-| `codex--v0162-picker-permissions.txt` | `/permissions` picker, title `Update Model Permissions`, four numbered rows (`Ask for approval`, `Approve for me`, `Full Access`, `Read Only`), `› ` on the first |
+| `codex--v0162-picker-model.txt` | `/model` picker, title `Select Model and Effort`, eight numbered rows, `› ` on the current one, footer `enter select · esc back`. The corpus had no 0.16x picker. Lifts as a pointed list (`codex/picker.ts`): one option per row, the walk then Enter, never a digit, and `Back` sends Escape |
+| `codex--v0162-picker-model-moved.txt` | **Derived**, not captured: the capture above with `›` and the reverse video moved one row down, onto `5. GPT-5.6-Sol`; `(current)` stays on row 4. Its walk pair |
+| `codex--v0162-picker-permissions.txt` | `/permissions` picker, title `Update Model Permissions`, four numbered rows (`Ask for approval`, `Approve for me`, `Full Access`, `Read Only`), `› ` on the first. Three descriptions wrap onto rows indented to the description column; they belong to their row and are never options. Lifts as a pointed list (`codex/picker.ts`) |
+| `codex--v0162-picker-permissions-moved.txt` | **Derived**, not captured: the capture above with `›` and the reverse video moved from row 1 (and its two wrapped rows) onto `2. Approve for me`. Its walk pair |
+| `codex--v0172-picker-model-top.txt` | Codex 0.172.0 `/model` picker (2026-11-30), the top of an 11-model list drawn as a window of 8: title (indented two spaces), two blank rows, `1.` to `8.` (`› ` on `7. GPT-6-Luna (current)`), a row that holds only `↓` right above the footer. Only the picker rows are kept: the start banner and the blank screen above the title are cut away, so no Codex name is on it. Lifts as a pointed list (`codex/picker.ts`), eight options plus `Back` |
+| `codex--v0172-picker-model-scrolled.txt` | The same list, pointer on `9. GPT-5.6-Terra`: title, one blank row, a row that holds only `↑`, the window `2.` to `9.`, the `↓` row, footer. Same cut as above |
+| `codex--v0172-picker-model-unnumbered.txt` | The same list, pointer on row 10 (`GPT-5.6-Luna`): window `3.` to `9.` and one row with no number (the number column is blank, the label one column right of a numbered label), `↑` above, `↓` below. Codex prints numbers up to 9 only. Same cut as above |
+| `codex--v0172-picker-model-end.txt` | The same list, pointer on the last row (`GPT-5.5`, unnumbered): `↑`, window `4.` to `9.` and two unnumbered rows, then a blank row instead of `↓`, then the footer. One more Down on the last row wraps to row 1 (captured, not kept). Same cut as above |
+| `codex--v0172-picker-permissions.txt` | `/permissions` picker on 0.172.0: title, two blank rows, four numbered rows (`› ` on `1. Ask for approval (current)`), a blank row, the footer. The `(current)` mark is part of the label. Same cut as above |
+| `codex--v0172-picker-effort.txt` | Codex 0.172.0 reasoning-effort list (2026-11-30), the second list after Enter on a model in `/model`: title `Select Reasoning Level for GPT-6-Luna` (indented two spaces), two blank rows, five numbered rows (`1. Low` to `5. More reasoning…`, `› ` on `2. Medium (default) (current)`), a blank row, the footer `enter default · s session · esc back`. Only the picker rows are kept, as for the 0.172.0 `/model` fixtures. Lifts as a pointed list (`codex/picker.ts`), five options plus `Back` |
+| `codex--v0172-picker-effort-moved.txt` | The same list with the pointer one row down, on `3. High`; `(current)` stays on row 2. Captured (one Down), not derived. Its walk pair |
 | `codex--v0162-resume-search.txt` | `/resume` list with the `Type to search` field, the filter row and the two-row key hint |
 | `claude--v2301-idle.txt` | Claude Code 2.1.301 fresh idle box: placeholder `Try "..."`, one footer row with the mode text and `◐ medium · /effort` on its right |
 | `claude--v2301-hold-subagent.txt` | A background subagent has a permission request pending (a PermissionRequest hook is holding it) and the main screen shows NO dialog: a free-looking box with a suggestion, `Waiting for 1 background agent to finish`, and the agents panel |
@@ -3902,8 +3934,8 @@ pty; after the viewer leaves the core puts the terminal back to 200 x 120. Claud
 `--permission-mode default` and a scratch `CLAUDE_CONFIG_DIR`; pi and omp called a local fake model (no
 spend). pi carries its stock `examples/extensions/question.ts`. Drafts were typed through the bridge's
 reply route (`submit: false`, the core's framed attach), the two paragraphs with `ctrl+j` between.
-Privacy: the user name in the lab paths became `alice` (same length), and omp's `…n/.cache` the
-matching `…e/.cache`; no other private text was on screen. The lab is
+Privacy: the user name in the lab paths became `alice` (same length), and omp's clipped copy of it
+before `/.cache` the matching `…e/.cache`; no other private text was on screen. The lab is
 `experiments/herdr-core-coverage/lab/` in the workspace, the findings `04-live-lab.md` there.
 
 | Fixture | State | Reads as (current reader) |
@@ -4076,6 +4108,30 @@ running turn read (composer found, no card); these screens did not. Privacy: the
 | `codex--v0167-resume-tall--w120.txt` | `/resume` with one session: the title on row 1, the footer on rows 59 and 60 | menu (the title used to be out of reach) |
 | `codex--v0167-working--w120.txt` | A turn running: `• Working (4s • esc to interrupt) · 1 background terminal running`, the box, the status row, `← for agents · ? for shortcuts` | raw, composer found, no card |
 | `codex--v0167-command-center--w120.txt` | The agent command center, one task, a detail pane, `? help  esc back  ↑/↓ move  enter open  n new` | the unread-dialog card, by design |
+
+## Codex status row wrapped on a narrow pane (constructed 2026-11-23, issue 838, NOT captured)
+
+These four screens are **constructed, not captured**. A Codex report of a pane about 56 columns wide
+showed the status row under the box wrapped onto two rows, and no capture of that layout exists yet: it
+needs a Codex login at a narrow width. Each file is a committed capture of ours with only its layout
+changed, so the reader can be tested on the shape until a real capture replaces it. The report gave the
+shape and nothing else: the row breaks greedily, after a hyphen inside the path, and the next row starts
+in column 2 with the rest of the path, ` · ` and the segments after it. No text of the report is in
+them. Transcript rows wider than the new width wrap the same way, under a two-column indent. The width
+is in the name.
+
+| Fixture | Built from | State | Reads as |
+| --- | --- | --- | --- |
+| `codex--v0166-core-idle-status-wrap--w56.txt` | `codex--v0166-core-idle--w120.txt` | `idle`: the empty box, the status row on two rows, `← for agents · ? for shortcuts` | composer, empty, free |
+| `codex--v0166-core-draft-status-wrap--w56.txt` | `codex--v0166-core-draft--w120.txt` | `draft`: `collie core draft probe` typed, the two status rows last | composer, draft read back |
+| `codex--v0166-core-working-status-wrap--w56.txt` | `codex--v0166-core-working--w120.txt` | `running`: the message and the `• Working` row wrapped too, the empty box, two status rows, the hint row | running, composer empty |
+| `codex--v0167-working-status-wrap--w39.txt` | `codex--v0167-working--w120.txt` | `running`, styled: the transcript cut to the `• Working` row, the filled box rows cut to 39 columns, the status row broken inside `/tmp/collie-codex-lab` | running, composer empty |
+
+At 56 columns the 0.167 status row would break at a space and leave `calc.py` alone on its row, which
+never had the bug, so that screen is cut to 39 columns, where the break falls inside the path. Before
+`idle.frame.bottomWraps` none of the four had a box, and the Codex adapter showed the unread-dialog card
+on the 56-column working screen. Tests: `web/src/lib/surface/frame.bottom-wraps.test.ts`,
+`web/src/lib/harness/codex/status-wrap.test.ts`, `bridge/surface/protocol.codex-status-wrap.test.ts`.
 
 ## Claude Code 2.1.322 on macOS: `⏺ main` background-agents footer (captured 2026-11-11)
 
@@ -4252,3 +4308,58 @@ the probe tells them apart). The tests that read them name the folder.
 | `omp--v18-22-0-suggestion-probe-dark--w120.txt` | `draft` | One probe character `⌁` typed into the dark box: the suggestion is gone, the box shows `⌁` alone in the typed colour `rgb(229,229,231)`. One Backspace brings `Mountains.` back |
 | `omp--v18-22-0-suggestion-typed-light--w120.txt` | `draft` | `hey` typed in the light theme, in `rgb(0,0,0)`: a typed draft, the suggestion gone |
 | `omp--v18-22-0-suggestion-under-typed-dark--w120.txt` | `draft` | `Moun` typed (it starts the suggestion), so omp keeps the rest `tains.` after it in the `dim` colour: `Moun` in `rgb(229,229,231)`, `tains.` in `rgb(95,102,115)`. A real draft: a probe after `Moun` keeps `Moun` |
+
+## omp 19.1.1 and 19.2.0 Ask form (issue 866, pane reads sent by a reporter on 2026-11-25, 89 columns)
+
+`herdr pane read --source visible --format ansi` from the reporter's machine, rewritten here with neutral
+text in the same shape: every word of the prompt, the thinking, the working row and the form's own labels
+is new, each the same width, and the escape sequences are kept in place. The model and folder in the
+statusline are neutral too. Grammar: `omp/ask-form.ts`. 19.1.1 draws the form in the Nerd Font glyphs,
+19.2.0 in the unicode ones; both draw the working row's escape keycap as U+F12B7.
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `omp--v19-1-1-ask-single--w89.txt` | `dialog` | omp's Update Available notice, the prompt, then `╭─ Ask ─╮`: `Target platform`, the pointer and `◉` on the first option, `Other: type your own`, a blank row, `Submit`. The working row, statusline and empty `╰─` composer row under it. The card with Escape |
+| `omp--v19-2-0-ask-single--w89.txt` | `dialog` | The same form in the unicode glyphs, under omp's logo and tip. The card with Escape |
+| `omp--v19-1-1-ask-multi--w89.txt` | `dialog` | An earlier answered Ask echoed above, then `╭─ Ask · 2 of 3 answered ─╮`: the radio question open, `✓ Languages` folded to its chips, `○ Comment line` folded to its placeholder, `Submit`. The card with Escape |
+| `omp--v19-2-0-ask-multi--w89.txt` | `dialog` | The same in the unicode glyphs. The card with Escape |
+| `omp--v19-1-1-ask-multi-composer--w89.txt` | `running` | The same form after Ctrl+C: no pointer, and the composer row prints `↑ answer the questions above, or type here to skip them`. No card |
+| `omp--v19-2-0-ask-multi-composer--w89.txt` | `running` | The same in the unicode glyphs. No card |
+
+## omp 19.0.0 Ask form, answered (issue 866, a live lab on 2026-11-26, 120 and 80 columns)
+
+`tmux capture-pane -e` of a scratch omp 19.0.0 in a scratch tmux, one read after each key. The prompt and
+the form's labels are the lab's own neutral text; the folder in the statusline is neutral. Grammar:
+`omp/ask-form.ts`; what each key does is in `omp/ASK_NOTES.md`, "omp 19: the answer".
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `omp--v19-0-0-ask-single--w120.txt` | `dialog` | `Pick a colour`: Red, Green, Blue, `Other: type your own`, the pointer on Red, no radio filled. The question card |
+| `omp--v19-0-0-ask-single-moved--w120.txt` | `dialog` | The same after one Down: the pointer on Green, nothing else moved. The walk pair |
+| `omp--v19-0-0-ask-single-third--w120.txt` | `dialog` | `Pick a number`: One, Two, Three, the pointer on Three. The question card |
+| `omp--v19-0-0-ask-recommended--w120.txt` | `dialog` | `Pick a colour` with Green recommended: the pointer on Green and its radio filled. The question card |
+| `omp--v19-0-0-ask-single--w80.txt` | `dialog` | `Pick a fruit` at 80 columns, the pointer on Apple. The question card |
+| `omp--v19-0-0-ask-review--w120.txt` | `dialog` | The review page after Enter on Green: `✓ Pick a colour`, `Red   ✓ Green   Blue`, `❯ Submit`. The review card |
+| `omp--v19-0-0-ask-review-third--w120.txt` | `dialog` | The review page with `✓ Three`. The review card |
+| `omp--v19-0-0-ask-review--w80.txt` | `dialog` | The review page with `✓ Pear` at 80 columns. The review card |
+| `omp--v19-0-0-ask-review-empty--w120.txt` | `dialog` | The review page with no answer: `○ Pick a colour`, `Red   Green   Blue`, `❯ Submit`. Enter there sends no answer: the card with Escape |
+| `omp--v19-0-0-ask-multi--w120.txt` | `dialog` | `Ask · 0 of 3 answered`: a radio question open, a checkbox question and another radio question folded. The card with Escape |
+| `omp--v19-0-0-ask-answered--w80.txt` | `idle` | After Submit: the box collapsed to `✔ Pear`, the agent's reply, the idle composer. No card |
+
+## omp 19.1.1 Ask form, answered (issue 866, a live lab on 2026-11-30, 120 columns)
+
+`tmux capture-pane -e` of a scratch omp 19.1.1 in a scratch tmux, one read after each key, cut to the rows
+from the prompt down. The prompt and the labels are the lab's own; the folder in the statusline is neutral.
+On a one-field form Enter on an option submits it (`omp/ASK_NOTES.md`, "omp 19.1.1"). Some captures hold
+earlier answers of the same question above the form, from the lab's retries.
+
+| Fixture | State | What it shows |
+| --- | --- | --- |
+| `omp--v19-1-1-ask-default--w120.txt` | `dialog` | `Which colour?`: Red, Green, Blue, `Other: type your own`, the pointer and `◉` (the model's `checked` default) on Red. The question card |
+| `omp--v19-1-1-ask-default-moved--w120.txt` | `dialog` | The same after one Down: the pointer on Green, `◉` still on Red. The walk pair |
+| `omp--v19-1-1-ask-answered--w120.txt` | `running` | Enter on Green: the box collapsed to `✔ Green` at once, no review page; the turn retries under it. No card; the echo `Green` |
+| `omp--v19-1-1-ask-nodefault--w120.txt` | `dialog` | The same question with no default: the pointer on Red, no `◉`, two collapsed answers above. The question card |
+| `omp--v19-1-1-ask-nodefault-moved--w120.txt` | `dialog` | The same after one Down: the pointer on Green. The walk pair |
+| `omp--v19-1-1-ask-nodefault-answered--w120.txt` | `running` | Enter on Green: the newest box collapsed to `✔ Green`, under `✔ Green` and `✔ Red`. No card; the echo `Green` |
+| `omp--v19-1-1-ask-review--w120.txt` | `dialog` | Down past `Other`: the review page, `✓ Which colour?`, `✓ Red   Green   Blue`, `❯ Submit`. The review card |
+| `omp--v19-1-1-ask-review-up--w120.txt` | `dialog` | Up from the review page: the question again, the pointer on `Other` (`Other:  type your own`). No card; the Surface reads it `unreadable` |

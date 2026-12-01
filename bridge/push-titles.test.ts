@@ -83,7 +83,7 @@ describe("push title codes — bridge and web mirror", () => {
 describe("pushTitle — the English comes from the catalogue", () => {
   test("a code with no slots renders its sentence and carries no detail key", () => {
     const title = pushTitle("update.available");
-    expect(title).toEqual({ title: "Collie update available", titleCode: "update.available" });
+    expect(title).toEqual({ title: "Gaddi update available", titleCode: "update.available" });
     expect("titleDetail" in title).toBe(false);
   });
 
@@ -109,13 +109,13 @@ describe("pushTitle — the English comes from the catalogue", () => {
       "herd.blocked": "{count} agents need you",
       "herd.done": "{count} agents done",
       "herd.mixed": "{count} agents need attention",
-      "update.available": "Collie update available",
+      "update.available": "Gaddi update available",
       "cache.cold_soon": "Cache goes cold in about {minutes} min",
       "machine.cpu": "CPU stays high on {machine}",
       "machine.mem": "Memory stays high on {machine}",
       "machine.disk": "Disk stays full on {machine}",
       "ask.permission": "Permission needed in {pane}",
-      "ask.flood": "A durable agent on {host} is raising many asks",
+      "ask.flood": "A durable agent on {host} is raising many question cards",
     });
   });
 

@@ -78,7 +78,10 @@ import { answerAsk, cardHashOf, type AskTapResult } from "@/lib/dialog-ask";
 import { askExitKey, cardExitKey, dialogExitKey, EXIT_SENTENCE, exitOfAsk, exitOfGuard, holdExitKey, type AnswerExitWhy } from "@/lib/answer-exit";
 import { holdAskOfNote, screenCardMayAnswer } from "@/lib/surface/hold";
 import { askOptionFor } from "@/lib/ask-reply";
-import { cancelHeldSend, cancelWalky, deliverWalky, dropWalky, isApiErrorStatus, refreshNow, setWalkyOff } from "@/lib/api";
+import { apiErrorStatus, cancelHeldSend, cancelWalky, deliverWalky, dequeuePane, dropWalky, isApiErrorStatus, refreshNow, setWalkyOff } from "@/lib/api";
+import { dequeueMove } from "@/lib/dequeue-words";
+import { claimPendingDequeue, landTaken, loadPendingDequeue, mergeIntoStoredDraft, registerTaker, savePendingDequeue, settleDequeue, type DequeueSettle } from "@/lib/dequeue-pending";
+import { mintRequestId } from "@/lib/worktree-name";
 import { describeThrownError } from "@/lib/api-error-message";
 import { sameKeys } from "@/lib/harness/prompt-model";
 import { askOf, type Ask } from "@/lib/surface/surface";
@@ -149,9 +152,11 @@ import { locateReply, settleText } from "@/lib/latest-reply";
 import { askOlderRows, canGrowRequestedLines, getRequestedLines, growRequestedLines } from "@/lib/loaders";
 import { paneName, panePlaceParts } from "@/lib/pane-name";
 import { paneHeaderLine, paneProgress, paneSubtitle } from "@/lib/pane-marks";
+import { landingAfterPaneClose, landingAfterTabClose, useCloseOrder } from "@/lib/close-neighbour";
 import { panesOfTab } from "@/lib/pane-ordinal";
 import { ExperimentalBadge } from "@/components/experimental-badge";
-import { paneSessionLog, useMuxCapability } from "@/lib/mux-capability";
+import { durableChromeDrawn } from "@/lib/durable-chrome";
+import { paneSessionLog, useMuxCapability, useMuxDeclared } from "@/lib/mux-capability";
 import { paneInRepo } from "@/lib/branch-off";
 import { paneSpace, repoNameOf } from "@/lib/spaces";
 import { useOptionalRootData } from "@/lib/route-data";
@@ -160,7 +165,7 @@ import { journalReadingOf, paneBody, type JournalReading } from "@/lib/chat-gate
 import { useActiveTheme } from "@/lib/theme/store";
 import { composerLayout } from "@/lib/composer-layout";
 import { useTabLook } from "@/lib/tab-look";
-import { firstVisiblePane, pickTabPane } from "@/lib/tab-pane-memory";
+import { pickTabPane } from "@/lib/tab-pane-memory";
 import { zoomPillShown } from "@/lib/zoom-pill";
 import { CrossfadeText } from "@/components/ui/crossfade-text";
 import { paneRowKey, paneScope, paneSpaceKey } from "@/lib/hosts";
@@ -168,6 +173,7 @@ import { isLead, paneScopeKey } from "@/lib/scope";
 import { useAccounts } from "@/lib/accounts";
 import { openReport, signalTrouble, unreadDialogReport } from "@/lib/report/store";
 import { unreadDialogScreen } from "@/lib/report/screen";
+import { unreadDialogOutline } from "@/lib/report/outline";
 import { answerRouteFor, cardsOnOlderMember, holdAnswerRouteFor, textRouteFor } from "@/lib/send-path";
 import { useSessionCard, wearsExperimental } from "@/lib/session-cards";
 import { pinMatcher, usePins } from "@/lib/pins";
@@ -852,7 +858,6 @@ export function AgentChat({
     },
     [setPaneNavReading],
   );
-  useReadingReleasesKeyboard(readingArea);
   // ── COMPOSING MODE — read ONCE, here, for the whole pane ──────────────────────
   // The soft keyboard takes roughly 45% of a phone. What is left has to hold the header, the tab
   // strip, the agent's statusline, the grab handle, the status band, the controls row and the draft
@@ -923,6 +928,22 @@ export function AgentChat({
   // badge its row wears in the Spaces list. A terminal session's header is untouched.
   const experimental = wearsExperimental(useSessionCard(scope));
   const gridless = !paneGrid.capable;
+  // A program's own caps decide what its bottom block holds (lib/durable-chrome.ts). Each is read as ABSENT
+  // until the bridge says `true`, so a program that takes no text from here has no text box.
+  const programSend = useMuxDeclared("sendTurn", scope);
+  const programStop = useMuxDeclared("abortTurn", scope);
+  const programActionsDeclared = useMuxDeclared("programActions", scope);
+  const programStarters = useMuxDeclared("starters", scope);
+  const durableChrome = durableChromeDrawn({
+    send: programSend,
+    asks: (agent?.asks?.length ?? 0) > 0,
+    actions: programActionsDeclared && (agent?.actions?.length ?? 0) > 0,
+    stop: programStop,
+    starters: programStarters,
+  });
+  // The block under the conversation is drawn for every pane with a screen, and for a program's pane only
+  // while it has a control to hold.
+  const chromeDrawn = !gridless || durableChrome;
   // If the reply box ends up below the screen, the phone sends its heights to the bridge, once, with no content
   // (lib/composer-offscreen.ts). Draws nothing and changes nothing on screen.
   useComposerOffscreenWatch({ zen, keyboardOpen: composing, paneKind: gridless ? "screenless" : isShell ? "shell" : "agent" });
@@ -984,6 +1005,8 @@ export function AgentChat({
   // Fold state for the "Switch pane" sheet's two long tails, shared with the dashboard so one
   // "hide the long tail" preference means the same thing in both places.
   const dash = useDashPrefs();
+  // The per-device switch for the scroll release above (Settings, Appearance).
+  useReadingReleasesKeyboard(readingArea, dash.prefs.scrollClosesKeyboard);
   // The theme on screen: its `zoom` word is the fallback for the Zoom pill (lib/zoom-pill.ts).
   const activeTheme = useActiveTheme();
   // Where the belt's Files button goes. The root of Files is the workspace's folder (ADR 0083), and a
@@ -1187,6 +1210,11 @@ export function AgentChat({
   const [answerExit, setAnswerExit] = useState<{ readonly pane: string; readonly key: string; readonly why: AnswerExitWhy; readonly n: number } | null>(null);
   const exitCount = useRef(0);
   const composerAsk = askOf(composerSurface.modal);
+  // A dialog with no top edge (a dialog taller than the screen): the bridge marks its ask and refuses
+  // every answer to it, so the card offers no option and the person answers with the keys. Only over a
+  // permission or question card the mirror lifted; the key is the dialog's own words, so the Keys pad
+  // opens once for it and stays as the person left it while it is up.
+  const noEdgeKey = composerAsk?.edge === "missing" && blocks.some((b) => b.kind === "prompt-select") ? cardExitKey(blocks) : null;
   const exitKeysNow = useMemo(() => {
     const keys = new Set<string>();
     const card = cardExitKey(blocks);
@@ -1405,6 +1433,7 @@ export function AgentChat({
     chatFeed,
     Boolean(agent?.hasSession) && journal !== "missing" && journal !== "off",
     Boolean(agent?.hasSession),
+    agent?.noPromptYet === true,
   );
   // A harness draws Chat when the multiplexer keeps a session log and Collie reads this harness's
   // log. A pane that reported a session is one by construction (the bridge's `hasSession` already
@@ -1430,8 +1459,8 @@ export function AgentChat({
   // `t()` and keys the memo so the sentence follows a language change.
   const questionNotes = useMemo(() => {
     void localeRevision;
-    return waitingQuestionNote(chatFeed.window.entries, blocks);
-  }, [chatFeed.window.entries, blocks, localeRevision]);
+    return waitingQuestionNote(chatFeed.window.entries, blocks, composerSurface.modal === "unreadable");
+  }, [chatFeed.window.entries, blocks, composerSurface.modal, localeRevision]);
   // THE HANDOVER OWNS THE SWAP WHILE A SHELL BECOMES AN AGENT (hooks/use-handover.ts). The bloom
   // and the body swap are one sequence: the swap is held while the layer covers, applies at its
   // rest, and the reveal follows the rest with nothing else to wait for, because the gate above
@@ -2226,6 +2255,93 @@ export function AgentChat({
     [refuseWrite, paneId, scope, revalidator],
   );
 
+  // Edit on the waiting card (ADR 0122, the 2026-11-22 addendum): ONE bridge request that takes the agent's whole
+  // queue back with its own dequeue key, proved from its journal. Its texts go into the composer; every other end
+  // is one status line or none. The same gates as Send now, and a dialog refuses it here too (the key would move in
+  // the dialog). The request id is minted on the phone and kept while no answer came back, so a second tap replays
+  // the first request and never presses the key twice; nothing here asks again by itself.
+  // The words of a take-back land in this pane's composer while this view is open (lib/dequeue-pending.ts): an
+  // answer that comes after a switch or a reload finds the composer that is open then, or the stored draft.
+  useEffect(
+    () =>
+      registerTaker(scope, paneId, (taken) => {
+        const composer = composerRef.current;
+        if (composer !== null) composer.takeIn(taken);
+        else mergeIntoStoredDraft(scope, paneId, taken);
+      }),
+    [scope, paneId],
+  );
+  // One take-back's end, acted on once: only the caller that claims the pending id moves words or says a line.
+  const applyDequeue = useCallback(
+    (requestId: string, settle: DequeueSettle): boolean => {
+      // No answer at all: the id stays, and the next open, return to view or reconnect asks again.
+      if (settle.kind === "lost") {
+        setStatus(t("composer.held.unknown"), "warn");
+        return false;
+      }
+      if (!claimPendingDequeue(scope, paneId, requestId)) return settle.kind === "receipt";
+      if (settle.kind === "stated") {
+        setStatus(describeThrownError(settle.error), "error");
+        return false;
+      }
+      revalidator.revalidate();
+      const move = dequeueMove(settle.receipt);
+      if (move.kind === "take") {
+        landTaken(scope, paneId, move.text);
+        if (move.note !== undefined) setStatus(t(move.note), "warn");
+        return true;
+      }
+      if (move.kind === "quiet") return true;
+      setStatus(t(move.key), "warn");
+      return false;
+    },
+    [paneId, scope, revalidator],
+  );
+  const askDequeue = useCallback(
+    (requestId: string, tap: boolean) =>
+      settleDequeue(requestId, tap, { post: (replay) => dequeuePane(paneId, requestId, scope, replay), statusOf: apiErrorStatus }),
+    [paneId, scope],
+  );
+  // A take-back whose answer was lost (a dead network, a reload, a pane switch): asked for again by itself, with
+  // the same id, when this view opens, when the page comes back into view and when the network comes back. A replay
+  // never presses a key, so this asks for words that left the agent, never for a new take-back.
+  useEffect(() => {
+    const resume = () => {
+      const requestId = loadPendingDequeue(scope, paneId);
+      if (requestId === null) return;
+      void askDequeue(requestId, false).then((settle) => applyDequeue(requestId, settle));
+    };
+    resume();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") resume();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("online", resume);
+    };
+  }, [paneId, scope, askDequeue, applyDequeue]);
+  const handleEditQueued = useCallback(async (): Promise<boolean> => {
+    const refusal = refuseWrite();
+    if (refusal) {
+      setStatus(refusal, "error");
+      return false;
+    }
+    if (dialogPresentRef.current) {
+      setStatus(t("chat.status.screenChanged"), "warn");
+      return false;
+    }
+    if (!isLive(paneId, scope)) {
+      setStatus(t("composer.send.reconnect"), "error");
+      return false;
+    }
+    // The id is kept before the post, so a lost answer can be asked for again from anywhere (lib/dequeue-pending.ts).
+    const requestId = loadPendingDequeue(scope, paneId) ?? mintRequestId();
+    savePendingDequeue(scope, paneId, requestId);
+    return applyDequeue(requestId, await askDequeue(requestId, true));
+  }, [refuseWrite, paneId, scope, askDequeue, applyDequeue]);
+
   // A tap on a receipt card (ADR 0122). Send or Discard on a returned card is a NEW request that names
   // the card in `resendOf` with an empty text: the bridge acts on its own copy of the text, never the
   // phone's (it may be masked), after a fresh read of the box under the pane lock. An answer that never
@@ -2296,8 +2412,11 @@ export function AgentChat({
           return false;
         }
       }
+      // Edit on a returned card (the 2026-11-22 addendum of ADR 0122) is that card's Discard, and only once the
+      // bridge emptied the box does the card's text go into the composer.
+      const mode = action === "edit" ? "discard" : action;
       const key = `${requestId}\u0000${action}`;
-      const result = await sendText({ paneId, scope, text: "", mode: action, resendOf: requestId, held: returnedIntents.current.get(key) ?? null });
+      const result = await sendText({ paneId, scope, text: "", mode, resendOf: requestId, held: returnedIntents.current.get(key) ?? null });
       if (result.status === "noAnswer") {
         returnedIntents.current.set(key, result.intent);
         setStatus(result.error, "error");
@@ -2309,8 +2428,12 @@ export function AgentChat({
         return false;
       }
       if (result.reading.clear || result.reading.note === "discarded") {
-        setStatus(t(action === "submit" ? "chat.status.sent" : "composer.protocol.discarded"), "success");
         revalidator.revalidate();
+        if (action === "edit") {
+          landTaken(scope, paneId, cardText);
+          return true;
+        }
+        setStatus(t(action === "submit" ? "chat.status.sent" : "composer.protocol.discarded"), "success");
         return true;
       }
       // Discard on a box that changed since: the bridge pressed nothing and dropped only the card.
@@ -2379,6 +2502,10 @@ export function AgentChat({
   // empty tab with no pane to land on (goToTab silently no-ops for one), and the empty tab must not
   // strand the close. onBack() (Home) is the last resort, only when no tab in the space resolves to
   // an open pane at all.
+  // The strips as the last snapshot that still held this pane showed them: the close may reach us after
+  // the snapshot dropped the pane or its tab, and the neighbour is the one the person saw.
+  const closeOrderFor = useCloseOrder(agent, { tabs, agents, shellPanes });
+
   function closeCurrentTab(tabId: string) {
     // ── IT SAYS SO, AND THE ORBIT TURNS WITH IT ─────────────────────────────────
     // `closeTab` is classified `"echo"` in lib/ack-manifest.ts — the tab leaving the strip IS the
@@ -2398,14 +2525,21 @@ export function AgentChat({
     // the same thing routes/detail.tsx relies on when a pane closes under you.
     setStatus(t("space.tab.closed"), "info");
     if (!agent) return onBack();
-    const wsTabs = tabs.filter((tab) => tab.workspaceId === agent.workspaceId);
-    const closedIndex = wsTabs.findIndex((tab) => tab.tabId === tabId);
-    const candidates = [...wsTabs.slice(closedIndex + 1), ...wsTabs.slice(0, closedIndex).toReversed()];
-    const allPanes = [...agents, ...shellPanes];
-    for (const candidate of candidates) {
-      const target = firstVisiblePane(allPanes.filter((p) => p.tabId === candidate.tabId));
-      if (target) return switchTo(target.paneId);
-    }
+    const target = landingAfterTabClose(agent, tabId, { tabs, agents, shellPanes }, closeOrderFor(agent));
+    if (target) return switchTo(target.paneId);
+    onBack();
+  }
+
+  // Closing the pane you are IN lands on a neighbouring pane of the SAME tab, in the pane strip's own
+  // order (lib/close-neighbour.ts: the next pane, the previous when it was last, then on in both
+  // directions), and when the tab has no other pane, which closes the tab with it, on the tab rule
+  // above. Home (onBack) only when the space has nothing left to land on. `switchTo` is a sideways
+  // replace (routes/detail.tsx `onSelect`), so the closed pane never stays in history as a back target.
+  // No status line: no pane-closed string exists, and the new pane on screen is the outcome.
+  function closeCurrentPane() {
+    if (!agent) return onBack();
+    const target = landingAfterPaneClose(agent, { tabs, agents, shellPanes }, closeOrderFor(agent));
+    if (target) return switchTo(target.paneId);
     onBack();
   }
 
@@ -2501,6 +2635,9 @@ export function AgentChat({
       : undefined,
   );
   useShortcutHandler("open_files", agent?.cwd ? () => nav.down(filesEntryPath) : undefined);
+  // Open this space (open_space): the door the name and chevron make, where the space has a page. On a large screen it has none
+  // (ADR 0173), and the layout answers instead: the Dashboard, landed on the space (wide-layout.tsx).
+  useShortcutHandler("open_space", agent !== undefined && !gridless && widthClass !== "expanded" ? () => openSpace(agent.workspaceId) : undefined);
   // New shell is the tab bar "+"'s plain create, a shell in a new tab of this space ("Just a shell").
   useShortcutHandler(
     "new_shell",
@@ -3199,8 +3336,8 @@ export function AgentChat({
                     readOnly={readOnly}
                     savedCopy={savedCopyWrites}
                     onRenamed={() => revalidator.revalidate()}
-                    // Mirror closePane's success branch: closing the open pane returns Home, else revalidate.
-                    onClosed={(id) => (id === paneId ? onBack() : revalidator.revalidate())}
+                    // Closing the open pane lands on its neighbour (closeCurrentPane), else revalidate.
+                    onClosed={(id) => (id === paneId ? closeCurrentPane() : revalidator.revalidate())}
                     onSeenChange={() => revalidator.revalidate()}
                     herd={herd}
                   />
@@ -3295,7 +3432,7 @@ export function AgentChat({
               // push the card's buttons out of the dock: a short phone shows the whole question and
               // every button, and less chat, while the card is up. An answer's exit stands in for the card
               // and never fits (M102 spec 10).
-              cardFits && exitShown === null
+              cardFits && exitShown === null && noEdgeKey === null
                 ? composing
                   ? "min-h-0 flex-[1_1000_20dvh]"
                   : "min-h-0 flex-[1_1000_30dvh]"
@@ -3392,6 +3529,12 @@ export function AgentChat({
                     readOnly || hostBlock !== undefined || actsDisabledByCache || connecting || dialogPresent || !paneLive
                       ? undefined
                       : handleSendQueuedNow
+                  }
+                  // The same gates: Edit presses the agent's own dequeue key (ADR 0122, the 2026-11-22 addendum).
+                  onEditQueued={
+                    readOnly || hostBlock !== undefined || actsDisabledByCache || connecting || dialogPresent || !paneLive
+                      ? undefined
+                      : handleEditQueued
                   }
                   // The same gates: a returned card acts on the input box.
                   onReturned={
@@ -3646,6 +3789,7 @@ export function AgentChat({
               answerExit={
                 exitShown === null ? null : { caption: t(EXIT_SENTENCE[exitShown.why]), lines: screenLines, onClose: () => setAnswerExit(null) }
               }
+              noEdge={noEdgeKey !== null}
               onUnreadPadKeys={(keys) => composerRef.current?.padKeys(keys) ?? Promise.resolve(false)}
               onUnreadTypeAnyway={unreadPast ? () => composerRef.current?.typeAnyway() : undefined}
               unreadSecret={unreadSecret || composerSurface.field === "secret"}
@@ -3668,9 +3812,12 @@ export function AgentChat({
               onUnreadDialogReport={isLead(scope) ? (cancel) => openReport(unreadDialogReport(paneId, scope, cancel)) : undefined}
               // The trouble signal (M86 spec 05): the bridge counts the card once per instance. Not from
               // a screen drawn from the on-device cache; the live read that follows signals instead. The
-              // signal carries the hash of the card's key-hint row (1.27.4), never the rows.
+              // signal carries the hash of the card's key-hint row (1.27.4) and the hash of its rows' skeleton
+              // of classes and interface words (ping v4), never the rows.
               onUnreadDialogShown={
-                actsDisabledByCache ? undefined : (cancel) => void signalTrouble({ kind: "dialog", paneId, scope, agent: cancel.agent, screen: unreadDialogScreen(cancel) })
+                actsDisabledByCache
+                  ? undefined
+                  : (cancel) => void signalTrouble({ kind: "dialog", paneId, scope, agent: cancel.agent, screen: unreadDialogScreen(cancel), outline: unreadDialogOutline(cancel) })
               }
               promptDisabled={readOnly || gone}
               // Why the card's buttons are off, as a line on the card (M102 spec 11): the placeholder's words.
@@ -3844,6 +3991,7 @@ export function AgentChat({
               {/* `relative` is the box the voice takeover is drawn over: it is `absolute inset-0` in this
                   block, a sibling of the composer, so it fills exactly the composer's own box and
                   adds no height (components/voice-takeover.tsx). */}
+              {chromeDrawn && (
               <div data-slot="chrome-block" data-segment={tabletop ? "bottom" : undefined} className="relative border-t border-rule bg-chrome">
                 <QuoteSelection
                   enabled={!gridless && !readOnly && !gone && !actsDisabledByCache && hostBlock === undefined}
@@ -3934,7 +4082,7 @@ export function AgentChat({
                   // The dock draws a dialog card only with a text to draw from (see the CardDock below).
                   dialogCard={display ? hasDialogCard(blocks) || unreadFallback !== null || exitShown !== null : false}
                   // An exit's Keys drawer opens once per exit raised, as the unread card's does once per screen.
-                  unreadState={display ? (exitShown !== null ? `exit:${exitShown.n}` : unreadState) : null}
+                  unreadState={display ? (exitShown !== null ? `exit:${exitShown.n}` : noEdgeKey !== null ? `no-edge:${noEdgeKey}` : unreadState) : null}
                   onScreenUnread={(past) => setUnreadOpenedOn({ paneId, revision: composerRevisionRef.current, past })}
                   // The `answer` slot with no card for its dialog (M102 spec 10, diagnosis B): the exit opens.
                   onAnswerUnseen={() => raiseExit(composerAsk === null ? null : askExitKey(composerAsk), "unseen")}
@@ -4020,6 +4168,7 @@ export function AgentChat({
                 />
                 )}
               </div>
+              )}
             </div>
           </Collapse>
         </div>
@@ -4204,7 +4353,7 @@ export function AgentChat({
           readOnly={readOnly}
           savedCopy={savedCopyWrites}
           onRenamed={() => revalidator.revalidate()}
-          onClosed={(id) => (id === paneId ? onBack() : revalidator.revalidate())}
+          onClosed={(id) => (id === paneId ? closeCurrentPane() : revalidator.revalidate())}
           // Find searches the MIRROR, and highlights its hits there. In chat mode the mirror is
           // not on screen, so the row would open a bar over a surface with nothing to show —
           // withheld, the way the sheet withholds every row it was given nothing for.

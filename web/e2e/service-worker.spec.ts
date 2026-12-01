@@ -421,6 +421,24 @@ async function workerOnItsWayIn(page: Page): Promise<boolean> {
 }
 
 /**
+ * Send the page to the background, as far as the app can tell: `visibilityState` reads "hidden" and
+ * `visibilitychange` fires. Set on the live document, so the reload that follows starts a fresh,
+ * visible page.
+ *
+ * A VISIBLE PAGE IS NEVER RELOADED BY A NEWER BUILD ON ITS OWN (2026-11-29), so the automatic lane's
+ * reload is asserted in two steps: the page waits while it is on screen, and goes when it is hidden.
+ */
+async function hidePage(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+}
+
+/** How long a visible page is watched to prove it stays put. The swap lands in well under this. */
+const STAYS_PUT_MS = 2_500;
+
+/**
  * Every path the PAGE asked for, from the moment this is called.
  *
  * The incident is a request, not a state: the reloaded page asked for build A's entry chunk, which
@@ -478,7 +496,7 @@ test("the footer chip carries a page from build A to build B", async ({ page }) 
   await expect(page.getByRole("button", { name: CHIP })).toHaveCount(0);
 });
 
-test("the automatic lane picks up build B with no tap", async ({ page }) => {
+test("the automatic lane picks up build B with no tap, once the page is hidden", async ({ page }) => {
   await openAndTakeControl(page);
   announceB();
   deployB();
@@ -491,6 +509,16 @@ test("the automatic lane picks up build B with no tap", async ({ page }) => {
     await registration?.update();
   });
 
+  // On screen, the page stays on A: the worker swaps under it and nothing reloads it.
+  await expect
+    .poll(() => workerOnItsWayIn(page), { timeout: 10_000, intervals: [100] })
+    .toBe(false);
+  await page.waitForTimeout(STAYS_PUT_MS);
+  expect(await bundleOnPage(page)).toBe(readEntryScript("a"));
+  expect(await reloadCount(page)).toBe(0);
+
+  // In the background it goes, so the next open is already on B.
+  await hidePage(page);
   await expectRunning(page, "b");
   expect(await reloadCount(page)).toBe(1);
 });
@@ -518,6 +546,12 @@ test("the automatic lane turns the mark while it downloads, with no stale flag b
   await expect(page.getByRole("button", { name: BAND })).toHaveCount(0);
 
   clearThrottle();
+  await expect
+    .poll(() => workerOnItsWayIn(page), { timeout: 20_000, intervals: [100] })
+    .toBe(false);
+  await page.waitForTimeout(STAYS_PUT_MS);
+  expect(await reloadCount(page)).toBe(0);
+  await hidePage(page);
   await expectRunning(page, "b", 20_000);
   expect(await reloadCount(page)).toBe(1);
 });
@@ -882,8 +916,13 @@ test("a manual reload during the install still comes back to a booted app", asyn
   await expectReactBooted(page);
   expect(wire.missing, "no entry script came back 404").toEqual([]);
 
-  // And the update still lands once the link speeds up.
+  // And the update still lands once the link speeds up. The by-hand reload made a fresh, visible page
+  // that does not remember the earlier tap (2026-11-29), so the swap waits for it to be hidden.
   clearThrottle();
+  await expect
+    .poll(() => workerOnItsWayIn(page), { timeout: 20_000, intervals: [100] })
+    .toBe(false);
+  await hidePage(page);
   await expectRunning(page, "b", 20_000);
   await expectReactBooted(page);
   expect(wire.missing, "no entry script came back 404").toEqual([]);

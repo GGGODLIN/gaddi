@@ -194,6 +194,8 @@ const AGENT_VIEW_KEYS = {
   picture: true,
   view: true,
   workspaceNamed: true,
+  noPromptYet: true,
+  programStatus: true,
 } satisfies Record<keyof AgentView, true>;
 
 const DEVICE_AUTH_KEYS = {

@@ -303,6 +303,7 @@ import type { PaneForeground } from "../pane-binary.ts";
 import type { PaneLockFiles } from "./pane-lock.ts";
 import { commandListAnyText, commandListAt, isKeyHintRow, isRunningRow, noticeOver, ownCommandList, popupAt, readCues, readCuesFor, runningSign, withoutCommandList, withoutPopup, withoutPromptEchoes, type CommandListRead, type Cue } from "../../web/src/lib/surface/cues.ts";
 import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
+import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type SilhouetteRing } from "../report-shape.ts";
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { keyRowItems } from "../../web/src/lib/surface/key-row.ts";
 import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
@@ -741,6 +742,12 @@ export interface SendDeps {
   readonly generation: (paneId: string) => string | null;
   /** The counters, the cap and the lab's folders. Absent in a test that does not need them. */
   readonly ledger?: SendLedger | undefined;
+  /**
+   * The bridge's ring of blanked shape captures (bridge/report-shape.ts, ADR 0123 amendment 2026-11-25):
+   * a send that ends `refused`, `typed_not_submitted` or `unknown` leaves the shape of its last read
+   * there, for the report of that send. Never a raw row. Absent: no capture is kept.
+   */
+  readonly silhouettes?: SilhouetteRing | undefined;
   /** The session's ask book (M56 spec 08): a dialog a read lifts is named by its single-use id. */
   readonly asks?: AskBook;
   /**
@@ -982,6 +989,8 @@ interface Snap {
   readonly belowRows: BelowRows;
   /** The profile's `idle.volatile.below.losesText`: a later row that only lost words of this read's hint row is no new row ({@link belowCount}). */
   readonly belowLosesText: boolean;
+  /** The profile's `idle.volatile.below.losesRows`: the last rows under the box may go to a box that grew by as many ({@link belowCount}). */
+  readonly belowLosesRows: boolean;
   /** The chrome rows of the accepted named footer run ({@link chromeRows}): no count, no settle key and no rows hash reads them. Empty with no frame. */
   readonly chrome: ReadonlySet<number>;
   /** The name of the other screen whose own row stands under the frame ({@link otherScreenOf}); null with no frame. */
@@ -1501,6 +1510,19 @@ function secretView(typed: string, snap: Snap): Snap {
   return { ...snap, frame: { ...frame, interior: { ...frame.interior, text: line } } };
 }
 
+/** The outcomes a report may list, whose last read the shape ring keeps (ADR 0123 amendment 2026-11-25). */
+const SILHOUETTE_OUTCOMES: ReadonlySet<SendOutcome> = new Set<SendOutcome>(["refused", "typed_not_submitted", "unknown"]);
+
+function profileOfMatch(match: PaneProfileMatch | null): ReaderSource["profile"] {
+  if (match === null) return null;
+  return { id: match.profile.id, status: match.status, range: match.range?.range ?? null, version: match.version };
+}
+
+/** What the reader made of a read, for its shape capture: codes and row numbers only. */
+function readerOfSnap(snap: Snap, match: PaneProfileMatch | null): ReaderSource {
+  return { unstyled: readIsUnstyled(snap.rows), partial: false, frame: snap.frame, cues: snap.cues, strength: snap.cueStrength, sign: menuSignOf(snap), profile: profileOfMatch(match) };
+}
+
 /** The read's rows for the memory ring: a sign-in field's rows are left out, since they may show the secret. */
 function ringRows(texts: readonly string[], frame: Frame | null): readonly string[] {
   if (frame?.secret === undefined) return texts;
@@ -1601,13 +1623,33 @@ function cuesInsideFrame(snap: Snap, frame: Frame): boolean {
 /**
  * How many rows under the box of `after` count against `before` (#847): {@link Snap.below}, less the
  * rows that a hint row of `before` gives by losing words only ({@link excusedBelow}), when the profile
- * says its hint rows may lose text (`idle.volatile.below.losesText`). Every compare of the rows under the
- * box against S0 reads this one count, so the rule holds at the probe, its second read, S1, the turn's
- * compares and a held send's next try alike.
+ * says its hint rows may lose text (`idle.volatile.below.losesText`), plus the last rows that went to a
+ * taller box ({@link rowsGivenToBox}), when the profile says its rows under the box may go that way
+ * (`idle.volatile.below.losesRows`). Every compare of the rows under the box against S0 reads this one
+ * count, so the rule holds at the probe, its second read, S1, the turn's compares and a held send's next
+ * try alike.
  */
 function belowCount(before: Snap, after: Snap): number {
-  if (!after.belowLosesText) return after.below;
-  return after.below - excusedBelow(before.belowRows.hints, after.belowRows.counted);
+  const excused = after.belowLosesText ? excusedBelow(before.belowRows.hints, after.belowRows.counted) : 0;
+  const given = after.belowLosesRows ? rowsGivenToBox(before, after) : 0;
+  return after.below - excused + given;
+}
+
+/**
+ * How many rows under the box of `before` went to the box by `after`: Claude Code in a short pane drops
+ * the last rows under its box, the mode row and then the statusline, when the draft needs their room.
+ * The rows that count under the box of `after` are the first rows of `before`'s, unchanged and in order,
+ * and the box grew by at least the rows that went. 0 otherwise: a row with new or changed text, a row
+ * gone from the middle, or rows gone while the box kept its height still move the screen.
+ */
+function rowsGivenToBox(before: Snap, after: Snap): number {
+  if (before.frame === null || after.frame === null) return 0;
+  const had = before.belowRows.counted;
+  const kept = after.belowRows.counted;
+  const gone = had.length - kept.length;
+  if (gone <= 0 || kept.some((row, i) => row !== had[i])) return 0;
+  const grew = after.frame.bottom - after.frame.top - (before.frame.bottom - before.frame.top);
+  return grew >= gone ? gone : 0;
 }
 
 /** Whether the rows under the box of `after` keep the count of `before`'s ({@link belowCount}). */
@@ -3652,6 +3694,40 @@ export class SendProtocol {
   }
 
   /**
+   * Run `work` holding the pane's send lock, as one request of this protocol would (ADR 0122, the 2026-11-22
+   * addendum: the take-back of a waiting queue, bridge/surface/dequeue.ts). While it runs no send of this
+   * bridge types into the pane, and the poll's box reads leave the queued cards alone. Answers `busy()` with
+   * nothing run when another request holds the lock, here or on another bridge.
+   */
+  async underPaneLock<T>(session: string, paneId: string, owner: string, spanMs: number, work: () => Promise<T>, busy: () => T): Promise<T> {
+    const key = `${session}\u0000${paneId}`;
+    const { locks } = this.deps;
+    if (!locks.acquire(key, owner, this.now() + spanMs, this.now())) return busy();
+    try {
+      return await work();
+    } finally {
+      locks.release(key, owner);
+    }
+  }
+
+  /**
+   * A take-back moved these texts out of the agent's queue into the person's composer: the open queued
+   * sends of the pane with the same texts go, oldest first, one per text, so no card and no returned card
+   * stands for them later (QueuedSends.takenBack).
+   */
+  takenBack(session: string, paneId: string, texts: readonly string[]): void {
+    this.queuedSends.takenBack(session, paneId, texts);
+  }
+
+  /**
+   * A take-back pressed its key and the log showed no `back` move: the open queued sends with these texts stop
+   * turning `returned` on a box match, because a box that shows one holds a recalled copy (QueuedSends.blindToBox).
+   */
+  blindToBox(session: string, paneId: string, texts: readonly string[]): void {
+    this.queuedSends.blindToBox(session, paneId, texts);
+  }
+
+  /**
    * The newest settled requests for a pane, newest first, as the session page lists them (M56 spec 09).
    * The request files hold receipts and the line Sent would keep (requests.ts), so no row of the screen
    * can come out of here, and of the text only that line.
@@ -3683,6 +3759,11 @@ export class SendProtocol {
       if (receipt.detail !== undefined) row.detail = receipt.detail;
       if (receipt.saw !== undefined) row.saw = receipt.saw;
       if (record.line !== undefined) row.line = record.line;
+      if (record.caller !== undefined) row.caller = record.caller;
+      if (record.via === "token" && record.client !== undefined) {
+        row.via = "token";
+        row.client = record.client;
+      }
       rows.push(row);
     }
     return rows;
@@ -5230,11 +5311,66 @@ export class SendProtocol {
   }
 
   /**
+   * The blanked shape of the last read of a send that a report may list (`refused`, `typed_not_submitted`,
+   * `unknown`), into the bridge's ring. The rows are blanked before they are kept; the raw rows are not.
+   * Never throws: a failure is one fixed log line, with no text of the screen in it.
+   */
+  private keepSilhouette(state: RunState, receipt: SendReceipt): void {
+    const { silhouettes } = this.deps;
+    if (silhouettes === undefined || !SILHOUETTE_OUTCOMES.has(receipt.outcome)) return;
+    const snap = state.lastRead ?? state.marks.s0;
+    if (snap === null) return;
+    try {
+      const answer = silhouetteAnswer(snap.rows, readerOfSnap(snap, state.match), "refusal");
+      const { session, paneId } = state.target;
+      silhouettes.push({ session, paneId, generation: this.deps.generation(paneId), requestId: receipt.requestId, answer });
+    } catch {
+      console.warn("[send] the shape capture of a refused send could not be built");
+    }
+  }
+
+  /**
+   * The shape Collie kept of one of `requestIds` on this pane (Report a problem, ADR 0123), or null. An
+   * entry of an older generation of the pane is dropped on the way.
+   */
+  reportSilhouette(session: string, paneId: string, requestIds: readonly string[]): SilhouetteAnswer | null {
+    return this.deps.silhouettes?.of(session, paneId, this.deps.generation(paneId), requestIds) ?? null;
+  }
+
+  /**
+   * The shape of the pane's screen now, for a report with no kept capture: one styled read, the pane's
+   * profile, its frame, cues and menu sign. A read the multiplexer marks partial says so in the account.
+   * Null when the read fails.
+   */
+  async silhouetteNow(paneId: string, harness: string): Promise<SilhouetteAnswer | null> {
+    const grid = await this.deps.mux.readGrid(paneId, { scope: "viewport", lines: SEND_READ_LINES, styling: "preserve" });
+    if (!grid.ok) return null;
+    const rows = splitLines(parseAnsi(grid.value.text));
+    const match = await this.deps.profile(harness, paneId).catch(() => null);
+    const idle = match?.profile.idle ?? null;
+    const frame = idle === null ? null : inputFrameOf(rows, idle);
+    const cues = readCuesFor(rows, frame, idle);
+    const texts = rows.map((row) => rowText(row).trimEnd());
+    const sign = menuSign(texts, frame === null ? null : { top: frame.top, skip: new Set(Array.from({ length: frame.interior.last - frame.interior.first + 1 }, (_, i) => frame.interior.first + i)) });
+    const source: ReaderSource = {
+      unstyled: grid.value.unstyled === true || readIsUnstyled(rows),
+      partial: grid.value.partial === true,
+      frame,
+      cues: cues.cues,
+      strength: cues.strength,
+      sign,
+      profile: profileOfMatch(match),
+    };
+    return silhouetteAnswer(rows, source, "report");
+  }
+
+  /**
    * One settled request into the counters, and an example into the examples folder: a probed send
    * that went out, or a refusal whose modal read `unreadable` or `unknown` (`refusedOn`, the answer's
    * Surface, else the last read's). Never throws and never waits on anything: a counter is not a verdict.
    */
   private count(state: RunState, receipt: SendReceipt, refusedOn?: Surface): void {
+    this.keepSilhouette(state, receipt);
     const { ledger } = this.deps;
     if (ledger === undefined) return;
     try {
@@ -6569,6 +6705,7 @@ export class SendProtocol {
       below: underBox.count,
       belowRows: underBox,
       belowLosesText: idle?.volatile.below.losesText === true,
+      belowLosesRows: idle?.volatile.below.losesRows === true,
       chrome,
       otherScreen: otherScreenOf(texts, frame, idle?.volatile.below.otherScreens ?? []),
       popup,

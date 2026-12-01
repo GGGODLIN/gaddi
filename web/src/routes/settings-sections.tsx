@@ -17,8 +17,8 @@ import { HandControl } from "@/components/hand-control";
 import { HapticsControl } from "@/components/haptics-control";
 import { HarnessBarControl } from "@/components/harness-bar-control";
 import { HarnessPrefsControl } from "@/components/harness-prefs-control";
-import { HillSwitchControl } from "@/components/hill-switch-card";
 import { IslandAddressControl } from "@/components/island-address-control";
+import { HillRowCard, HillRowControl } from "@/components/hill-row";
 import { KeepChatControl } from "@/components/keep-chat-control";
 import { LanguageControl } from "@/components/language-control";
 import { MachineLoadCard, MachineLoadSettings } from "@/components/machine-load-settings";
@@ -40,6 +40,7 @@ import {
 } from "@/components/pref-cards";
 import { ProjectPicturesControl } from "@/components/project-pictures-control";
 import { PushControl, usePushAvailability } from "@/components/push-control";
+import { ScrollClosesKeyboardControl } from "@/components/scroll-closes-keyboard-control";
 import { SentSuggestionsControl } from "@/components/sent-suggestions-control";
 import { SettingSlot } from "@/components/setting-slot";
 import { SettingsPage } from "@/components/settings-page";
@@ -237,6 +238,9 @@ export function SettingsKeysRoute() {
         <SettingSlot ids={["keys.enterSends"]}>
           <EnterSendsControl />
         </SettingSlot>
+        <SettingSlot ids={["keys.scrollClosesKeyboard"]}>
+          <ScrollClosesKeyboardControl />
+        </SettingSlot>
         <SettingSlot ids={["keys.sentSuggestions"]}>
           <SentSuggestionsControl />
         </SettingSlot>
@@ -303,8 +307,8 @@ export function SettingsNotificationsRoute() {
       {push && (
         <>
           <Group page="notifications" id="when" hint={t("settings.group.notifications.whenHint")}>
-            <SettingSlot ids={["notifications.needsYou", "notifications.finished", "notifications.perAgent", "notifications.newVersion", "notifications.decisions"]}>
-              <NotifyPrefsControl only={{ rows: ["blocked", "done", "individual", "updates", "decisions"], watched: false }} />
+            <SettingSlot ids={["notifications.needsYou", "notifications.finished", "notifications.perAgent", "notifications.pushWords", "notifications.newVersion"]}>
+              <NotifyPrefsControl only={{ rows: ["blocked", "done", "individual", "words", "updates"], watched: false }} />
             </SettingSlot>
           </Group>
           <Group page="notifications" id="cache">
@@ -374,7 +378,7 @@ export function SettingsVoiceHostRoute() {
   const scope = useScope();
   return (
     <SettingsPage title="settings.voice.hostPage.title" parent={settingsSectionPath("voice", scope)}>
-      <SettingSlot ids={["voice.host.uses", "voice.host.useOnHost", "voice.host.useChatgpt", "voice.host.useWhistle", "voice.host.changeForAll"]}>
+      <SettingSlot ids={["voice.host.uses", "voice.host.useOnHost", "voice.host.useWhistle", "voice.host.changeForAll"]}>
         <SpeechControl page="host" />
       </SettingSlot>
     </SettingsPage>
@@ -418,10 +422,12 @@ export function SettingsDashboardRoute() {
   );
 }
 
-// ── 8. Tricks and the Hill ───────────────────────────────────────────────────────────────────────────────────────
-// Both experiments, each with its one switch, and while the Tricks switch is on, the list. The Experiments page's
-// notice moved onto the two switches: each says the whole of it and wears the Experimental badge. A bookmark of the
-// list while tricks are off lands here too, on the switch that turns them on.
+// ── 8. Tricks ─────────────────────────────────────────────────────────────────────────────────────────────────────
+// The Tricks switch, and while it is on, the cards that wait for a yes and the list. The Hill is the list's first
+// row (components/hill-row.tsx): it is a trick that ships with Collie, and it does not depend on the Tricks switch, so
+// with tricks off it stands alone in a card of the list's look, below the switch. The Experiments page's notice moved
+// onto the switch and the row: each says the whole of it and wears the Experimental badge. A bookmark of the list
+// while tricks are off lands here too, on the switch that turns them on.
 export function SettingsTricksRoute() {
   const root = useOptionalRootData();
   const on = root?.tricksOff !== true;
@@ -431,22 +437,21 @@ export function SettingsTricksRoute() {
         <SettingSlot ids={["tricks.enabled"]}>
           <TricksSwitchControl />
         </SettingSlot>
-        {on && (
+        {on ? (
           <>
             {/* The cards of Collie's own that wait for a yes (M96 spec 14): with the Hill off, the one list of them. */}
             <SettingSlot ids={["tricks.waiting"]}>
               <TrickCardsWaiting />
             </SettingSlot>
             <SettingSlot ids={["tricks.list", "tricks.addRepo", "tricks.addRepo.link", "tricks.official.add", "tricks.official.update"]}>
-              <TricksSettingsCard />
+              <TricksSettingsCard hill={<HillRowControl />} />
             </SettingSlot>
           </>
+        ) : (
+          <HillRowCard>
+            <HillRowControl />
+          </HillRowCard>
         )}
-      </Group>
-      <Group page="tricks" id="hill" bare>
-        <SettingSlot ids={["tricks.hill"]}>
-          <HillSwitchControl />
-        </SettingSlot>
       </Group>
     </Page>
   );

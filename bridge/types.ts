@@ -13,7 +13,7 @@ import type { PaneUsage } from "./usage.ts";
 import type { ChatBody } from "./journal/live.ts";
 import type { AgentSessionRef, TranscriptEntry } from "./journal/types.ts";
 import type { MuxCapability, MuxSpaceCapacity, MuxTopologyLatency } from "./mux/capabilities.ts";
-import type { SttWireIdentity } from "./stt/config.ts";
+import type { ProgramStatus } from "./mux/program-status.ts";
 import type { PaneJob } from "./jobs-journal.ts";
 import type { PaneSubagent } from "./subagents.ts";
 import type { PaneTodo } from "./todos.ts";
@@ -27,6 +27,7 @@ export type { ChatBody, ChatEntry, ChatOlderBody, ChatWindowBody } from "./journ
 export type { CacheStateName, PaneCache } from "./cache/engine.ts";
 export type { PaneDescription } from "./description/resolve.ts";
 export type { Confidence } from "./cache/claims.ts";
+export type { ProgramStatus } from "./mux/program-status.ts";
 export type { GitHead } from "./git-head.ts";
 export type { PaneTodo, PaneTodoStatus } from "./todos.ts";
 export type { PaneSubagent } from "./subagents.ts";
@@ -91,6 +92,14 @@ export interface AgentView {
    * older member, whose `blocked` is then a question (CREW_PROTOCOL.md §5, "A pane may carry `blockedBy`").
    */
   blockedBy?: BlockedBy;
+  /**
+   * What the program in the pane said about itself, its own OSC 7501 root record, cleaned
+   * (`MuxPane.programStatus`, mux/program-status.ts). The program's words beside `status` and
+   * `blockedBy`, never instead of them; with COLLIE_REDACT on, `msg` and `title` are masked like a
+   * terminal title. Only on the Herdr core and Rex. Absent on every other pane and from an older member
+   * (CREW_PROTOCOL.md §5, "A pane may carry `programStatus`"). Nothing in the app reads it yet.
+   */
+  programStatus?: ProgramStatus;
   cwd: string;
   focused: boolean;
   /**
@@ -355,6 +364,16 @@ export type PaneWire = Omit<AgentView, "agentSession" | "sessionAgent"> & {
    *  has a journal adapter. Says nothing about whether the log is readable — a named session whose
    *  file is missing still answers `available:false` with reason `no-log`. */
   hasSession?: boolean;
+  /**
+   * Present (and `true`) only when the bridge KNOWS that no prompt has reached this pane's session yet: the
+   * pane's hook source saw a start edge that opened a new conversation (`startup` or `clear`) and no prompt
+   * edge since. So a session that is named and has no log is new, not a past the log cannot show. Absent in
+   * every other state: a prompted session, a state the bridge cannot say (a resumed conversation, a bridge
+   * that joined late, an older hook) and a pane with no Collie hooks installed. The phone's Chat gate reads
+   * it beside `hasSession` (web/src/lib/journal-agents.ts). In a crew a member's field reaches the phone
+   * through the lead unchanged; an older bridge never sends it.
+   */
+  noPromptYet?: true;
   /**
    * The pane's walky talky instance token (bridge/walky/instances.ts): four characters of [a-z0-9]
    * that name the session holding this pane id now. A multiplexer reuses a pane id once the pane
@@ -775,6 +794,15 @@ export function toPaneWire(
   return pins > 0 ? { ...flagged, pins } : flagged;
 }
 
+/**
+ * The pane with its `noPromptYet` word: `true` only when the bridge knows that no prompt has reached the
+ * pane's session (`PaneWire.noPromptYet`). Any other state returns the pane as it is, with no such key, so
+ * a pane with no Collie hooks and every older body stay what they were.
+ */
+export function withNoPromptYet(wire: PaneWire, known: boolean): PaneWire {
+  return known ? { ...wire, noPromptYet: true as const } : wire;
+}
+
 /** A Herdr workspace ("space") — a project-scoped container of tabs. From `workspace.list`. */
 export interface WorkspaceView {
   workspaceId: string;
@@ -1016,13 +1044,13 @@ export interface SnapshotResponse {
   hillOff?: true;
   /**
    * Tricks as a whole are switched off on this bridge (bridge/tricks/feature-switch.ts, off by default): the
-   * phone draws the switch on Settings, Tricks and the Hill and the off state from it. Absent while on, and on a bridge
+   * phone draws the switch on Settings, Tricks and the off state from it. Absent while on, and on a bridge
    * with no tricks runner. A crew member's own value does not ride to its lead, as its `hillOff` does not.
    */
   tricksOff?: true;
   /**
    * With the Hill off (M96 spec 14): the hill's revision while it holds a card of Collie's own about a
-   * trick. The phone reads `GET /api/hill`, which then serves only those cards, for Settings, Tricks and the Hill, the
+   * trick. The phone reads `GET /api/hill`, which then serves only those cards, for Settings, Tricks, the
    * Dashboard's line and the card's page. Absent with the Hill on (then `hillRev` rides) and when none is held.
    */
   trickCardsRev?: number;
@@ -2155,6 +2183,11 @@ export interface Launcher {
   harness?: string;
   /** True when the line skips permission prompts: the phone badges it and asks once per device. */
   noPrompts?: boolean;
+  /**
+   * True when the operator marked the row `token = true` in `launchers.toml`: a client token at level `control`
+   * may list and start it (M109 spec 05). Absent: no token reaches the row. The phone's launches ignore it.
+   */
+  token?: true;
   /** The pairing label of the device that added the row. Added rows only. */
   addedBy?: string;
   /** Epoch ms of the add. Added rows only. */
@@ -2430,6 +2463,18 @@ export interface FolderBrowseResponse {
 }
 
 /**
+ * GET /api/folders/complete — the New page's folder completion while a person types (bridge/folder-browse.ts,
+ * `completeFolders`). The text after the field's last `/` is the fragment, the text before it the parent;
+ * `folders` are the parent's sub-folder NAMES that start with the fragment, then those that contain it,
+ * case-insensitive, at most 30. Names only: no size, no time, no file, nothing about what a folder holds.
+ * Every refusal, and a parent that does not exist, is this same shape with no folders.
+ */
+export interface FolderCompleteResponse {
+  folders: string[];
+  truncated: boolean;
+}
+
+/**
  * One rule as the pane sheet reads it — the catalog entry behind a pane's `cache.ruleId`.
  *
  * The source title and the retrieved date do NOT ride every pane: seven small fields do, and the sheet
@@ -2643,20 +2688,12 @@ export interface SttCapability {
  *  - `terminal`          a provider set up in a terminal with a key, an endpoint or a command
  *  - `unreadable`        `stt.json` is there and cannot be read; it is the operator's to fix
  *  - `not-ready`         Whistle: the model is not on the host yet
- *  - `codex-missing`     Codex: no `codex` binary was found on the host
- *  - `codex-signed-out`  Codex: `codex login status` says it is not signed in
- *  - `codex-other-login` Codex: signed in, but not with ChatGPT (an API key, say)
- *  - `codex-unknown`     Codex: the sign-in could not be checked (a timeout, an answer not understood)
  */
 export type SttHostSwitchReason =
   | "env"
   | "terminal"
   | "unreadable"
-  | "not-ready"
-  | "codex-missing"
-  | "codex-signed-out"
-  | "codex-other-login"
-  | "codex-unknown";
+  | "not-ready";
 
 /** Whether one choice may be made from Settings, and if not, why. */
 export interface SttHostSwitch {
@@ -2689,20 +2726,19 @@ export interface SttHostSetup {
  * Mirrors `SttHostStatus` in web/src/lib/types.ts.
  */
 export interface SttHostStatus {
-  /** `whistle`, `codex`, `openai-compatible`, `local-cli`, or `none`. A name this build does not know is passed through. */
+  /**
+   * `whistle`, `openai-compatible`, `local-cli`, or `none`. A name this build does not know is passed
+   * through, and so is the removed `codex` (ADR 0192), which then reports `available: false` and why.
+   */
   provider: string;
   /** Whether it could serve a request right now. False for `none`. */
   available: boolean;
   /** Operator-facing prose when it could not: the provider's own words, or why the settings do not resolve. */
   reason?: string;
-  /** For `codex` only: the identity recorded at setup. `codex-cli` is the fallback that wears the Codex CLI's headers. */
-  identity?: SttWireIdentity;
   /** Where the provider is named: `stt.json` in the state dir, the bridge's environment, or nowhere. */
   configuredBy: "file" | "env" | "none";
-  /** The three choices Settings offers, each with whether it may be made now. */
-  switchable: { whistle: SttHostSwitch; codex: SttHostSwitch; off: SttHostSwitch };
-  /** The `codex` binary whose sign-in would pay, for the consent's words. Present when one was found. */
-  codexBin?: string;
+  /** The two choices Settings offers, each with whether it may be made now. */
+  switchable: { whistle: SttHostSwitch; off: SttHostSwitch };
   /**
    * The paired device that last changed the option from Settings, by its pairing label. Absent when
    * the option was last set in a terminal, by the environment, or by a device the bridge could not
