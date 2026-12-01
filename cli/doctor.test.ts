@@ -2322,10 +2322,10 @@ describe("account-windows", () => {
     expect(accountWindowsFinding({ ctx: context({ COLLIE_ACCOUNT_WINDOWS: "claude" }, {}) }).detail).toBe(`${CLAUDE}; codex: off (not in your list)`);
   });
 
-  test("opencode and grok are named as removed, because Collie no longer reads another program's login", () => {
+  test("opencode and grok are named as removed, because Gaddi no longer reads another program's login", () => {
     const detail = accountWindowsFinding({ ctx: context({ COLLIE_ACCOUNT_WINDOWS: "codex,opencode,grok" }, {}) }).detail;
     expect(detail).toStartWith(`${CLAUDE}; ${CODEX_ON}`);
-    expect(detail).toContain(`COLLIE_ACCOUNT_WINDOWS: "opencode", "grok" ignored: removed, because Collie no longer reads another program's login`);
+    expect(detail).toContain(`COLLIE_ACCOUNT_WINDOWS: "opencode", "grok" ignored: removed, because Gaddi no longer reads another program's login`);
   });
 
   test("an unknown id is named and ignored, and only the known ids are on", () => {

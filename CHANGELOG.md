@@ -80,6 +80,8 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A curly underline or an underline colour from tmux no longer restyles the mirror.** When a program in a tmux pane draws a curly underline or sets an underline colour, tmux passes it on in a form that Gaddi read as several codes: the text turned italic, or lost its bold and colour. Gaddi now reads it as one style, so the text keeps its colours and nothing turns italic. Thanks @bardrop (#870).
 - **The WalkyTalky skill text uses neutral example names.** WalkyTalky is how agents in your panes send each other short messages, and its skill text teaches them how. Its examples now use neutral names such as `my-phone`.
 
+- **Pi dialogs beside Gentle Shell keep their own controls.** The app checks the side rail before offering buttons, and keeps the terminal view when the rail cuts into the question.
+
 ## [2.17.4] - 2026-11-28
 
 ### Changed

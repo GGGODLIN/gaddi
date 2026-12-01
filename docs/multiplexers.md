@@ -590,7 +590,7 @@ Behavior details for Claude configuration changes:
 - **The wrap is the one road for Claude's limits.** Usually that is the 5-hour and 7-day windows,
   and a weekly window for one model when the plan has it. Claude Code hands them to the statusLine
   (its `rate_limits`) for a Pro, Max or Ultra account, and the wrapper writes them down for the phone.
-  Without the wrap a Claude pane shows no limits. Collie never reads your Claude login and never asks
+  Without the wrap a Claude pane shows no limits. Gaddi never reads your Claude login and never asks
   Anthropic for them. An API-key, Bedrock or Vertex session has no limits to show. Codex panes get
   theirs from Codex's own session files, also with no login read. `COLLIE_ACCOUNT_WINDOWS=0` (or
   `[bridge] account_windows = false`) stops the Codex read only; Claude's limits from the wrap are not

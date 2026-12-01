@@ -70,7 +70,7 @@ export function accountWindowsProblem(setting: AccountWindowsSetting): string | 
   const parts: string[] = [];
   if (setting.removed.length > 0) {
     const shown = setting.removed.map((id) => JSON.stringify(id)).join(", ");
-    parts.push(`${shown} ignored: removed, because Collie no longer reads another program's login`);
+    parts.push(`${shown} ignored: removed, because Gaddi no longer reads another program's login`);
   }
   if (setting.unknown.length > 0) {
     const shown = setting.unknown.map((id) => JSON.stringify(id.slice(0, 32))).join(", ");
