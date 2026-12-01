@@ -1262,7 +1262,7 @@ describe("SpeechControl", () => {
     expect(await screen.findByRole("button", { name: "Download to host (16.9 MB)" })).toBeInTheDocument();
   });
 
-  it("copies to the phone with progress, then shows the copy", async () => {
+  it("copies to the phone with progress, and the progress goes when the copy is done", async () => {
     server.use(config(READY));
     let resolve = (): void => {};
     const promise = new Promise<void>((finish) => {
