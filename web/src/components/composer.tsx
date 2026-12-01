@@ -3144,7 +3144,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     focusInputEnd();
   }
   function insertQuote(quoted: string) {
-    if (startHeld) return;
+    // A locked field takes no quote: the Quote button may still stand over a sheet the lock arrived under.
+    if (startHeld || locked) return;
     direct.deactivateSilently();
     updateInputFrom((prev) => appendQuote(prev, quoted));
     focusInputEnd();

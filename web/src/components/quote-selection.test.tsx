@@ -104,9 +104,11 @@ describe("QuoteSelection within one element (the Select text sheet)", () => {
         <div data-quote-source="">
           <p id="reply">a reply in the stream</p>
         </div>
+        <p id="before">text before the sheet</p>
         <div ref={box}>
           <p id="sheet">the sheet's text</p>
         </div>
+        <p id="after">text after the sheet</p>
         <QuoteSelection enabled onQuote={onQuote} within={box} />
       </div>,
     );
@@ -125,5 +127,46 @@ describe("QuoteSelection within one element (the Select text sheet)", () => {
     const { text } = scoped();
     select(text("reply"), 0, text("reply"), 7);
     expect(screen.queryByRole("button", { name: "Quote" })).toBeNull();
+  });
+
+  it.each([
+    ["starts inside and ends outside", "sheet", "after"],
+    ["starts outside and ends inside", "before", "sheet"],
+  ])("offers nothing for a selection that %s", (_name, from, to) => {
+    const { text } = scoped();
+    select(text(from), 0, text(to), 3);
+    expect(screen.queryByRole("button", { name: "Quote" })).toBeNull();
+  });
+});
+
+describe("QuoteSelection turned off and on again", () => {
+  function gated(enabled: boolean) {
+    return (
+      <div>
+        <div data-quote-source="">
+          <p id="reply">first line of the reply</p>
+        </div>
+        <QuoteSelection enabled={enabled} onQuote={vi.fn()} />
+      </div>
+    );
+  }
+
+  it("drops a quote whose selection went away while it was off", () => {
+    const view = render(gated(true));
+    const reply = view.container.querySelector("#reply")!.firstChild!;
+    select(reply, 0, reply, 5);
+    expect(screen.getByRole("button", { name: "Quote" })).toBeInTheDocument();
+    view.rerender(gated(false));
+    clear();
+    view.rerender(gated(true));
+    expect(screen.queryByRole("button", { name: "Quote" })).toBeNull();
+  });
+
+  it("offers the selection standing when it comes back on", () => {
+    const view = render(gated(false));
+    const reply = view.container.querySelector("#reply")!.firstChild!;
+    select(reply, 0, reply, 5);
+    view.rerender(gated(true));
+    expect(screen.getByRole("button", { name: "Quote" })).toBeInTheDocument();
   });
 });

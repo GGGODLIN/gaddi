@@ -56,8 +56,8 @@ export const REMOVED_STT_PROVIDER = "codex";
 
 /** What `collie stt status`, `collie doctor` and the bridge's log say when the settings name {@link REMOVED_STT_PROVIDER}. */
 export const REMOVED_STT_PROVIDER_WARNING =
-  "speech-to-text is off: the codex provider was removed, because Collie no longer uses another program's sign-in " +
-  "— run `collie stt setup` to choose Whistle, Collie's own engine";
+  "speech-to-text is off: the codex provider was removed, because Gaddi no longer uses another program's sign-in " +
+  "— run `collie stt setup` to choose Whistle, Gaddi's own engine";
 
 /**
  * The script conversions an operator may name in `convert` (bridge/stt/convert.ts). `zh-TW`:

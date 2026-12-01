@@ -58,8 +58,15 @@ export function QuoteSelection({ enabled, onQuote, within }: QuoteSelectionProps
     const read = () => {
       if (held.current === null) setQuoted(selectedQuote(within));
     };
+    // Turned on again (a host block lifted while a sheet stayed open): the selection of now decides, not
+    // the one held when it went off.
+    read();
     document.addEventListener("selectionchange", read);
-    return () => document.removeEventListener("selectionchange", read);
+    return () => {
+      document.removeEventListener("selectionchange", read);
+      held.current = null;
+      setQuoted(null);
+    };
   }, [enabled, within]);
   if (!enabled || quoted === null) return null;
   const release = () => {

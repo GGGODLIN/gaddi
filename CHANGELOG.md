@@ -80,6 +80,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **The Dashboard's Place order follows a tab you moved in Herdr.** When you move a tab to another place in Herdr, the Dashboard lists its rows at the new place, as the pane strip and Herdr do. It kept the order the tabs were created in. Thanks @stankolubomir (#850).
 - **A curly underline or an underline colour from tmux no longer restyles the mirror.** When a program in a tmux pane draws a curly underline or sets an underline colour, tmux passes it on in a form that Gaddi read as several codes: the text turned italic, or lost its bold and colour. Gaddi now reads it as one style, so the text keeps its colours and nothing turns italic. Thanks @bardrop (#870).
 - **The WalkyTalky skill text uses neutral example names.** WalkyTalky is how agents in your panes send each other short messages, and its skill text teaches them how. Its examples now use neutral names such as `my-phone`.
+- **Quote stays away while the message box cannot take text.** When the pane's machine cannot take text from the phone, or cannot be reached, selecting a reply no longer offers Quote, and a quote never lands in a locked box.
 
 ## [2.17.4] - 2026-11-28
 

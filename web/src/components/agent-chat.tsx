@@ -1533,8 +1533,9 @@ export function AgentChat({
   // either.
   const actsDisabledByCache = stale || savedCopyAt !== null || unplaced || noSavedCopy;
   // A selected passage of a reply goes into the draft as a quote, from the stream or from the Select text sheet, only
-  // while the composer can take text (components/quote-selection.tsx).
-  const quoteTakes = !gridless && !readOnly && !gone && !actsDisabledByCache && hostBlock === undefined;
+  // while the composer can take text (components/quote-selection.tsx). `unreachableNote` is the composer's own lock
+  // reason (a host it cannot reach, sending off); the composer checks its lock again when the quote arrives.
+  const quoteTakes = !gridless && !readOnly && !gone && !actsDisabledByCache && unreachableNote === undefined;
   const quoteIntoDraft = (quoted: string) => composerRef.current?.quote(quoted);
   // Why this pane keeps the terminal, in the operator's own terms — and ONLY for the half of that
   // question this side can answer. There are two layers and the split is deliberate: a pane that

@@ -129,6 +129,7 @@ describe("Quote from the text sheet (fork)", () => {
 
   it.each([
     ["for the operator's own message", user, vi.fn()],
+    ["for a tool block", tool, vi.fn()],
     ["while the composer cannot take text", reply, undefined],
   ])("offers no Quote %s", (_name, item, onQuote) => {
     render(<BlockTextSheet item={item} onClose={vi.fn()} onQuote={onQuote} />);
