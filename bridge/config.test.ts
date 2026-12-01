@@ -156,7 +156,7 @@ describe("loadConfig", () => {
       console.warn = realWarn;
     }
     expect(warnings.join("\n")).toContain('COLLIE_ACCOUNT_WINDOWS: unknown id "gork"');
-    expect(warnings.join("\n")).toContain(`COLLIE_ACCOUNT_WINDOWS: "opencode", "grok" ignored: removed, because Collie no longer reads another program's login`);
+    expect(warnings.join("\n")).toContain(`COLLIE_ACCOUNT_WINDOWS: "opencode", "grok" ignored: removed, because Gaddi no longer reads another program's login`);
   });
 
   test("parses COLLIE_MULTI_SESSION as a boolean toggle (default on)", () => {
