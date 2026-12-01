@@ -280,7 +280,7 @@ A program prints:
 
 **Shows.** Rows: a `button` or a `switch`, each with a `label`, an `icon` and an `intent`. A switch shows the `on` of the last document and never flips before the program answers.
 
-**A tap.** A tap runs it and tells it which session. Collie gives it no way to type there. A button sends its intent; a switch sends its intent with the state asked for as `value`, "on" or "off". With `confirm` a button arms on the first tap and shows its whole label.
+**A tap.** A tap runs it and tells it which session. Gaddi gives it no way to type there. A button sends its intent; a switch sends its intent with the state asked for as `value`, "on" or "off". With `confirm` a button arms on the first tap and shows its whole label.
 
 | Limit | Value |
 | --- | --- |

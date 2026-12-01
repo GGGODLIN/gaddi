@@ -1264,7 +1264,10 @@ describe("SpeechControl", () => {
 
   it("copies to the phone with progress, then shows the copy", async () => {
     server.use(config(READY));
-    const { promise, resolve } = Promise.withResolvers<void>();
+    let resolve = (): void => {};
+    const promise = new Promise<void>((finish) => {
+      resolve = finish;
+    });
     vi.mocked(sttModel.downloadModel).mockImplementation(async (_status, onProgress) => {
       onProgress(BYTES / 2, BYTES);
       await promise;
