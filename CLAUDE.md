@@ -743,6 +743,10 @@ lint guard, the crew-wire guard or the `flake.lock` guard.
   the upward Belt swipe and the dashboard summary open the fork's frozen attention list
   ([ADR 9004](./.adr/9004-both-pane-switcher-entries-use-attention.md)). Actions uses its own upstream
   palette and leaves the attention order alone.
+- **On a touch screen, Quote is taken from the Select text sheet.** Upstream's text sheet stays and the
+  in-place select mode is not restored; while text in a reply's sheet is selected, the fork's Quote button
+  stands over the sheet's foot, behind the same composer gate as the stream's Quote
+  ([ADR 9015](./.adr/9015-a-quote-is-taken-from-the-select-text-sheet.md)).
 - **The Agent palette stages commands; it never sends them** — tapping any row puts its text in the
   composer, an argument-taking row includes one trailing space, and only the explicit Send action
   submits it. The harness bar is the separate direct-action surface

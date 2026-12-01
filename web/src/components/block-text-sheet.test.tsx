@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { ChatItem } from "@/lib/chat-items";
@@ -96,6 +96,53 @@ describe("BlockActionsSheet, Select text", () => {
     expect(area().textContent).toBe(itemCopyText(reply));
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+// jsdom keeps a real Selection but does not announce changes to it, so each case announces its own.
+function selectInArea(from: number, to: number) {
+  const node = area().firstChild!;
+  const range = document.createRange();
+  range.setStart(node, from);
+  range.setEnd(node, to);
+  const selection = document.getSelection()!;
+  selection.removeAllRanges();
+  selection.addRange(range);
+  act(() => {
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+}
+
+describe("Quote from the text sheet (fork)", () => {
+  afterEach(() => document.getSelection()?.removeAllRanges());
+
+  it("offers Quote for a selection in a reply's text, closes the sheet and hands over the quoted passage", () => {
+    const onClose = vi.fn();
+    const onQuote = vi.fn();
+    render(<BlockTextSheet item={reply} onClose={onClose} onQuote={onQuote} />);
+    expect(screen.queryByRole("button", { name: "Quote" })).toBeNull();
+    selectInArea(0, 5);
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
+    expect(onQuote).toHaveBeenCalledWith("> Done.");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["for the operator's own message", user, vi.fn()],
+    ["while the composer cannot take text", reply, undefined],
+  ])("offers no Quote %s", (_name, item, onQuote) => {
+    render(<BlockTextSheet item={item} onClose={vi.fn()} onQuote={onQuote} />);
+    selectInArea(0, 5);
+    expect(screen.queryByRole("button", { name: "Quote" })).toBeNull();
+  });
+
+  it("is reached through the actions sheet's Select text row", async () => {
+    const onQuote = vi.fn();
+    render(<BlockActionsSheet item={reply} pinned={false} onClose={vi.fn()} onPin={vi.fn()} onUnpin={vi.fn()} onQuote={onQuote} />);
+    await userEvent.click(screen.getByRole("button", { name: "Select text" }));
+    selectInArea(0, 5);
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
+    expect(onQuote).toHaveBeenCalledWith("> Done.");
   });
 });
 

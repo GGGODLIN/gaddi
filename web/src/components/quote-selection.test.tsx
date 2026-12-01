@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { createRef } from "react";
 
 import { QuoteSelection } from "./quote-selection";
 
@@ -91,5 +92,38 @@ describe("QuoteSelection", () => {
     fireEvent.pointerLeave(button);
     expect(screen.queryByRole("button", { name: "Quote" })).toBeNull();
     expect(onQuote).not.toHaveBeenCalled();
+  });
+});
+
+describe("QuoteSelection within one element (the Select text sheet)", () => {
+  function scoped() {
+    const box = createRef<HTMLDivElement>();
+    const onQuote = vi.fn();
+    const view = render(
+      <div>
+        <div data-quote-source="">
+          <p id="reply">a reply in the stream</p>
+        </div>
+        <div ref={box}>
+          <p id="sheet">the sheet's text</p>
+        </div>
+        <QuoteSelection enabled onQuote={onQuote} within={box} />
+      </div>,
+    );
+    const text = (id: string) => view.container.querySelector(`#${id}`)!.firstChild!;
+    return { onQuote, text };
+  }
+
+  it("quotes a selection inside the element", () => {
+    const { onQuote, text } = scoped();
+    select(text("sheet"), 0, text("sheet"), 9);
+    fireEvent.click(screen.getByRole("button", { name: "Quote" }));
+    expect(onQuote).toHaveBeenCalledWith("> the sheet");
+  });
+
+  it("offers nothing for a selection in a reply outside it", () => {
+    const { text } = scoped();
+    select(text("reply"), 0, text("reply"), 7);
+    expect(screen.queryByRole("button", { name: "Quote" })).toBeNull();
   });
 });

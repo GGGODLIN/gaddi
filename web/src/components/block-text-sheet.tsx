@@ -1,6 +1,7 @@
 import { useRef } from "react";
 
 import { Icon } from "@/components/icons/icon";
+import { QuoteSelection } from "@/components/quote-selection";
 import { Button } from "@/components/ui/button";
 import { BottomSheet } from "@/components/ui/sheet";
 import { useCopyFeedback } from "@/hooks/use-copy-feedback";
@@ -27,14 +28,20 @@ import { cn } from "@/lib/utils";
 //
 // COPY ALL copies the whole text, shows the house's copied state on the button (as ui/copyable-block.tsx does) and
 // flashes the text area (lib/copied-flash.ts). The sheet stays open. Closing it clears the selection with it.
+//
+// QUOTE (fork, 2026-12-01). For a reply, while text in the area is selected, a Quote button stands over the foot, the
+// one the composer wears for a selection in the stream (components/quote-selection.tsx). It closes the sheet and puts
+// the passage in the draft as `> ` lines. Only a caller whose composer can take text passes `onQuote`.
 
 interface BlockTextSheetProps {
   /** The block whose text the sheet shows; `null` is closed. */
   item: ChatItem | null;
   onClose: () => void;
+  /** Offers Quote for a selection in a reply's text; absent while the composer cannot take text. */
+  onQuote?: (quoted: string) => void;
 }
 
-export function BlockTextSheet({ item, onClose }: BlockTextSheetProps) {
+export function BlockTextSheet({ item, onClose, onQuote }: BlockTextSheetProps) {
   useLocale();
   const area = useRef<HTMLElement>(null);
   const [state, show] = useCopyFeedback();
@@ -71,18 +78,28 @@ export function BlockTextSheet({ item, onClose }: BlockTextSheetProps) {
         >
           {text}
         </section>
-        {canCopyText() && (
-          <Button type="button" size="lg" data-slot="block-text-copy" onClick={() => void copyAll()}>
-            {state === "done" ? (
-              <Icon name="copied" aria-hidden className="size-4" />
-            ) : state === "failed" ? (
-              <Icon name="copy-failed" aria-hidden className="size-4" />
-            ) : (
-              <Icon name="copy" aria-hidden className="size-4" />
-            )}
-            {state === "done" ? t("copyable.done") : state === "failed" ? t("copyable.failed") : t("pins.action.copyAll")}
-          </Button>
-        )}
+        <div className="relative flex flex-col">
+          <QuoteSelection
+            enabled={onQuote !== undefined && item.kind === "reply"}
+            within={area}
+            onQuote={(quoted) => {
+              close();
+              onQuote?.(quoted);
+            }}
+          />
+          {canCopyText() && (
+            <Button type="button" size="lg" data-slot="block-text-copy" onClick={() => void copyAll()}>
+              {state === "done" ? (
+                <Icon name="copied" aria-hidden className="size-4" />
+              ) : state === "failed" ? (
+                <Icon name="copy-failed" aria-hidden className="size-4" />
+              ) : (
+                <Icon name="copy" aria-hidden className="size-4" />
+              )}
+              {state === "done" ? t("copyable.done") : state === "failed" ? t("copyable.failed") : t("pins.action.copyAll")}
+            </Button>
+          )}
+        </div>
       </div>
     </BottomSheet>
   );

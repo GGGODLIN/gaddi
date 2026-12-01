@@ -43,6 +43,8 @@ interface BlockActionsSheetProps {
   onClose: () => void;
   onPin: (item: ChatItem) => void;
   onUnpin: (item: ChatItem) => void;
+  /** Handed to the text sheet: Quote for a selection in a reply's text (components/block-text-sheet.tsx). */
+  onQuote?: (quoted: string) => void;
 }
 
 const ROW_ICON = "size-4 shrink-0 text-muted-foreground";
@@ -53,7 +55,7 @@ export function BlockActionsSheet(props: BlockActionsSheetProps) {
   return (
     <>
       <BlockActions {...props} onSelectText={setTextOf} />
-      <BlockTextSheet item={textOf} onClose={() => setTextOf(null)} />
+      <BlockTextSheet item={textOf} onClose={() => setTextOf(null)} onQuote={props.onQuote} />
     </>
   );
 }

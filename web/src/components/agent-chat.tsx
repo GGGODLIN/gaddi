@@ -1532,6 +1532,10 @@ export function AgentChat({
   // A pane this phone cannot place, or whose read got no answer with nothing kept, is no live pane
   // either.
   const actsDisabledByCache = stale || savedCopyAt !== null || unplaced || noSavedCopy;
+  // A selected passage of a reply goes into the draft as a quote, from the stream or from the Select text sheet, only
+  // while the composer can take text (components/quote-selection.tsx).
+  const quoteTakes = !gridless && !readOnly && !gone && !actsDisabledByCache && hostBlock === undefined;
+  const quoteIntoDraft = (quoted: string) => composerRef.current?.quote(quoted);
   // Why this pane keeps the terminal, in the operator's own terms — and ONLY for the half of that
   // question this side can answer. There are two layers and the split is deliberate: a pane that
   // draws Chat says what it is waiting for in the stream, in its own words, while a pane that keeps
@@ -3993,10 +3997,7 @@ export function AgentChat({
                   adds no height (components/voice-takeover.tsx). */}
               {chromeDrawn && (
               <div data-slot="chrome-block" data-segment={tabletop ? "bottom" : undefined} className="relative border-t border-rule bg-chrome">
-                <QuoteSelection
-                  enabled={!gridless && !readOnly && !gone && !actsDisabledByCache && hostBlock === undefined}
-                  onQuote={(quoted) => composerRef.current?.quote(quoted)}
-                />
+                <QuoteSelection enabled={quoteTakes} onQuote={quoteIntoDraft} />
                 {gridless ? (
                   // The composer of a pane with no screen: text goes through the send route with the
                   // turn the phone saw, and a Stop control posts the abort route. The keys bar, the
@@ -4438,6 +4439,7 @@ export function AgentChat({
           onClose={() => setBlockActions(null)}
           onPin={pinBlock}
           onUnpin={unpinBlock}
+          onQuote={quoteTakes ? quoteIntoDraft : undefined}
         />
         {/* The pane's walky talky messages (M62). Reply hands the sender to the composer, which sends through
             the bridge's walky route with `replyTo`; the sheet itself sends nothing. A reply is a write, so a

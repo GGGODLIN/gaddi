@@ -60,6 +60,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Select text opens the block's text in a sheet, and a copy shows what it copied.** In Chat, tap a block, then its ⋯ (or hold it), and choose Select text for a sheet where the system's own selection works. Copy buttons flash what they copied. The old in-place select mode is gone.
 - **On a large screen, the Dashboard under the grid is centred, and a mouse gets hover colours.** Launch, the Spaces list, Tricks and the update line stand in one column in the middle. **Large-screen layout** set to Off in Settings, Look and feel, keeps the phone's column. A phone looks as before.
 - **The snapshot API gains an optional status record on a pane.** On the Herdr core and Rex, a pane whose program reports its own state now carries `programStatus` in `/api/snapshot`, with the program's words for an error or a question. Nothing new shows on screen.
+- **On a phone, Quote works from the Select text sheet.** Quote puts a passage of an agent's reply into your draft as `> ` lines, so the agent sees which words you answer. Since Select text opens the reply's text in a sheet instead of selecting it in Chat, select the passage in that sheet and tap Quote: the sheet closes and the passage is in your draft. On a computer, selecting text in a reply still shows Quote over the message box.
 
 ### Fixed
 
