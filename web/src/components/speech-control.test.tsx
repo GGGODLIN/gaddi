@@ -1264,9 +1264,10 @@ describe("SpeechControl", () => {
 
   it("copies to the phone with progress, then shows the copy", async () => {
     server.use(config(READY));
+    const { promise, resolve } = Promise.withResolvers<void>();
     vi.mocked(sttModel.downloadModel).mockImplementation(async (_status, onProgress) => {
       onProgress(BYTES / 2, BYTES);
-      await new Promise((r) => setTimeout(r, 30));
+      await promise;
       vi.mocked(sttModel.storedModel).mockResolvedValue(COPY);
       return { ...COPY, persisted: true };
     });
@@ -1274,6 +1275,7 @@ describe("SpeechControl", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Copy to this phone (16.9 MB)" }));
     expect(sttModel.downloadModel).toHaveBeenCalledTimes(1);
     expect(await screen.findByText("Copying to this phone")).toBeInTheDocument();
+    resolve();
     await waitFor(() => expect(screen.queryByText("Copying to this phone")).toBeNull());
     // The real download sends the store's change notice; the mock does not, so the copy's own row is
     // pinned by the view case above, and here the page only has to come back whole.

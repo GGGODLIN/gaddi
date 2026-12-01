@@ -617,7 +617,7 @@ export const SESSIONS_NEED_CONTRACT = `"sessions" needs contract = ${String(MENU
  * and `.menuTap`, held equal by a test), on the official card and in the catalogue.
  */
 export const MENU_WORDS = "Adds rows to a session's settings.";
-export const MENU_TAP_WORDS = "A tap runs it and tells it which session. Collie gives it no way to type there.";
+export const MENU_TAP_WORDS = "A tap runs it and tells it which session. Gaddi gives it no way to type there.";
 
 // ── The float place ─────────────────────────────────────────────────────────────────────────────
 //
