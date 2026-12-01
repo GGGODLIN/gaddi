@@ -47,7 +47,7 @@ A good result is a path that ends in `.jsonl`. Chat shows the conversation after
 - An empty card on a brand-new session is normal until pi's first reply. Pi writes its session file only then.
 - Chat shows another conversation after pi crashed or was killed: the old label stayed behind. Clear it with `hc label "$HC_TERMINAL_ID" pi.session_file=`.
 - A pi started from another pi's shell is skipped on purpose. `PI_SESSION_ID` is set there.
-- pi may take longer to quit when `hc` does not answer. Each `hc` call waits up to 1.5 seconds, and a label write still running is finished before the label is cleared, so the wait can reach about 3 seconds.
+- pi may take longer to quit when `hc` does not answer. Each `hc` call waits up to 1.5 seconds, and quitting first lets the label writes already queued run, so the wait grows by up to 1.5 seconds for each of them.
 
 ## Privacy
 

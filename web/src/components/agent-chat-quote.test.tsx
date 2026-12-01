@@ -1,4 +1,5 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import userEvent from "@testing-library/user-event";
 import { createMemoryRouter, RouterProvider } from "react-router";
 
@@ -12,11 +13,13 @@ vi.mock("@/lib/liveness", async (importOriginal) => ({
 }));
 
 import { clearStatus } from "@/lib/status";
+import { __resetOperatorCommands, getMuxConfig } from "@/lib/operator-config";
+import { server } from "@/test/setup";
 import { fixtureAgents, paneTextWithDraft } from "@/test/handlers";
 import { forgetHostVersions } from "@/hooks/use-host-version";
 import { resetPinsForTests } from "@/lib/loaders";
 import { withHeaderHost } from "@/test/header-host";
-import type { AgentView } from "@/lib/types";
+import type { AgentView, MuxConfig } from "@/lib/types";
 import { AgentChat } from "./agent-chat";
 
 beforeAll(() => {
@@ -29,7 +32,10 @@ beforeEach(() => {
   liveness.live = true;
   localStorage.setItem("collie:dash-prefs:v1", JSON.stringify({ paneView: "chat", showToolCalls: true }));
 });
-afterEach(() => document.getSelection()?.removeAllRanges());
+afterEach(() => {
+  document.getSelection()?.removeAllRanges();
+  __resetOperatorCommands();
+});
 
 // The fixture session's answer (test/handlers.ts), the third block.
 const ANSWERED = "One commit: abc1234.";
@@ -78,6 +84,17 @@ describe("AgentChat — Quote from the Select text sheet", () => {
     await openReplyText();
     selectInSheet();
     expect(screen.getByRole("button", { name: "Quote" })).toBeInTheDocument();
+  });
+
+  it.each(["typeText", "sendKeys"] as const)("offers no Quote when the multiplexer has no %s", async (cap) => {
+    __resetOperatorCommands();
+    const mux: MuxConfig = { name: "reference", capabilities: { [cap]: false }, unsupportedKeys: [], notes: {} };
+    server.use(http.get("/api/config", () => HttpResponse.json({ push: false, vapidPublicKey: "", mux })));
+    renderPane({ ...fixtureAgents[0]!, hasSession: true });
+    await waitFor(() => expect(getMuxConfig()?.capabilities[cap]).toBe(false));
+    await openReplyText();
+    selectInSheet();
+    expect(screen.queryByRole("button", { name: "Quote" })).toBeNull();
   });
 
   it("offers no Quote when the pane's machine cannot take text from the phone", async () => {
