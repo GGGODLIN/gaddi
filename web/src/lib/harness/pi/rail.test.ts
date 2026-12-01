@@ -5,12 +5,13 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseAnsi } from "../../ansi";
-import { splitLines, type Block, type StyledLine } from "../../blocks";
+import { lineText, splitLines, type Block, type StyledLine } from "../../blocks";
 import type { PromptModel } from "../prompt-model";
 import { stripSgr } from "../../surface/plain";
+import { displayWidth } from "../../text-width";
 import { detectPiQuestion } from "./ask";
 import { piAdapter } from "./index";
-import { piView } from "./panel";
+import { cropLine, piView } from "./panel";
 import { piRail } from "./rail";
 
 const PANES = join(import.meta.dirname, "../../../fixtures/panes");
@@ -63,6 +64,35 @@ describe("a pi dialog beside Gentle Shell's side rail (issues 710, 778)", () => 
     const rows = raw("pi--v150-gentle-rail-choice--w198.txt").split("\n");
     const top = rows.findIndex((r) => stripSgr(r).startsWith("─".repeat(136) + "  │"));
     expect(top).toBeGreaterThan(0);
+  });
+
+  // The 1.3.0 capture of issue 710's question, cut at 136 columns with a rail beside its top rule. The
+  // first box is whole; the second has no top corner, the shape the fork's earlier synthetic case used.
+  const railBeside710 = (box: string[]) => {
+    const paint = "\x1b[38;2;149;149;149m";
+    return load("pi--v130-gentle-choice.txt").map((line, idx): StyledLine => {
+      const cut = cropLine(line, 136);
+      const addon = box[idx];
+      if (addon === undefined) return cut;
+      const pad = 136 - displayWidth(lineText(cut));
+      return { segments: [...cut.segments, ...parseAnsi(`${" ".repeat(pad)}  ${paint}${addon}\x1b[0m`)] };
+    });
+  };
+  const BOX_710 = ["│ task one     │", "│ task two     │", "│ task three   │", "└──────────────┘"];
+
+  it("lifts issue 710's question beside a whole box, bound left of the rail", () => {
+    const lines = railBeside710(["┌──────────────┐", ...BOX_710]);
+    expect(piRail(lines)).toEqual({ column: 136, top: 0, bottom: 4 });
+    const model = card(piAdapter.buildBlocks(lines));
+    expect(model?.question).toBe("Pick a color for the Collie probe");
+    expect(model?.options.map((o) => o.label)).toEqual(["Red", "Green", "Blue", "Cancel"]);
+    expect(model?.bindColumns).toEqual({ start: 0, end: 136 });
+  });
+
+  it("reads issue 710's question as it is when the rail's first box has no top corner", () => {
+    const lines = railBeside710(BOX_710);
+    expect(piRail(lines)).toBeNull();
+    expect(piAdapter.buildBlocks(lines).every((b) => b.kind === "raw")).toBe(true);
   });
 
   it("builds no dialog on a screen with the rail and no dialog", () => {
