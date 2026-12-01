@@ -924,6 +924,10 @@ export function AgentChat({
   // the program's own bookkeeping, the conversation list on the dashboard is how one reaches another, and
   // the back arrow goes there. The pane keeps its header, its thread and its composer.
   const paneGrid = useMuxCapability("paneGrid", scope);
+  // A reply is `typeText` then `sendKeys`; without both the composer's field is locked (composer.tsx, `missingSend`),
+  // and Quote stays away with it.
+  const muxTypesText = useMuxCapability("typeText", scope);
+  const muxSendsKeys = useMuxCapability("sendKeys", scope);
   // A pane of a program session wears the Experimental mark beside its name (M55 spec 02), the same
   // badge its row wears in the Spaces list. A terminal session's header is untouched.
   const experimental = wearsExperimental(useSessionCard(scope));
@@ -1533,9 +1537,17 @@ export function AgentChat({
   // either.
   const actsDisabledByCache = stale || savedCopyAt !== null || unplaced || noSavedCopy;
   // A selected passage of a reply goes into the draft as a quote, from the stream or from the Select text sheet, only
-  // while the composer can take text (components/quote-selection.tsx). `unreachableNote` is the composer's own lock
-  // reason (a host it cannot reach, sending off); the composer checks its lock again when the quote arrives.
-  const quoteTakes = !gridless && !readOnly && !gone && !actsDisabledByCache && unreachableNote === undefined;
+  // while the composer can take text (components/quote-selection.tsx): the composer's own lock reasons are a note
+  // (a host it cannot reach, sending off) and a multiplexer that cannot type. The composer checks its lock again
+  // when the quote arrives.
+  const quoteTakes =
+    !gridless &&
+    !readOnly &&
+    !gone &&
+    !actsDisabledByCache &&
+    unreachableNote === undefined &&
+    muxTypesText.capable &&
+    muxSendsKeys.capable;
   const quoteIntoDraft = (quoted: string) => composerRef.current?.quote(quoted);
   // Why this pane keeps the terminal, in the operator's own terms — and ONLY for the half of that
   // question this side can answer. There are two layers and the split is deliberate: a pane that
