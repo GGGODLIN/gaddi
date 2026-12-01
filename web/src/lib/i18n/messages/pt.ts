@@ -839,7 +839,7 @@ export const pt: Dictionary = withEnglishFallback({
   "view.receipt.pickedLabel": "Escolhido: {label}",
   "chat.stream.empty": "Envie uma mensagem para começar.",
   "chat.empty.sharedFolder":
-    "Duas sessões do {harness} compartilham esta pasta, então o Collie não consegue saber qual é a deste painel. Inicie o agente com o comando de retomar e o ID da sessão, e o Collie lerá a certa.",
+    "Duas sessões do {harness} compartilham esta pasta, então o Gaddi não consegue saber qual é a deste painel. Inicie o agente com o comando de retomar e o ID da sessão, e o Gaddi lerá a certa.",
   "chat.empty.sharedFolderPi":
     "Duas sessões do Pi compartilham esta pasta, então o Gaddi não consegue saber qual é a deste painel. Inicie o pi com --session <id> ou --session-id <id>, ou instale a extensão session-label do pi, e o Gaddi lerá a certa.",
   "chat.stream.working": "Ainda trabalhando…",

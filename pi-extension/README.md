@@ -1,12 +1,12 @@
 # Gaddi session label for pi
 
-A [pi](https://github.com/badlogic/pi-mono) extension for people who run pi on the experimental Herdr core backend (`COLLIE_MUX=herdr-core`) with two or more pi panes in the same folder. In that case Gaddi cannot tell the panes' logs apart, and both panes show the empty card where Chat should be. This extension fixes that (#809, based on @ibrmora's port of `omp-extension/` from #675 in #780).
+A [pi](https://github.com/badlogic/pi-mono) extension for people who run pi on the experimental Herdr core backend (`COLLIE_MUX=herdr-core`) with two or more pi panes in the same folder. If neither pane specifies its session, Gaddi cannot tell their logs apart and shows an empty Chat in both. This extension fixes that (#809, based on @ibrmora's port of `omp-extension/` from #675 in #780).
 
 On tmux, zellij and the normal Herdr you do not need it. It does nothing there.
 
 ## What it does
 
-- It writes `pi.session_file` with the absolute path of the session log on startup, `/new`, `/resume`, `/fork`, `/reload`, and after each turn. A failed write can be retried on the next event. It clears the label on quit or when the session has no file (`--no-session`).
+- It writes `pi.session_file` with the absolute path of the session log on startup, `/new`, `/resume`, `/fork`, `/reload`, and after each turn. Writes run one at a time and count only after `hc` succeeds. A failed write can be retried on the next event. During a switch, the old path can remain visible until the new write succeeds. It clears the label on quit or when the session has no file (`--no-session`).
 - Gaddi's pi journal reads that label first, and opens that file for that pane.
 - The label is a hint, not proof. Gaddi checks that the file is in pi's own log folder for that working directory before it opens it.
 
@@ -21,7 +21,7 @@ mkdir -p ~/.pi/agent/extensions
 cp pi-extension/collie-session-label.ts ~/.pi/agent/extensions/
 ```
 
-A packaged install (the release tarball or an OS package) does not ship this folder. Download the file from [the extension file](https://github.com/GGGODLIN/gaddi/blob/main/pi-extension/collie-session-label.ts) and put it in `~/.pi/agent/extensions/`.
+A packaged install (the release tarball or an OS package) does not ship this folder. Download [the extension file](https://github.com/GGGODLIN/gaddi/blob/main/pi-extension/collie-session-label.ts) and put it in `~/.pi/agent/extensions/`.
 
 Start pi again to load it. Copy the file again after each Gaddi upgrade, because the file can change with a release. An old copy keeps working until then.
 

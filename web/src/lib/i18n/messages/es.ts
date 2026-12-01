@@ -916,7 +916,7 @@ export const es: Dictionary = withEnglishFallback({
   "view.receipt.pickedLabel": "Elegido: {label}",
   "chat.stream.empty": "Envía un mensaje para empezar.",
   "chat.empty.sharedFolder":
-    "Dos sesiones de {harness} comparten esta carpeta, así que Collie no puede saber cuál es la de este panel. Inicia el agente con su comando de reanudar y el ID de sesión, y Collie leerá la correcta.",
+    "Dos sesiones de {harness} comparten esta carpeta, así que Gaddi no puede saber cuál es la de este panel. Inicia el agente con su comando de reanudar y el ID de sesión, y Gaddi leerá la correcta.",
   "chat.empty.sharedFolderPi":
     "Dos sesiones de Pi comparten esta carpeta, así que Gaddi no puede saber cuál es la de este panel. Inicia pi con --session <id> o --session-id <id>, o instala la extensión session-label de pi, y Gaddi leerá la correcta.",
   "chat.stream.working": "Sigue trabajando…",

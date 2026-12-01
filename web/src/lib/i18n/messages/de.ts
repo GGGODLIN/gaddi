@@ -919,7 +919,7 @@ export const de: Dictionary = withEnglishFallback({
   "view.receipt.pickedLabel": "Gewählt: {label}",
   "chat.stream.empty": "Zum Starten eine Nachricht senden.",
   "chat.empty.sharedFolder":
-    "Zwei {harness}-Sitzungen teilen sich diesen Ordner, daher kann Collie nicht erkennen, welche zu diesem Pane gehört. Den Agenten mit seinem Resume-Befehl und der Sitzungs-ID starten, dann liest Collie die richtige.",
+    "Zwei {harness}-Sitzungen teilen sich diesen Ordner, daher kann Gaddi nicht erkennen, welche zu diesem Pane gehört. Den Agenten mit seinem Resume-Befehl und der Sitzungs-ID starten, dann liest Gaddi die richtige.",
   "chat.empty.sharedFolderPi":
     "Zwei Pi-Sitzungen teilen sich diesen Ordner, daher kann Gaddi nicht erkennen, welche zu diesem Pane gehört. pi mit --session <id> oder --session-id <id> starten oder die pi-Session-Label-Erweiterung installieren, dann liest Gaddi die richtige.",
   "chat.stream.working": "Arbeitet noch…",

@@ -1019,7 +1019,7 @@ export const en = {
   // --- chat.stream (the chat body itself) ---
   "chat.stream.empty": "Send a message to start.",
   "chat.empty.sharedFolder":
-    "Two {harness} sessions share this folder, so Collie cannot tell which one is this pane's. Start the agent with the flag that names its session id, then Collie reads the right one.",
+    "Two {harness} sessions share this folder, so Gaddi cannot tell which one is this pane's. Start the agent with the flag that names its session id, then Gaddi reads the right one.",
   "chat.empty.sharedFolderPi":
     "Two Pi sessions share this folder, so Gaddi cannot tell which one is this pane's. Start pi with --session <id> or --session-id <id>, or install the pi session-label extension, then Gaddi reads the right one.",
   "chat.stream.working": "Still working…",

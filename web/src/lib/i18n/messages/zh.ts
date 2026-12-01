@@ -890,7 +890,7 @@ export const zh: Dictionary = withEnglishFallback({
   "view.receipt.pickedLabel": "已选择：{label}",
   "chat.stream.empty": "发送一条消息即可开始。",
   "chat.empty.sharedFolder":
-    "此文件夹中有两个 {harness} 会话，Collie 无法判断哪个属于当前窗格。请用恢复命令加会话 ID 启动该 Agent，Collie 就会读取正确的会话。",
+    "此文件夹中有两个 {harness} 会话，Gaddi 无法判断哪个属于当前窗格。请用恢复命令加会话 ID 启动该 Agent，Gaddi 就会读取正确的会话。",
   "chat.empty.sharedFolderPi":
     "此文件夹中有两个 Pi 会话，Gaddi 无法判断哪个属于当前窗格。请用 --session <id> 或 --session-id <id> 启动 pi，或安装 pi session-label 扩展，Gaddi 就会读取正确的会话。",
   "chat.stream.working": "仍在处理…",
