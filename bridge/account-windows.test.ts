@@ -263,10 +263,10 @@ describe("the doctor line", () => {
     expect(line("claude")).toBe(`${CLAUDE}; codex: off (not in your list)`);
   });
 
-  it("names a removed id: ignored, because Collie no longer reads another program's login", () => {
+  it("names a removed id: ignored, because Gaddi no longer reads another program's login", () => {
     const text = line("codex,opencode,grok");
     expect(text).toStartWith(`${CLAUDE}; ${CODEX_ON}`);
-    expect(text).toContain(`COLLIE_ACCOUNT_WINDOWS: "opencode", "grok" ignored: removed, because Collie no longer reads another program's login`);
+    expect(text).toContain(`COLLIE_ACCOUNT_WINDOWS: "opencode", "grok" ignored: removed, because Gaddi no longer reads another program's login`);
     expect(line("grok")).toStartWith(`${CLAUDE}; codex: off (not in your list)`);
   });
 
@@ -311,7 +311,7 @@ describe("the COLLIE_ACCOUNT_WINDOWS setting", () => {
     expect(read).toEqual({ form: "list", harnesses: ["claude"], unknown: [], removed: ["grok", "opencode", "opencode-go"] });
     expect(harnesses("opencode")).toEqual([]);
     expect(accountWindowsProblem(read)).toBe(
-      '"grok", "opencode", "opencode-go" ignored: removed, because Collie no longer reads another program\'s login',
+      '"grok", "opencode", "opencode-go" ignored: removed, because Gaddi no longer reads another program\'s login',
     );
   });
 
@@ -324,7 +324,7 @@ describe("the COLLIE_ACCOUNT_WINDOWS setting", () => {
     expect(parseAccountWindowsSetting("nope,more").unknown).toEqual(["nope", "more"]);
     expect(parseAccountWindowsSetting(",").unknown).toEqual([","]);
     expect(accountWindowsProblem(parseAccountWindowsSetting("claude"))).toBeNull();
-    expect(accountWindowsProblem(parseAccountWindowsSetting("grok,gork"))).toContain('ignored: removed, because Collie no longer reads another program\'s login; unknown id "gork" ignored');
+    expect(accountWindowsProblem(parseAccountWindowsSetting("grok,gork"))).toContain('ignored: removed, because Gaddi no longer reads another program\'s login; unknown id "gork" ignored');
   });
 });
 

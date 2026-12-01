@@ -569,7 +569,7 @@ Behavior details for Claude configuration changes:
   `SessionStart`, with 3-second timeouts. That entry hands the agent the asks that wait for it, as
   context next to your prompt. It prints nothing while [Asks](asks.md) is off or no ask is open
   (see [How an agent is reminded](asks.md#how-an-agent-is-reminded)). Existing hooks are
-  preserved. `hooks uninstall claude` removes only Collie entries.
+  preserved. `hooks uninstall claude` removes only Gaddi entries.
 - **Wraps your statusLine, if you have one.** The install points `statusLine.command` at
   `collie beacon statusline …`, which reads what Claude Code hands it and then runs your own command
   with the same input. Your status line prints exactly what it printed before and exits the same way;
