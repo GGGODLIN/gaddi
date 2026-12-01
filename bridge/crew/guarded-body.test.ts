@@ -40,6 +40,16 @@ const LEVEL_MB = process.platform === "win32" ? 96 : 40;
  */
 const BUN_INFLATES_AHEAD = process.platform === "win32";
 
+/**
+ * Bun 1.4 on macOS does not end a served answer whose body stream errors once some megabytes have gone out:
+ * the server stops writing and leaves the connection open, so the reader waits for a close that never comes.
+ * A Bun.serve body that errors after 8 MB left curl holding 7.65 MB until its own 10 s timeout, and a
+ * Bun fetch hung the same way, through one hop already at 1 MB (2026-12-01); on Linux (CI) the read
+ * rejects. The phone's read of a capped body is watched for a few seconds there instead, and the lead's
+ * cap is what the case still holds: no byte past it, and no read that ends as a short file.
+ */
+const BUN_SERVE_HOLDS_ERRORED_BODY = process.platform === "darwin";
+
 beforeAll(async () => {
   const script = join(dir, "member.ts");
   writeFileSync(
@@ -142,7 +152,11 @@ const link = { memberId: "laptop", address: "laptop.example:8787" };
 let phoneStreamDeadlineMs: number | undefined;
 
 /** The lead's own front door for one forwarded body: what the phone's fetch sees when the lead streams it on. */
-async function throughThePhone(route: string, streamDeadlineMs?: number): Promise<{ bytes: number; error: string | null; ms: number }> {
+async function throughThePhone(
+  route: string,
+  streamDeadlineMs?: number,
+  watchMs?: number,
+): Promise<{ bytes: number; error: string | null; ms: number }> {
   const started = performance.now();
   phoneStreamDeadlineMs = streamDeadlineMs;
   phone ??= Bun.serve({
@@ -159,7 +173,8 @@ async function throughThePhone(route: string, streamDeadlineMs?: number): Promis
   });
   let bytes = 0;
   try {
-    const res = await fetch(`http://127.0.0.1:${String(phone.port)}/${route}`);
+    const signal = watchMs === undefined ? undefined : AbortSignal.timeout(watchMs);
+    const res = await fetch(`http://127.0.0.1:${String(phone.port)}/${route}`, { signal });
     if (res.status !== 200) return { bytes, error: `status ${String(res.status)}`, ms: performance.now() - started };
     const reader = res.body!.getReader();
     let next = await reader.read();
@@ -373,7 +388,9 @@ describe("the size limit: a far too large answer never bloats the lead", () => {
   test("a body with no end breaks off at the cap: the phone's read ends in an error, never a short file", async () => {
     Bun.gc(true);
     const before = process.memoryUsage().rss / MB;
-    const run = await throughThePhone("blobs/endless");
+    // On macOS the phone's own read never ends (BUN_SERVE_HOLDS_ERRORED_BODY): it is watched, and ending in
+    // anything but an error, a short file, still fails the case.
+    const run = await throughThePhone("blobs/endless", undefined, BUN_SERVE_HOLDS_ERRORED_BODY ? 5_000 : undefined);
     expect(run.error).not.toBeNull();
     expect(run.bytes).toBeLessThanOrEqual(CREW_BODY_MAX);
     // Streamed through: the lead holds no copy of the 32 MB it passed on.
