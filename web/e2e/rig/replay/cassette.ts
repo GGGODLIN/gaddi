@@ -36,6 +36,7 @@
 // and the session's scratchpad path), and adds a `context` digest of the system blocks and the tool
 // definitions. pi's and omp's summaries are unchanged, so their cassettes keep their digests.
 import { createHash } from "node:crypto";
+import { hostname, userInfo } from "node:os";
 
 import { asJsonObject, asJsonString, parseJson, type JsonObject, type JsonValue } from "../../../src/lib/json";
 
@@ -154,6 +155,9 @@ export interface LegMeta {
 export const VOLATILE: readonly { readonly name: string; readonly re: RegExp }[] = [
   // A walky talky message id (bridge/walky/types.ts WALKY_ID), and a send id (SEND_ID).
   { name: "walky", re: /wt_[a-z0-9]{12}(?:-[0-9a-f]{8})?/gu },
+  // An ask id (web/src/lib/hill/wire.ts HILL_ASK_ID_RE): `collie walky ask` prints it, the reminder lists it,
+  // and the agent closes it with `collie walky cancel <id>` (case 38).
+  { name: "ask", re: /\bak_[a-z0-9]{12}\b/gu },
   // A walky talky pane address with its instance token (bridge/walky/address.ts): the pane id is
   // Herdr's and depends on the order panes opened in, the token is random.
   // Never inside a path: `/usr/local/bin` is not a pane.
@@ -162,7 +166,7 @@ export const VOLATILE: readonly { readonly name: string; readonly re: RegExp }[]
   { name: "uuid", re: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gu },
   { name: "time", re: /\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?\b/gu },
   { name: "clock", re: /\b\d{1,2}:\d{2}:\d{2}\b/gu },
-  // The rig's bridge and stub listen on 127.0.0.1:18700-18799 (rig-lib.ts PORT_LO..PORT_HI).
+  // The rig's bridge and stub listen on 127.0.0.1:18700-18799 (rig-lib.ts `rigPortRange`; COLLIE_RIG_BASE_PORT moves it).
   { name: "port", re: /\b127\.0\.0\.1:\d{2,5}\b/gu },
 ];
 
@@ -172,6 +176,34 @@ export const VOLATILE: readonly { readonly name: string; readonly re: RegExp }[]
  * version keys the cassette folder already.
  */
 const CLAUDE_BILLING = /cc_version=[^;\s"\\]*/gu;
+
+/**
+ * The paragraphs Claude Code adds to its system prompt only under a live login, never under the dummy login of
+ * a replay, as the sha256 (hex) of each paragraph's text: a recording made live holds them and its replay does
+ * not, so the context digest leaves them out on both sides (withoutLiveOnly). A paragraph is a run of a system
+ * block's text between blank lines.
+ * - 2.1.332 on Sonnet (case 38), first seen 2026-11-28: a paragraph the live login adds and a replay never gets,
+ *   at the end of the last system block. Haiku sessions of the same run never got it.
+ */
+export const LIVE_ONLY_PARAGRAPHS: ReadonlySet<string> = new Set(["97215b261ddf9763e4a3525a65fa96f3ce17b10117d64ad07e5418ddf48811d0"]);
+
+/** The `system` value with each paragraph in {@link LIVE_ONLY_PARAGRAPHS} dropped from its text blocks. */
+export function withoutLiveOnly(system: JsonValue, live: ReadonlySet<string> = LIVE_ONLY_PARAGRAPHS): JsonValue {
+  const drop = (text: string): string =>
+    text
+      .split("\n\n")
+      .filter((paragraph) => !live.has(createHash("sha256").update(paragraph).digest("hex")))
+      .join("\n\n");
+  const s = asJsonString(system);
+  if (s !== undefined) return drop(s);
+  const blocks = asJsonArray(system);
+  if (blocks === undefined) return system;
+  return blocks.map((block) => {
+    const b = asJsonObject(block);
+    const text = asJsonString(b?.text);
+    return b === undefined || text === undefined ? block : Object.assign({}, b, { text: drop(text) });
+  });
+}
 
 /** The address and pane classes after a JSON line or tab escape (volatileValues). */
 const ESCAPED = new Map([
@@ -379,7 +411,7 @@ function withoutCacheControl(value: JsonValue): JsonValue {
 
 /** The `anthropic` vendor's context digest: the system blocks and the tool definitions, normalised. */
 function contextOf(body: JsonObject, literals: readonly Literal[]): string {
-  const text = JSON.stringify([withoutCacheControl(body.system ?? null), withoutCacheControl(body.tools ?? [])]).replace(CLAUDE_BILLING, "cc_version=<build>");
+  const text = JSON.stringify([withoutCacheControl(withoutLiveOnly(body.system ?? null)), withoutCacheControl(body.tools ?? [])]).replace(CLAUDE_BILLING, "cc_version=<build>");
   return shortHash(normalizeText(text, literals));
 }
 
@@ -421,6 +453,32 @@ export function summarize(path: string, raw: string, literals: readonly Literal[
   const resultsWithIt = list(items[at]?.content).some((block) => asJsonString(asJsonObject(block)?.type) === "tool_result");
   const tail = [...items.slice(before + 1, at).map(tailWord), ...(resultsWithIt ? ["result"] : [])];
   return { ...withContext, beneathQueued: { prompt: beforePrompt, tail } };
+}
+
+/** How Claude Code opens a hook's context in the `role: system` item it adds after the prompt (2.1.331). */
+const HOOK_CONTEXT = /^(UserPromptSubmit|SessionStart) hook additional context: (Collie: [\s\S]*)$/u;
+
+/**
+ * The reminders of open asks (.adr/0178) that ride on the newest prompt of a Claude Code request: each
+ * `role: system` item after the last prompt whose text is a hook's context that starts with `Collie: `, as
+ * `<event>: <text>`, cut to 400 characters. Claude Code puts a hook's context there, and the summary leaves
+ * `role: system` items out, so a recording never matches on it: this is how the stub sees it (case 38). Never
+ * stored in a cassette. Any other body: none.
+ */
+export function promptReminders(raw: string): string[] {
+  const body = asJsonObject(parseJson(raw));
+  const items = list(body?.messages).flatMap((item) => {
+    const o = asJsonObject(item);
+    return o === undefined ? [] : [o];
+  });
+  const at = items.findLastIndex((o) => asJsonString(o.role) === "user" && isPrompt(o));
+  return items.slice(at + 1).flatMap((o) => {
+    if (asJsonString(o.role) !== "system") return [];
+    return texts(o.content).flatMap((text) => {
+      const m = HOOK_CONTEXT.exec(text.trim());
+      return m?.[1] === undefined || m[2] === undefined ? [] : [`${m[1]}: ${m[2]}`.slice(0, 400)];
+    });
+  });
 }
 
 /** The summary as a cassette stores it: without the live-only `beneathQueued`. */
@@ -818,6 +876,60 @@ export function forbiddenIn(text: string): string[] {
   const out: string[] = [];
   text.split("\n").forEach((line, i) => {
     for (const { name, re } of FORBIDDEN) if (re.test(line)) out.push(`line ${String(i + 1)}: ${name}`);
+  });
+  return out;
+}
+
+// ── this machine's own names ─────────────────────────────────────────────────────────────────────
+
+/**
+ * Names that every CI runner, container or image shares: they say nothing about a person, and they are
+ * ordinary words in a cassette's text, so the personal-name guard leaves them alone.
+ */
+const GENERIC_NAMES: ReadonlySet<string> = new Set([
+  "root", "runner", "runneradmin", "ubuntu", "admin", "administrator", "user", "users", "build", "builder", "buildkite",
+  "github", "docker", "node", "nobody", "localhost", "test", "tester", "jenkins", "circleci", "vagrant", "codespace",
+  "default", "guest", "agent", "worker", "debian", "fedora", "linux", "macos", "windows",
+]);
+
+/** The shortest name the guard looks for: a shorter one is a common word or an initial. */
+const MIN_NAME_LENGTH = 4;
+
+/**
+ * The names of this machine that a cassette must never carry: the user name the OS gives the process and
+ * the host name's first label (the recorder masks the host as `{{host}}`, and `collie walky who` prints
+ * it). Read at run time and never written down. Both are parameters so a test can inject a made-up name.
+ * A name under four characters, or on the short list of generic runner and image names (GENERIC_NAMES), is
+ * left out: on a CI runner the user is `runner`, an ordinary word in a recording. A machine with no passwd
+ * entry for its uid (`null`) has no user name to leak.
+ */
+export function personalNames(user: string | null = osUserName(), host: string = hostname()): string[] {
+  const first = host.split(".")[0] ?? "";
+  const names = [user ?? "", first].map((name) => name.trim().toLowerCase());
+  return [...new Set(names.filter((name) => name.length >= MIN_NAME_LENGTH && !GENERIC_NAMES.has(name)))];
+}
+
+function osUserName(): string | null {
+  try {
+    return userInfo().username;
+  } catch {
+    // os.userInfo throws when the uid has no passwd entry (a container run as a random uid).
+    return null;
+  }
+}
+
+const escapeRe = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+/**
+ * The lines of a text that hold one of `names` as a whole word, ignoring case, as `line N: <what>`. The
+ * finding says what kind of name it is and never prints the name. `names` come from personalNames.
+ */
+export function personalIn(text: string, names: readonly string[]): string[] {
+  if (names.length === 0) return [];
+  const re = new RegExp(`(?<![A-Za-z0-9_])(?:${names.map(escapeRe).join("|")})(?![A-Za-z0-9_])`, "iu");
+  const out: string[] = [];
+  text.split("\n").forEach((line, i) => {
+    if (re.test(line)) out.push(`line ${String(i + 1)}: the user name or host name of the machine that runs this check`);
   });
   return out;
 }

@@ -23,6 +23,7 @@ interface Prefs {
   cache: boolean;
   machines: boolean;
   decisions: boolean;
+  words: boolean;
 }
 
 // The control sends ONE key per toggle, so a patch is a partial of the same contract — which is
@@ -32,7 +33,7 @@ let currentPrefs: Prefs;
 
 beforeEach(() => {
   lastPatch = undefined;
-  currentPrefs = { blocked: true, done: false, individual: true, updates: true, cache: false, machines: true, decisions: true };
+  currentPrefs = { blocked: true, done: false, individual: true, updates: true, cache: false, machines: true, decisions: true, words: true };
   server.use(
     http.get("/api/notifications/prefs", () => HttpResponse.json(currentPrefs)),
     http.post<never, Partial<Prefs>>("/api/notifications/prefs", async ({ request }) => {
@@ -148,19 +149,24 @@ describe("NotifyPrefsControl — the fourth switch and the panes it watches", ()
     await waitFor(() => expect(machines).not.toBeChecked());
   });
 
-  // A `now` Decision on the Hill rings the phone (bridge/hill/push.ts). Default on, its own switch.
-  test("the Decisions switch is on by default, sits above the cache switch, and POSTs {decisions: false}", async () => {
+  // No ask sends a notification (ADR 0179 addendum): the field `decisions` stays in the prefs, and has no switch.
+  test("there is no switch for an ask, and the stored decisions field is not drawn", async () => {
+    render(<NotifyPrefsControl />);
+    await screen.findByRole("switch", { name: /cache about to go cold/i });
+    expect(screen.queryByRole("switch", { name: /an ask marked now/i })).toBeNull();
+    expect(screen.getAllByRole("switch")).toHaveLength(7);
+  });
+
+  // A needs-you push says what the agent waits on (ADR 0186): on by default, and this switch turns it off.
+  test("the words switch is on by default and POSTs {words: false}", async () => {
     const user = userEvent.setup();
     render(<NotifyPrefsControl />);
-    const decisions = await screen.findByRole("switch", { name: /a decision marked now on the hill/i });
-    await waitFor(() => expect(decisions).toBeChecked());
-    const switches = screen.getAllByRole("switch");
-    expect(switches.indexOf(decisions)).toBe(switches.length - 2);
+    const words = await screen.findByRole("switch", { name: /show what the agent needs/i });
+    await waitFor(() => expect(words).toBeChecked());
 
-    await user.click(decisions);
+    await user.click(words);
 
-    await waitFor(() => expect(lastPatch).toEqual({ decisions: false }));
-    await waitFor(() => expect(decisions).not.toBeChecked());
+    await waitFor(() => expect(lastPatch).toEqual({ words: false }));
   });
 
   test("toggling the fourth switch POSTs {cache: true}", async () => {

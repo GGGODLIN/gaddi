@@ -2036,3 +2036,18 @@ describe("StateEngine: the hot intent", () => {
     engine.stop();
   });
 });
+
+// .adr/0178 (supersedes 0177): no check runs after a turn, so nothing lifts a pane any more. A session whose
+// turn ended reads as its multiplexer says, at once: idle after its stop.
+describe("StateEngine — a session reads idle after its stop", () => {
+  test("working, then idle at the stop, with one transition and no lift", async () => {
+    const { herdr, engine, transitions, poll } = makeEngine();
+    herdr.panes = [pane("w1:p1", "w1", "working", "claude")];
+    await poll();
+    herdr.panes = [pane("w1:p1", "w1", "idle", "claude")];
+    await poll();
+    expect(engine.current().agents[0]!.status).toBe("idle");
+    expect(transitions.filter((t) => t.pane === "w1:p1")).toEqual([{ pane: "w1:p1", from: "working", to: "idle" }]);
+    expect("liftChecks" in engine).toBe(false);
+  });
+});

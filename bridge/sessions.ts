@@ -4,6 +4,7 @@ import type { SendProtocol } from "./surface/protocol.ts";
 import type { SurfaceShadow } from "./surface/shadow.ts";
 import type { ClearService } from "./surface/clear.ts";
 import type { StopService } from "./surface/stop.ts";
+import type { DequeueService } from "./surface/dequeue.ts";
 import type { AskAnswerer } from "./surface/ask.ts";
 import type { HoldNote } from "../web/src/lib/surface/hold.ts";
 import type { ProgramDriver } from "./surface/durable-driver.ts";
@@ -112,6 +113,11 @@ export interface SessionParts {
   /** Set on a terminal session: a Clear of the harness's input box (ADR 0116), `POST /api/pane/:id/clear`. */
   clear?: ClearService;
   /**
+   * Set on a terminal session with the Send Protocol on: the take-back of a waiting queue into the phone's
+   * composer (ADR 0122, the 2026-11-22 addendum), `POST /api/pane/:id/dequeue`. It runs inside the pane's send lock.
+   */
+  dequeue?: DequeueService;
+  /**
    * Set on a program session with the Send Protocol on (M56 spec 14): the structured driver. It
    * answers the pane's Surface, `POST /api/send` and `POST /api/ask/<id>` from the program's state.
    */
@@ -127,6 +133,11 @@ export interface SessionParts {
    * undefined. The pane's label weighs it against the log's (bridge/pane-model.ts).
    */
   hookModel?: (paneId: string) => ModelReading | undefined;
+  /**
+   * Set with `hooks`: whether the pane's live hook source knows that no prompt has reached its session
+   * yet (a new conversation, no prompt edge since). True only then; the pane's `noPromptYet` on the wire.
+   */
+  noPromptYet?: (paneId: string) => boolean;
   /** Set with `asks` when the bridge takes holds (M56 spec 12): the pane's hold note for the phone. */
   hold?: (paneId: string) => HoldNote | null;
 }
@@ -383,7 +394,7 @@ export class SessionRegistry {
         // addresses a session by name alone. Said once per name, not on every refresh.
         if (!this.clashSaid.has(name)) {
           this.clashSaid.add(name);
-          console.warn(`[sessions] a terminal session is named "${name}", like a program in sources.json; the program keeps the name and the terminal session is not shown`);
+          console.warn(`[sessions] a terminal group is named "${name}", like a program in sources.json; the program keeps the name and the terminal group is not shown`);
         }
         continue;
       }

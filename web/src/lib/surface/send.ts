@@ -442,6 +442,18 @@ export interface SendReceiptRow {
    * was too long. The row prints it so ten rows can be told apart; it is never searched.
    */
   readonly line?: string;
+  /**
+   * The program that sent it through the local door (ADR 0181): its label, its pid and its uid. Absent on
+   * a send from the phone and from a bridge before the door; the app does not draw it yet.
+   */
+  readonly caller?: { readonly label: string; readonly pid: number; readonly uid: number };
+  /**
+   * The owner's own client that sent it, with a client token of kind `owner`: `via: "token"` and the
+   * token's name and public id, and the program name it claims to be. Absent otherwise; the app does not
+   * draw it.
+   */
+  readonly via?: "token";
+  readonly client?: { readonly kind: "owner"; readonly name: string; readonly id: string; readonly claims?: string; readonly namedBy?: "lead" };
 }
 
 /** Where a held request stands (M56 spec 15): waiting, going out now, or closed with its text kept. */

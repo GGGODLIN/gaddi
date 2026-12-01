@@ -45,6 +45,7 @@ import { useListApproval } from "@/hooks/use-list-approval";
 import { useScrollMemory } from "@/hooks/use-scroll-memory";
 import { useElementWidth } from "@/hooks/use-element-width";
 import { useWidthClass } from "@/hooks/use-width-class";
+import { peekSpaceLanding } from "@/lib/space-landing";
 import { showBadge } from "@/lib/app-badge";
 import { takeBundleFocus, useBundleFocusPending } from "@/lib/bundle-apply";
 import { useLaunchers } from "@/lib/launchers";
@@ -352,6 +353,12 @@ export function HomeRoute() {
   // columns is read from the width of the scroller itself, the room inside it without its scrollbar, and never
   // from the window. Compact and medium, and Off at any width, draw the phone's column exactly as before.
   const wide = useWidthClass() === "expanded";
+  // A pane's `open_space` (lib/space-landing.ts) lands on a space's column, and only the Dashboard view draws
+  // columns: Crew and Files stand in the way, so the view goes back to the Dashboard. Taken on arrival only.
+  useEffect(() => {
+    if (!wide || screenless || view === "dashboard" || peekSpaceLanding() === null) return;
+    setDashView("dashboard");
+  }, [wide, screenless, view, setDashView]);
   const [measureScroller, scrollerWidth] = useElementWidth<HTMLDivElement>(window.innerWidth, "client");
   const setScroller = useCallback(
     (el: HTMLDivElement | null) => {
@@ -390,7 +397,7 @@ export function HomeRoute() {
   const scrolled = useScrolledPast(scrollRef, 24);
   // Only the Dashboard tab with herd rows is the grid. Crew, Files and the durable home keep the phone's column,
   // centred under the wide header, and the parts under the grid (Launch, the Spaces navigator, Programs, the
-  // Tricks Space) stand in one Space's width after the last Space.
+  // Tricks Space) stand in one Space's width, centred in the window, after the last Space.
   const gridList = wide && view === "dashboard" && !screenless;
   const inColumn = (node: ReactNode) => (wide ? <WideColumn width={columnWidth}>{node}</WideColumn> : node);
   // The Files view on a large screen (ADR 0173): one line a space, in a column of at most
@@ -411,7 +418,7 @@ export function HomeRoute() {
     );
   const underGrid = (node: ReactNode) =>
     gridList ? (
-      <div className={cn(emptyHome && "mx-auto")} style={{ width: SPACE_WIDTH }}>
+      <div data-slot="wide-under-grid" className="mx-auto" style={{ width: SPACE_WIDTH }}>
         <PhoneParts on>{node}</PhoneParts>
       </div>
     ) : (
@@ -450,7 +457,6 @@ export function HomeRoute() {
       blockedCount={blockedCount}
       readyUnseen={readyUnseen}
       hill={bar.hill}
-      hillNow={bar.hillNow}
       onOpenHill={() => nav.down(hillPath(data.scope))}
       tabbarParts={bar.tabbarParts}
       sessions={bar.sessions}
@@ -467,7 +473,7 @@ export function HomeRoute() {
       aria-label={bar.hill > 0 ? `${t("hill.title")}, ${tn("home.tabs.hill", bar.hill)}` : t("hill.title")}
       onClick={() => nav.down(hillPath(data.scope))}
     >
-      <Icon name={bar.hillNow ? "hill-now" : "hill"} className={cn("size-5", bar.hillNow && "text-status-working")} />
+      <Icon name="hill" className="size-5" />
       {bar.hill > 0 && (
         <span aria-hidden className="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-sm bg-status-blocked px-1 text-[10px] leading-none font-semibold tabular-nums text-white">
           {bar.hill}
@@ -679,9 +685,9 @@ export function HomeRoute() {
 
         {wide ? (
           <WideColumn width={columnWidth}>
-            {/* Under the grid the foot lines stand in the first Space's column; under a centred column (Files, Crew,
-                the durable home, an empty dashboard) they centre with it. */}
-            <div className={cn((emptyHome || !gridList) && !filesWide && "mx-auto")} style={{ width: SPACE_WIDTH }}>
+            {/* The foot lines centre in the window with the parts above them (ADR 0158, addendum 2026-11-23); only the
+                Files view keeps them on its column's left edge. */}
+            <div data-slot="wide-foot" className={cn(!filesWide && "mx-auto")} style={{ width: SPACE_WIDTH }}>
               <PhoneParts on>{footer}</PhoneParts>
             </div>
           </WideColumn>

@@ -194,6 +194,8 @@ const AGENT_VIEW_KEYS = {
   picture: true,
   view: true,
   workspaceNamed: true,
+  noPromptYet: true,
+  programStatus: true,
 } satisfies Record<keyof AgentView, true>;
 
 const DEVICE_AUTH_KEYS = {
@@ -329,11 +331,13 @@ describe("solo zero-tax — the client's mirror types carry no crew dimension", 
       "linked",
       "manualUnseen",
       "model",
+      "noPromptYet",
       "paneId",
       "paneLabel",
       "parentPaneId",
       "picture",
       "pins",
+      "programStatus",
       "progress",
       "readableLines",
       "sendProtocol",

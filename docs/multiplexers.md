@@ -6,7 +6,8 @@ the default. This page covers pointing
 Collie at any of them, what each one can answer, and the beacons Collie uses to detect an agent in
 a pane. A durable agent with no screen is not a terminal, and [Durable agents](durable-agents.md) covers it.
 
-tmux, zellij and Rex call their own top-level group a session. Collie shows it as a space.
+Herdr, tmux, zellij and Rex use the word "session" for a grouping of their own. Collie calls a Herdr
+session a group, and a tmux, zellij or Rex session a space.
 
 ## Pointing Collie at a multiplexer
 
@@ -15,8 +16,8 @@ Name the backend in `COLLIE_MUX`, point it at an endpoint, restart, and install 
 > **Experimental.** tmux and zellij (since 1.0) were tested on **tmux 3.6b** and **zellij 0.44.2**,
 > on a single host. tuios (since 1.15.0) was tested on **tuios 0.8.4**. The Herdr core (since 1.25.0)
 > was tested on **hc 0.1.14**, a 0.x preview. Tern was probed by its
-> contributor on **tern 0.4.5**, a closed beta that the maintainers cannot run. Rex was probed by
-> its contributor on **rex 0.0.1795019727**, the Linux server of an invite-only beta.
+> contributor on **Tern 0.4.5**, a closed beta that the maintainers cannot run. Rex was probed by
+> its contributor on **Rex 0.0.1795019727**, the Linux server of an invite-only beta.
 > Herdr is the default and the primary supported backend. **Testers wanted:** open an issue on
 > [AltanS/collie](https://github.com/AltanS/collie/issues/new) titled `tmux: …`, `zellij: …`,
 > `tuios: …`, `tern: …` or `rex: …`, with your multiplexer, version, OS, and what you saw.
@@ -61,10 +62,10 @@ COLLIE_MUX_ENDPOINT_ZELLIJ=collie-zellij
 | `COLLIE_MUX_ENDPOINT_TUIOS` | empty | `$XDG_RUNTIME_DIR/tuios/tuios.sock`, else `/tmp/tuios-<uid>/tuios.sock` |
 | `COLLIE_MUX_ENDPOINT_TERN` | `/run/user/1000/tern/daemon.sock` | the Tern daemon's socket PATH |
 | `COLLIE_MUX_ENDPOINT_TERN` | empty | `$XDG_RUNTIME_DIR/tern/daemon.sock`, else `/tmp/tern-<uid>/daemon.sock` |
-| `COLLIE_TERN_BIN` | `/home/you/.local/opt/tern/tern` | only if tern sits somewhere unusual |
+| `COLLIE_TERN_BIN` | `/home/you/.local/opt/tern/tern` | only if the `tern` binary sits somewhere unusual |
 | `COLLIE_MUX_ENDPOINT_REX` | `unix:///run/user/1000/rex/server.sock` | a Rex server, as `rex -S` takes it: an address or a host label |
 | `COLLIE_MUX_ENDPOINT_REX` | empty | the server `rex` finds by itself |
-| `COLLIE_REX_BIN` | `/opt/rex/bin/rex` | only if rex sits somewhere unusual |
+| `COLLIE_REX_BIN` | `/opt/rex/bin/rex` | only if the `rex` binary sits somewhere unusual |
 | `COLLIE_TMUX_BIN` | `/usr/bin/tmux` | only if tmux sits somewhere unusual |
 | `COLLIE_ZELLIJ_BIN` | `/home/you/.local/bin/zellij` | only if zellij sits somewhere unusual |
 
@@ -101,7 +102,7 @@ Herdr TUI ([herdr-core notes](#herdr-core-notes)). For the full configuration re
 [`MUX_CONTRACT.md` → Pointing a collie at a multiplexer](../MUX_CONTRACT.md#pointing-a-collie-at-a-multiplexer).
 
 `collie hooks install claude` installs Collie's [beacon](#agent-beacons-optional-linux) hooks, which
-tmux, zellij and tern require. They expose panes as generic shells, so without hooks every pane appears as
+tmux, zellij and Tern require. They expose panes as generic shells, so without hooks every pane appears as
 `bash`. Rex names its agents itself, so there the hooks only give a Claude pane its History.
 
 The command updates `~/.claude/settings.json` and leaves project configs untouched
@@ -158,7 +159,7 @@ zellij.
 Zellij 0.44 and later reports each pane's folder, so zellij panes get the Files button and show
 their branch. An older zellij reports no folder, and its panes have neither.
 
-### tern notes
+### Tern notes
 
 Point Collie at Tern:
 
@@ -175,14 +176,14 @@ Tern reports lifecycle events via `tern events`, enabling immediate topology cha
 
 Collie does not detect Tern on its own, as it does not detect tuios: name it with `COLLIE_MUX=tern`. Typed text longer than 128 KiB is refused, because it travels as one command-line argument.
 
-### rex notes
+### Rex notes
 
 Rex is Superlogical's terminal server: it keeps your sessions running when you close the app.
 Collie mirrors it as an experiment.
 
 > **Experimental.** Rex support is new, and Rex itself is in beta. The support may change, or be
 > withdrawn, in a patch release. It is off until you name it with `COLLIE_MUX=rex`, and a first run
-> never picks it on its own. Collie was tested on **rex 0.0.1795019727**, the Linux server.
+> never picks it on its own. Collie was tested on **Rex 0.0.1795019727**, the Linux server.
 
 Rex names an agent from the status the agent reports about itself:
 
@@ -272,7 +273,7 @@ agent that Collie has no harness for shows as a shell.
 
 Collie shows each tuios session as a space, each workspace as a tab, and each window as a pane. A
 workspace shows as a tab while it holds a pane. A pane that runs on another machine is not shown.
-Point a Collie on that machine at its own tuios.
+Point an instance on that machine at its own tuios.
 
 The endpoint is the daemon's socket. Leave it empty to use the socket that `tuios` itself uses.
 Collie reads `XDG_RUNTIME_DIR` to find it, so make sure the service has that variable. Inside a
@@ -317,7 +318,8 @@ The core's machine list (`hc machine ls`) is a source of candidates for `collie 
 crew member may run the core with no Herdr TUI. See
 [Herdr machines and the crew](crew.md#herdr-machines-and-the-crew).
 
-The core can run several named sessions. Collie drives one of them. It dials the socket that `hc`
+The core can run several named sessions, and Collie calls each one a group. Collie drives one of them,
+so an instance has one group, and the phone does not show it. It dials the socket that `hc`
 would: `HC_SOCKET`, else `$XDG_RUNTIME_DIR/herdr-core/<session>.sock`, else
 `/run/user/<uid>/herdr-core/<session>.sock` when that directory exists, else
 `${XDG_STATE_HOME:-~/.local/state}/herdr-core/<session>/<session>.sock` (macOS). The session is
@@ -344,13 +346,14 @@ What works:
 - History and Chat for a pi or Oh My Pi pane, with no hook. Collie finds the pane's session log from
   the pane's folder: pi keeps one log folder per working directory, and the newest log whose header
   names that folder is the pane's.
-- Two pi or Oh My Pi panes in one folder, each with its own Chat. Without help, Collie cannot tell
-  their logs apart, so both show the empty card. Each extension labels its terminal with the path of
-  its session file (`pi.session_file` or `omp.session_file`), and Collie opens that file for that pane.
-  Copy `pi-extension/collie-session-label.ts` into `~/.pi/agent/extensions/` (`pi-extension/README.md`)
-  or `omp-extension/collie-session-label.ts` into `~/.omp/agent/extensions/` (`omp-extension/README.md`),
-  and copy it again after each Collie upgrade. Check the label with `hc get <terminal> --json`, field
-  `labels`. A wrong label can only point at one of your own sessions in that same folder.
+- Two Oh My Pi or pi panes in one folder, each with its own Chat. Without help, Collie cannot tell
+  their logs apart, so both show the empty card. The extension labels its terminal with the path of
+  its session file (`omp.session_file` or `pi.session_file`), and Collie opens that file for that
+  pane. Copy `omp-extension/collie-session-label.ts` into `~/.omp/agent/extensions/` (see
+  `omp-extension/README.md`) or `pi-extension/collie-session-label.ts` into `~/.pi/agent/extensions/`
+  (see `pi-extension/README.md`), and copy it again after each Collie upgrade. Check the label with
+  `hc get <terminal> --json`, field `labels`. A wrong label can only point at one of your own
+  sessions in that same folder.
 
 What looks different on the core:
 
@@ -410,13 +413,13 @@ herdr-app check ~/.config/herdr-app/mods/collie
 The panel shows whether the bridge runs, its version, mode, port and service, the phone URL and how
 many devices are paired. Its buttons run `collie start`, `stop`, `restart` and `push-test`. **Pair a
 phone** shows a single-use code and its QR code, and writes the code nowhere. On a machine with two
-Collies, give the panel's block the prop `{ "instance": "hc" }` in your layout to watch the named
+instances, give the panel's block the prop `{ "instance": "hc" }` in your layout to watch the named
 instance. To remove the panel, delete `~/.config/herdr-app/mods/collie`. The
 [mod's README](https://github.com/AltanS/collie/blob/main/herdr-app-mod/collie/README.md) lists every program it runs.
 
-### Two Collies on one machine
+### Two instances on one machine
 
-One Collie drives one multiplexer. To mirror the Herdr TUI and the Herdr core on one machine, run
+One instance drives one multiplexer. To mirror the Herdr TUI and the Herdr core on one machine, run
 two Collie instances and join them in one crew. Here the default instance drives the Herdr TUI and
 becomes the lead. A second instance, `hc`, drives the core.
 
@@ -470,14 +473,14 @@ becomes the lead. A second instance, `hc`, drives the core.
    ```
 
 In step 5, use the lead address that `invite` prints. The instance `hc` joins as `<hostname>-hc`,
-for example `bluefin-hc`. Pass `--label` to pick another name. The phone pairs with the lead and shows the panes of both instances under one URL.
+for example `lodge-hc`. Pass `--label` to pick another name. The phone pairs with the lead and shows the panes of both instances under one URL.
 Every verb for the second instance needs `COLLIE_INSTANCE=hc` in front of it. A hook reaches every
 running bridge on the machine, so one hook install serves both. `collie mux list` shows which
 instance drives which multiplexer.
 
 The phone draws the two instances as one machine, with a line for each instance. A pane's chip
-reads `<host> · <mux>`, for example `bluefin · herdr-core`. [A machine can run several
-Collies](crew.md#a-machine-can-run-several-collies) explains the machine card and its health, and
+reads `<host> · <mux>`, for example `lodge · herdr-core`. [A machine can run several
+instances](crew.md#a-machine-can-run-several-instances) explains the machine card and its health, and
 [Multiple Collie instances on one host](deployment.md#multiple-collie-instances-on-one-host) has
 the service unit and the refusal rules.
 
@@ -490,7 +493,7 @@ collie mux list          # a table; add --json for a program
 One row for every multiplexer this build can drive, found or not. `PRESENT` says whether it is on
 this machine (`yes, not answering` is a socket that exists with nothing behind it). `DRIVEN BY`
 names the Collie instance and port that drives it, read from the running bridges without dialling
-them. `HINT` is the command that starts a Collie on a multiplexer that is here and that nobody
+them. `HINT` is the command that starts an instance on a multiplexer that is here and that nobody
 drives. The command only reads: it starts and writes nothing.
 
 ```text
@@ -544,7 +547,7 @@ would install: /home/you/collie/bin/collie beacon emit  (this checkout)
 /home/you/.claude/settings.json: installed (v1)
 ```
 
-Because tmux, zellij and tern expose panes as generic shells, agents must announce themselves. This
+Because tmux, zellij and Tern expose panes as generic shells, agents must announce themselves. This
 requires installing Collie's [beacon](#agent-beacons-optional-linux) hooks into Claude Code's
 configuration. On Herdr, the same hooks give [hook edges](#hook-edges) only. The file is
 `$CLAUDE_CONFIG_DIR/settings.json` when that variable is set to an absolute path, and
@@ -560,8 +563,13 @@ Behavior details for Claude configuration changes:
 
 - Modifies the **global** `~/.claude/settings.json` and any active `CLAUDE_CONFIG_DIR`.
   Project-level `.claude/settings.json` files are untouched.
-- Injects **five** hooks tagged `# collie-beacon v1` with 10-second timeouts. Existing hooks are
-  preserved. `hooks uninstall claude` removes only Collie entries.
+- Injects **seven** hook entries tagged `# collie-beacon v1`. Five run `collie beacon emit`, one each
+  on `SessionStart`, `UserPromptSubmit`, `Stop`, `SessionEnd` and `Notification`, with 10-second
+  timeouts. Two run `collie beacon asks`, one beside the emitter on `UserPromptSubmit` and one on
+  `SessionStart`, with 3-second timeouts. That entry hands the agent the asks that wait for it, as
+  context next to your prompt. It prints nothing while [Asks](asks.md) is off or no ask is open
+  (see [How an agent is reminded](asks.md#how-an-agent-is-reminded)). Existing hooks are
+  preserved. `hooks uninstall claude` removes only Gaddi entries.
 - **Wraps your statusLine, if you have one.** The install points `statusLine.command` at
   `collie beacon statusline …`, which reads what Claude Code hands it and then runs your own command
   with the same input. Your status line prints exactly what it printed before and exits the same way;
@@ -579,22 +587,15 @@ Behavior details for Claude configuration changes:
   token count itself, `ctx 222k`, never a guessed percent; with Context and limits on Dots there is no
   context dot then. `collie update` does not change your settings; `collie doctor` says in its
   `statusline-claude` row when a statusLine could be wrapped and is not.
-- **The limits the agent reports show on their own.** Usually that is the 5-hour and 7-day windows, and a weekly window for one model when the plan has it. They need no hook and no statusLine. While a
-  Claude pane is open, the bridge reads your Claude login on this machine
-  (`~/.claude/.credentials.json`, or `$CLAUDE_CONFIG_DIR/.credentials.json`; the Keychain on a Mac
-  with no file) and asks `api.anthropic.com/api/oauth/usage`, the same call Claude Code's `/usage`
-  makes. It asks when the pane appears, after a turn ends and every five minutes, and never more
-  than once in five minutes per agent. It stores nothing of the login, never refreshes it and sends it nowhere else. It skips a
-  login file that others may read (anything looser than `0600`) and a login that has expired, and
-  Claude Code refreshes that one at its next call. An API-key, Bedrock or Vertex session has no
-  windows to show. Codex panes get theirs the same way, on the same schedule, from its own session
-  files with no login read. OpenCode Go and Grok are off until you name them, with
-  `COLLIE_ACCOUNT_WINDOWS=all` or a list (see [Usage windows](configure.md#usage-windows)).
-  `COLLIE_ACCOUNT_WINDOWS=0` (or `[bridge] account_windows = false`) turns all of it off, and
-  `collie doctor` says which in its `account-windows` row.
-- **The wrap is also the second road for the windows.** The limits the agent reports come from
-  what Claude Code hands the wrapper too. Take that road instead of the login read with
-  `COLLIE_ACCOUNT_WINDOWS=0`.
+- **The wrap is the one road for Claude's limits.** Usually that is the 5-hour and 7-day windows,
+  and a weekly window for one model when the plan has it. Claude Code hands them to the statusLine
+  (its `rate_limits`) for a Pro, Max or Ultra account, and the wrapper writes them down for the phone.
+  Without the wrap a Claude pane shows no limits. Gaddi never reads your Claude login and never asks
+  Anthropic for them. An API-key, Bedrock or Vertex session has no limits to show. Codex panes get
+  theirs from Codex's own session files, also with no login read. `COLLIE_ACCOUNT_WINDOWS=0` (or
+  `[bridge] account_windows = false`) stops the Codex read only; Claude's limits from the wrap are not
+  governed by it. `collie doctor` says both in its `account-windows` row
+  ([Usage windows](configure.md#usage-windows)).
 - **To change a wrapped statusLine, unwrap it first.** Run `collie hooks uninstall claude`, edit
   `statusLine.command`, then run `collie hooks install claude` again. The wrapped
   command names the collie binary by its path, so if that binary moves, the statusLine prints
@@ -635,8 +636,15 @@ exact specification.
 | [a **New worktree**](../MUX_CONTRACT.md#contract-owned-rules) | yes, with git | yes, with git | **no**, it cannot open a space | yes, with git |
 | [pane history](../MUX_CONTRACT.md#capabilities) | from Herdr's own pane record | from the beacon's session key | from the beacon's session key | from the beacon's session key (Claude Code only) |
 
-Without active beacons, tmux, zellij and tern present panes as raw shells, and pane history is marked
+Without active beacons, tmux, zellij and Tern present panes as raw shells, and pane history is marked
 unavailable rather than returning empty content.
+
+On Herdr, a Claude pane's Chat and History follow the pane's own Claude process. Herdr names the
+conversation that last started in the pane, and a `claude -p` run started by the agent can start one
+there too. So on Linux, Collie also reads the file Claude Code keeps for the pane's own process,
+`~/.claude/sessions/<pid>.json` (or the same file under `CLAUDE_CONFIG_DIR`). It checks the process id
+and its start time first. When the file names another conversation, Collie shows that one. With no
+such file, Collie uses Herdr's answer.
 
 ### Two things that feel different on the phone
 
@@ -688,7 +696,7 @@ agents inside it, reconnecting each with `claude --resume` or `claude --continue
 
 ## Agent beacons (optional, Linux)
 
-A **beacon** is how an agent identifies itself to Collie, on tmux, zellij and tern, where a pane otherwise
+A **beacon** is how an agent identifies itself to Collie, on tmux, zellij and Tern, where a pane otherwise
 appears as a generic shell.
 
 ```console

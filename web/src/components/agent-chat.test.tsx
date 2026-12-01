@@ -1628,8 +1628,8 @@ describe("AgentChat \u2014 the pane menu in the header", () => {
     expect(screen.queryByRole("switch", { name: /cache goes cold/i })).toBeNull();
   });
 
-  it("Go to the question focuses the question card of THIS chat, with a second chat mounted (M56 spec 14)", async () => {
-    declaresMux({ paneGrid: false, closePane: true });
+  it("Go to the question focuses this chat's card with a second chat mounted (M56 spec 14)", async () => {
+    declaresMux({ paneGrid: false, closePane: true, sendTurn: true });
     const question: NonNullable<AgentView["asks"]>[number] = {
       id: "pa-1",
       kind: "permission",

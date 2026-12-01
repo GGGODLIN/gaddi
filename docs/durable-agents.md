@@ -8,9 +8,8 @@ If you built a durable agent with Pi Durable, with Vercel's durable-harness, or 
 the wire, Collie can show it on your phone. It gets approval prompts, history and a chat view without any UI code.
 
 A durable agent is one place a [session](sessions.md) can come from, and each of its conversations is one
-session. The words are in [Terminology](terminology.md). Collie holds no model key: a durable agent uses
-its own API key or a ChatGPT sign-in, and an Anthropic subscription may not be used through a
-third-party harness.
+session. The words are in [Terminology](terminology.md). Collie holds no model key and has no part in how
+a durable agent pays for its model: the agent signs in on its own, and that choice is yours.
 
 ## Quickstart
 
@@ -62,7 +61,7 @@ durable agent itself or from a process it started.
 On macOS, run it with Node. Bun there needs `callerCheck: "off"`, which this durable agent does not set.
 macOS has no `XDG_RUNTIME_DIR`, so set `COLLIE_DURABLE_SOCKET` to an absolute path first.
 
-In a second terminal, attach it to your Collie, then restart so Collie reads the new entry:
+In a second terminal, attach it to your instance, then restart so Collie reads the new entry:
 
 ```bash
 collie durable attach hello --socket /run/user/1000/hello/app.sock
@@ -171,7 +170,7 @@ packages your agent already uses.
    WORKFLOW_TARGET_WORLD=local WORKFLOW_LOCAL_DATA_DIR=.workflow-data node server.js
    ```
 
-6. Attach it to your Collie, then restart:
+6. Attach it to your instance, then restart:
 
    ```bash
    collie durable attach desk --url http://127.0.0.1:8080/collie --token-env COLLIE_TOKEN
@@ -238,7 +237,7 @@ out and the call is blocked.
 
 ### What it costs
 
-An open phone asks every 2 s and an idle one every 10 s. Each ask is one call to your route.
+An open phone asks every 2 s and an idle one every 10 s. Each poll is one call to your route.
 
 | | rate | per hour | per day |
 | --- | --- | --- | --- |
@@ -430,7 +429,7 @@ it is set, `COLLIE_TOKEN_NEXT` ([ADR 0146](../.adr/0146-a-durable-agent-is-a-ses
 Set the new token as `COLLIE_TOKEN_NEXT` on the durable agent, re-run `attach` and restart Collie, then
 move the value to `COLLIE_TOKEN` and unset `COLLIE_TOKEN_NEXT`.
 
-## A durable agent alone in one Collie
+## A durable agent alone in one instance
 
 An instance with no terminal, such as a Windows host or a hosted durable agent, can drive one durable agent
 from its `.env`.
@@ -531,7 +530,7 @@ A durable agent has no screen, so Collie reads no screen for it. The bridge read
 instead. A durable agent gets the same Send and Ask as a terminal pane.
 
 - **The state.** The turn comes from its pane state. A question comes from its oldest open
-  ask. The input box is always empty, because a durable agent has no box. The phone gets this state with
+  question card. The input box is always empty, because a durable agent has no box. The phone gets this state with
   each pane, in the same shape as for a terminal pane.
 - **A send.** `POST /api/send` takes a request id from the phone. The bridge writes the request to
   disk and locks the conversation. Then it sends the text to the durable agent once, for the turn it read.
@@ -543,9 +542,9 @@ instead. A durable agent gets the same Send and Ask as a terminal pane.
   request id of that send. A plain send is refused while any question is open, even one Collie
   cannot read. Answer the question, or use Steer or Stop. A turn that started after you looked
   refuses the send, and nothing reaches the durable agent.
-- **A question.** `POST /api/ask/<id>` answers it. The ask id is for one use only. The answer carries
+- **A question.** `POST /api/ask/<id>` answers it. The question card's id is for one use only. The answer carries
   the hash of the question you saw. The bridge compares it with the question the durable agent lists now. When the two differ, nothing reaches the durable agent.
-  The reply shows the question as it is now. The answer goes to the durable agent by its own ask id. No key is ever sent. The receipt
+  The reply shows the question as it is now. The answer goes to the durable agent by its own question card id. No key is ever sent. The receipt
   says `channel: program` and keeps the hash.
 - **What stays on the card.** Some questions do not fit one tap, so the state shows them as a
   question Collie cannot read (`modal: unreadable`). You answer them on its own card.

@@ -157,9 +157,9 @@ export function envBool(
 }
 
 /**
- * The harnesses `COLLIE_ACCOUNT_WINDOWS` turns on (ADR 0118). An id this build does not know is
- * dropped with a warning, and only the known ids are on: a typo never turns on a source the operator
- * did not name.
+ * The harnesses `COLLIE_ACCOUNT_WINDOWS` turns on (ADR 0191). An id this build does not know, or one
+ * of a removed source (`opencode`, `grok`), is dropped with a warning, and only the known ids are on:
+ * a typo never turns on a source the operator did not name.
  */
 function envAccountWindows(env: Environment): readonly string[] {
   const setting = parseAccountWindowsSetting(env["COLLIE_ACCOUNT_WINDOWS"]);
@@ -267,6 +267,13 @@ export interface Config {
    * it sits. Off by default: the line can be the operator's newest prompt, verbatim, on a lock screen.
    */
   notifyDescription: boolean;
+  /**
+   * Whether a push for a blocked pane says what it waits on, in the agent's own words from its journal
+   * (`waiting-words.ts`, ADR 0186): the question it asked, or the command it wants to run, masked
+   * (`push-words-mask.ts`) and cut. On by default. False turns the words off for the whole bridge,
+   * whatever the Settings switch (notify-prefs `words`) says: an off anywhere is off.
+   */
+  pushWords: boolean;
   /** How many lines of scrollback to pull for the agent detail view. */
   readLines: number;
   /**
@@ -294,10 +301,10 @@ export interface Config {
    */
   transcript: boolean;
   /**
-   * The harnesses whose account windows Collie may read (`COLLIE_ACCOUNT_WINDOWS`, `[bridge]
-   * account_windows`, ADR 0118): ids from `ACCOUNT_WINDOW_HARNESSES`. Unset is `claude` and `codex`;
-   * `all` adds `opencode` and `grok`, which no live login has proven yet. Empty reads no login and
-   * asks nothing; a wrapped statusLine still reports the windows.
+   * The ids `COLLIE_ACCOUNT_WINDOWS` (`[bridge] account_windows`, ADR 0191) turns on, from
+   * `ACCOUNT_WINDOW_HARNESSES`. Only `codex` names a source (its own session files); `claude` is
+   * accepted and governs nothing, because Claude's windows come from the wrapped statusLine whatever
+   * this says. Empty reads no session file. No id reads a login.
    */
   accountWindows: readonly string[];
   /**
@@ -510,6 +517,12 @@ export interface Config {
    * every message with `refused: off`; the CLI on this machine still sends. On by default.
    */
   walky: boolean;
+  /**
+   * Whether the local door (ADR 0181) MAY open on this instance. The door is off until a person runs
+   * `collie door on` (bridge/door/switch.ts); `COLLIE_DOOR=off` in the instance's `.env` is a lock: with it
+   * the door never opens, whatever the switch says. `COLLIE_DOOR=on` turns nothing on. Read at start.
+   */
+  doorAllowed: boolean;
   /**
    * Project files (`COLLIE_PROJECT_FILES`, ADR 0160): whether this machine reads a repository's own
    * `collie.toml` at all. On by default; off reads none and serves no project picture. The operator's
@@ -900,6 +913,7 @@ export function loadConfig(
     pollIdleMs: envInt("COLLIE_POLL_IDLE_MS", 12_000, { min: 1000 }, env),
     notifyDelayMs: envInt("COLLIE_NOTIFY_DELAY_MS", 30_000, { min: 0 }, env),
     notifyDescription: envBool("COLLIE_NOTIFY_DESCRIPTION", false, env),
+    pushWords: envBool("COLLIE_PUSH_WORDS", true, env),
     // How early a watched pane's prompt-cache warning goes out. The floor is 30 s (a window shorter
     // than one poll's idle resolution is noise, not a warning) and the ceiling an hour, which is past
     // the longest TTL any shipped rule claims.
@@ -951,6 +965,7 @@ export function loadConfig(
     inside: env.COLLIE_INSIDE === undefined || env.COLLIE_INSIDE.trim() === "" ? null : envBool("COLLIE_INSIDE", false, env),
     sendProtocol: envBool("COLLIE_SEND_PROTOCOL", true, env),
     walky: envBool("COLLIE_WALKY", true, env),
+    doorAllowed: envBool("COLLIE_DOOR", true, env),
     projectFiles: envBool("COLLIE_PROJECT_FILES", true, env),
     walkyPairLimit: envInt("COLLIE_WALKY_PAIR_LIMIT", PAIR_LIMIT, { min: 1, max: 100 }, env),
     skipServe: envBool("COLLIE_SKIP_SERVE", false, env),

@@ -37,7 +37,7 @@ Collie to the home screen and receive Web Push.
 
 ## Two ways to run it
 
-Every Collie is one of two kinds, and every command on this page is spelled once for each. Pick
+Every instance is one of two kinds, and every command on this page is spelled once for each. Pick
 your column and keep it for the rest of the docs.
 
 | | Herdr plugin | Standalone |
@@ -56,7 +56,7 @@ A Herdr plugin is still the same `collie` binary; the actions forward to it
 the verbs that have no action (`pair`, `qr`, `logs`, `link`, `devices`, `stt`, `config`) run from
 the plugin's directory as `bin/collie <verb>`.
 
-Herdr is also one of the multiplexers Collie can mirror (Herdr, the Herdr core, tmux, zellij, tuios, tern and rex). Which one you mirror is a separate
+Herdr is also one of the multiplexers Collie can mirror (Herdr, the Herdr core, tmux, zellij, tuios, Tern and Rex). Which one you mirror is a separate
 choice ([Name your multiplexer](#name-your-multiplexer)): a standalone Collie can mirror Herdr, and
 a Herdr plugin can mirror tmux.
 
@@ -70,7 +70,7 @@ experimental; see [Windows support](#windows-support-experimental).
 | `curl`, `tar`, sha256 tool (`sha256sum`/`shasum`) | Binary install script and updates | Download and verify release archives. |
 | [Bun](https://bun.sh) | Source builds | Run the bridge and build the web UI. |
 | git | Source builds and Herdr routes | Clone and update the repository. |
-| Multiplexer: Herdr, [tmux](https://github.com/tmux/tmux), [zellij](https://zellij.dev), tuios, tern or rex | All installs | Mirrored backend set via `COLLIE_MUX`. tmux and zellij are experimental in 1.0, and tuios, tern and rex are experimental too; see [Pointing Collie at a multiplexer](multiplexers.md#pointing-collie-at-a-multiplexer) and [`MUX_CONTRACT.md`](../MUX_CONTRACT.md). |
+| Multiplexer: Herdr, [tmux](https://github.com/tmux/tmux), [zellij](https://zellij.dev), tuios, Tern or Rex | All installs | Mirrored backend set via `COLLIE_MUX`. tmux and zellij are experimental in 1.0, and tuios, Tern and Rex are experimental too; see [Pointing Collie at a multiplexer](multiplexers.md#pointing-collie-at-a-multiplexer) and [`MUX_CONTRACT.md`](../MUX_CONTRACT.md). |
 | [Herdr](https://herdr.dev) ≥ 0.7.0 (0.9.3 on Windows) | Herdr backend only | Required when `COLLIE_MUX=herdr`. Check with `herdr --version`. |
 | [Tailscale](https://tailscale.com) | The default front door | `tailscale serve` proxies Collie to your tailnet. Not needed behind [another front door](deployment.md#front-doors-one-product-at-a-time). |
 
@@ -305,9 +305,9 @@ Machines you add with `hc machine add` show up in `collie crew add` on this mach
 only the core installed joins the crew like any other. Run `hc machine add --install <host>`, then
 `collie crew add`. [Two machines, one crew](crew.md#two-machines-one-crew) has the steps.
 
-A Collie that already drives the Herdr TUI keeps it, because its `.env` names `herdr` and wins over
+An [instance](terminology.md#instance) that already drives the Herdr TUI keeps it, because its `.env` names `herdr` and wins over
 the shell. To mirror the core on that machine too, run a second instance beside it:
-[Two Collies on one machine](multiplexers.md#two-collies-on-one-machine). herdr-app can also show a
+[Two instances on one machine](multiplexers.md#two-instances-on-one-machine). herdr-app can also show a
 Collie panel that pairs a phone. It is experimental and you copy it in by hand:
 [The Collie panel for herdr-app](multiplexers.md#the-collie-panel-for-herdr-app).
 

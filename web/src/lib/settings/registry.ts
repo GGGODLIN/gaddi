@@ -71,6 +71,7 @@ const LIST = [
 
   // ── 3. Keys and touch ─────────────────────────────────────────────────────────────────────────────
   { id: "keys.enterSends", label: "settings.enterSends.title", hint: "settings.enterSends.hint", kind: "switch", scope: "device", page: "keys", group: "typing", store: local("collie:enter-sends:v1"), words: words("settings.words.keyboard") },
+  { id: "keys.scrollClosesKeyboard", label: "settings.scrollClosesKeyboard.title", hint: "settings.scrollClosesKeyboard.hint", kind: "switch", scope: "device", page: "keys", group: "typing", store: blob(DASH, "scrollClosesKeyboard"), words: words("settings.words.keyboard") },
   { id: "keys.sentSuggestions", label: "settings.sentSuggestions.title", hint: "settings.sentSuggestions.description", kind: "switch", scope: "device", page: "keys", group: "typing", store: blob(DISPLAY, "sentSuggestions") },
   { id: "keys.harnessShortcuts", label: "settings.harnessBar.title", hint: "settings.harnessBar.description", kind: "switch", scope: "device", page: "keys", group: "typing", store: local("collie:harness-bar:v1") },
   { id: "keys.shortcuts", label: "shortcuts.list.title", hint: "shortcuts.settings.description", kind: "action", scope: "device", page: "keys", group: "typing", store: none, when: "keyboard-seen", words: words("settings.words.keyboard") },
@@ -90,8 +91,8 @@ const LIST = [
   { id: "notifications.needsYou", label: "settings.notify.blocked.label", hint: "settings.notify.blocked.hint", kind: "switch", scope: "machine", page: "notifications", group: "when", store: route("/api/notifications/prefs"), when: "push-server" },
   { id: "notifications.finished", label: "settings.notify.done.label", hint: "settings.notify.done.hint", kind: "switch", scope: "machine", page: "notifications", group: "when", store: route("/api/notifications/prefs"), when: "push-server" },
   { id: "notifications.perAgent", label: "settings.notify.individual.label", hint: "settings.notify.individual.hint", kind: "switch", scope: "machine", page: "notifications", group: "when", store: route("/api/notifications/prefs"), when: "push-server" },
+  { id: "notifications.pushWords", label: "settings.notify.words.label", hint: "settings.notify.words.hint", kind: "switch", scope: "machine", page: "notifications", group: "when", store: route("/api/notifications/prefs"), when: "push-server" },
   { id: "notifications.newVersion", label: "settings.notify.newVersion.label", hint: "settings.notify.updates.hint", kind: "switch", scope: "machine", page: "notifications", group: "when", store: route("/api/notifications/prefs"), when: "push-server" },
-  { id: "notifications.decisions", label: "settings.notify.decisionNow.label", hint: "settings.notify.decisionNow.hint", kind: "switch", scope: "machine", page: "notifications", group: "when", store: route("/api/notifications/prefs"), when: "push-server" },
   { id: "notifications.cacheCold", label: "settings.notify.cache.label", hint: "settings.notify.cache.hint", kind: "switch", scope: "machine", page: "notifications", group: "cache", store: route("/api/notifications/prefs"), when: "push-server" },
   { id: "notifications.cacheWatch", label: "settings.notify.watched.title", hint: "paneSettings.cacheWatch.hint", kind: "list", scope: "pane", page: "notifications", group: "cache", store: route("/api/notifications/cache-watch", "pane"), each: "pane", also: ["pane-settings"], when: "push-server" },
   { id: "notifications.machineLoad", label: "settings.notify.machines.label", hint: "settings.notify.machines.hint", kind: "switch", scope: "machine", page: "notifications", group: "load", store: route("/api/notifications/prefs"), when: "push-server" },
@@ -114,7 +115,6 @@ const LIST = [
   { id: "voice.model", label: "settings.voice.model.title", kind: "link", scope: "machine", page: "voice", group: "model", store: none },
   { id: "voice.host.uses", label: "settings.voice.hostPage.group", hint: "settings.voice.hostPage.intro", kind: "choice", scope: "machine", page: "voice", below: "host", group: "hostPage", store: route("/api/stt/host") },
   { id: "voice.host.useOnHost", label: "settings.voice.setup.whistle.useAction", kind: "action", scope: "machine", page: "voice", below: "host", group: "hostPage", store: route("/api/stt/host"), find: false },
-  { id: "voice.host.useChatgpt", label: "settings.voice.setup.codex.useAction", kind: "action", scope: "machine", page: "voice", below: "host", group: "hostPage", store: route("/api/stt/host"), find: false },
   { id: "voice.host.useWhistle", label: "settings.voice.wrapper.switch", kind: "action", scope: "machine", page: "voice", below: "host", group: "hostPage", store: route("/api/stt/host"), find: false },
   { id: "voice.host.changeForAll", label: "settings.voice.confirm.action", kind: "action", scope: "machine", page: "voice", below: "host", group: "hostPage", store: route("/api/stt/host"), find: false },
   { id: "voice.model.setUp", label: "settings.voice.copy.setup", hint: "settings.voice.copy.setup.note", kind: "action", scope: "machine", page: "voice", below: "model", group: "model", store: route("/api/stt/whistle"), words: words("settings.words.whistle") },
@@ -150,7 +150,7 @@ const LIST = [
   { id: "accounts.login.open", label: "accounts.changeLogin.open", kind: "action", scope: "profile", page: "accounts", below: ":id/login", group: "login", store: none, find: false },
   { id: "accounts.login.finish", label: "accounts.changeLogin.finish", hint: "accounts.changeLogin.finishHint", kind: "action", scope: "profile", page: "accounts", below: ":id/login", group: "login", store: none, find: false },
 
-  // ── 8. Tricks and the Hill ────────────────────────────────────────────────────────────────────────
+  // ── 8. Tricks ────────────────────────────────────────────────────────────────────────────────
   { id: "tricks.enabled", label: "settings.section.tricks.title", hint: "settings.tricks.switch.about", kind: "switch", scope: "machine", page: "tricks", group: "tricks", store: route("/api/tricks"), experiment: true, words: words("settings.words.experiment") },
   { id: "tricks.waiting", label: "settings.tricks.waiting.title", kind: "info", scope: "machine", page: "tricks", group: "tricks", store: none, find: false },
   { id: "tricks.list", label: "settings.tricks.detail.on", kind: "switch", scope: "machine", page: "tricks", group: "tricks", store: route("/api/tricks/switch", "trick"), each: "trick", when: "tricks-on", find: false },
@@ -159,6 +159,8 @@ const LIST = [
   { id: "tricks.official.add", label: "settings.tricks.official.add", kind: "action", scope: "machine", page: "tricks", group: "tricks", store: route("/api/tricks/official"), each: "trick", when: "official-newer", find: false },
   { id: "tricks.official.update", label: "settings.tricks.official.update", kind: "action", scope: "machine", page: "tricks", group: "tricks", store: route("/api/tricks/official"), each: "trick", when: "official-newer", find: false },
   { id: "tricks.hill", label: "settings.hill.label", hint: "settings.hill.hint", kind: "switch", scope: "machine", page: "tricks", group: "hill", store: route("/api/hill/switch"), experiment: true, words: words("settings.words.experiment", "settings.words.decisions") },
+  // Asks is the first row of the trick list; its id stays (ADR 0179). The page below it, `settings/tricks/asks`, holds the same switch and one link.
+  { id: "tricks.hill.docs", label: "settings.hill.docs", kind: "link", scope: "machine", page: "tricks", below: "asks", group: "hill", store: none, find: false },
   { id: "tricks.trick.autoUpdate", label: "settings.tricks.about.autoUpdate.label", hint: "settings.tricks.about.auto.hint", kind: "switch", scope: "machine", page: "tricks", below: ":key", group: "trick", store: route("/api/tricks", "trick"), each: "trick" },
   { id: "tricks.trick.undo", label: "settings.tricks.undo", kind: "action", scope: "machine", page: "tricks", below: ":key", group: "trick", store: route("/api/tricks", "trick"), each: "trick", find: false },
   { id: "tricks.trick.fields", label: "settings.tricks.about.settingsHeading", hint: "settings.tricks.fields.noSecrets", kind: "text", scope: "machine", page: "tricks", below: ":key", group: "trick", store: route("/api/tricks", "trick"), each: "trick" },
@@ -256,6 +258,7 @@ export const NOT_SETTINGS: ReadonlyMap<string, string> = new Map([
   ["collie:shape:", "remembered page shapes for a calm first frame"],
   ["collie:derived:v1", "a cache of the colours derived from the applied theme: applyTheme rebuilds it, theme-init.js reads it for the first frame"],
   ["collie:session-later", "trick proposals closed with Not now"],
+  ["collie:ask-drafts:v1", "answers marked on the Asks pages and not sent yet: unsent words, not a choice"],
   ["collie:recent-panes:v1", "the panes this device opened last"],
   ["collie:slot:v1:", "a pane's reserved layout slot"],
   ["collie:wipe-pending", "an unpair's unfinished wipe"],
@@ -276,6 +279,7 @@ export const NOT_SETTINGS: ReadonlyMap<string, string> = new Map([
   ["collie:tab-pane:v1:", "the pane a tab showed last"],
   ["collie:chat-silhouette:v1:", "a Chat view's remembered height"],
   ["collie:send-intent:", "a send in flight"],
+  ["collie:dequeue-pending:", "a take-back in flight"],
   ["collie:create-intent:", "a start in flight"],
   ["collie:no-prompts-confirmed:v1", "a confirmation seen once"],
   ["collie:update-mode:closed:v1", "the update screen closed once"],
@@ -342,6 +346,7 @@ export const BLOB_FIELDS = {
     paneView: true,
     zoomPill: true,
     pageZoom: true,
+    scrollClosesKeyboard: true,
     usageRow: true,
     floatingThings: true,
   } satisfies Record<keyof DashPrefs, true>,

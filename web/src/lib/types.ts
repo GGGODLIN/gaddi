@@ -45,6 +45,20 @@ export interface AgentView {
    * `isQuestion` (lib/triage.ts).
    */
   blockedBy?: "error";
+  /**
+   * What the program in the pane said about itself, its own OSC 7501 root record, cleaned by the bridge
+   * (bridge `AgentView.programStatus`): the Herdr core and Rex only, absent elsewhere and from an older
+   * machine. The program's words beside `status` and `blockedBy`, never instead of them. Nothing in the
+   * app reads it yet; a terminal client does.
+   */
+  programStatus?: {
+    state: "idle" | "working" | "done" | "blocked" | "error";
+    kind?: "permission" | "question" | "auth";
+    msg?: string;
+    progress?: number;
+    app?: string;
+    title?: string;
+  };
   cwd: string;
   focused: boolean;
   /**
@@ -80,6 +94,11 @@ export interface AgentView {
    * answers with `available:false, reason:"no-log"`.
    */
   hasSession?: boolean;
+  /**
+   * Mirrors `PaneWire.noPromptYet`: present (and `true`) only when the bridge knows that no prompt has
+   * reached this pane's session yet. Absent in every other state, and from an older bridge.
+   */
+  noPromptYet?: true;
   /**
    * Upper bound on the lines a pane read can return (Herdr's scrollback depth + viewport). The only
    * reliable "is there more scrollback" signal — `PaneReadResponse.truncated` is always false even
@@ -1514,12 +1533,12 @@ export interface SnapshotResponse {
   hillOff?: true;
   /**
    * Tricks as a whole are switched off on this bridge (bridge/tricks/feature-switch.ts, off by default):
-   * Settings, Tricks and the Hill draws the list read-only with one line saying so. Absent while tricks are on.
+   * Settings, Tricks draws the list read-only with one line saying so. Absent while tricks are on.
    */
   tricksOff?: true;
   /**
    * With the Hill off (M96 spec 14): the hill's revision while it holds a card of Collie's own about a
-   * trick. The phone reads `GET /api/hill`, which then serves only those cards, for Settings, Tricks and the Hill, the
+   * trick. The phone reads `GET /api/hill`, which then serves only those cards, for Settings, Tricks, the
    * Dashboard's line and the card's page. Absent with the Hill on (then `hillRev` rides) and when none is held.
    */
   trickCardsRev?: number;
@@ -1964,6 +1983,13 @@ export interface ChatWindowBody {
    */
   sendQueuedNow?: string[];
   /**
+   * The keys that take {@link queued} back into the agent's input box, declared by the bridge for this
+   * session's harness. The phone reads it only as "Edit may show"; it never sends these keys, the
+   * bridge's take-back route does (`POST /api/pane/:id/dequeue`). Absent for every harness with no such
+   * key and from an older bridge. Mirrors `ChatWindowBody` in bridge/journal/live.ts.
+   */
+  dequeueQueued?: string[];
+  /**
    * The operator's newest prompt the live window holds, even when the first page left it out. STATE
    * like {@link queued}: whole on every answer, replaced rather than merged. Absent when the window
    * holds no prompt and from a bridge one release behind, and both read as "not known". Mirrors
@@ -1982,6 +2008,11 @@ export interface QueuedSendRow {
   requestId: string;
   state: "queued" | "returned" | "unconfirmed";
   text: string;
+  /**
+   * On a returned card only: the text is the bridge's own, whole and unmasked, so Edit may take it into the
+   * composer (ADR 0122, the 2026-11-22 addendum). Absent from an older bridge, and from a masked or kept-line text.
+   */
+  whole?: true;
 }
 
 /** The operator's newest prompt, capped by the bridge. Mirrors `ChatPrompt` in bridge/journal/live.ts. */
@@ -2176,6 +2207,7 @@ export const MUX_CAPABILITIES = [
   "pushPaneEvents",
   // A durable program's own controls, declared from its `caps` (bridge/mux/capabilities.ts). Unlike
   // every capability above, an unanswered one reads ABSENT here: see `muxDeclared`.
+  "sendTurn",
   "steerTurn",
   "abortTurn",
   "starters",
@@ -2547,6 +2579,18 @@ export interface FolderBrowseResponse {
   truncated: boolean;
 }
 
+/**
+ * GET /api/folders/complete — the New page's folder completion while a person types (bridge/folder-browse.ts,
+ * `completeFolders`). The text after the field's last `/` is the fragment, the text before it the parent;
+ * `folders` are the parent's sub-folder NAMES that start with the fragment, then those that contain it,
+ * case-insensitive, at most 30. Names only: no size, no time, no file, nothing about what a folder holds.
+ * Every refusal, and a parent that does not exist, is this same shape with no folders.
+ */
+export interface FolderCompleteResponse {
+  folders: string[];
+  truncated: boolean;
+}
+
 export interface BridgeConfig {
   push: boolean;
   vapidPublicKey: string;
@@ -2720,11 +2764,7 @@ export type SttHostSwitchReason =
   | "env"
   | "terminal"
   | "unreadable"
-  | "not-ready"
-  | "codex-missing"
-  | "codex-signed-out"
-  | "codex-other-login"
-  | "codex-unknown";
+  | "not-ready";
 
 /** Whether one choice may be made from Settings, and if not, why. */
 export interface SttHostSwitch {
@@ -2733,8 +2773,8 @@ export interface SttHostSwitch {
   reason?: SttHostSwitchReason;
 }
 
-/** The three choices Settings offers for the host's speech provider. */
-export type SttHostChoice = "whistle" | "codex" | "off";
+/** The two choices Settings offers for the host's speech provider. */
+export type SttHostChoice = "whistle" | "off";
 
 /**
  * What the host's speech settings name, by name only. Never a path, an argument other than one model
@@ -2754,18 +2794,14 @@ export interface SttHostSetup {
  * Mirrors `SttHostStatus` in bridge/types.ts.
  */
 export interface SttHostStatus {
-  /** `whistle`, `codex`, `openai-compatible`, `local-cli`, or `none`. A name this app does not know is shown as is. */
+  /** `whistle`, `openai-compatible`, `local-cli`, or `none`. A name this app does not know, such as the `codex` an old host file may still name, is shown as is. */
   provider: string;
   available: boolean;
   /** The host's own words when it cannot serve a request. English: it comes from the host. */
   reason?: string;
-  /** For `codex` only: `honest`, or `codex-cli`, the fallback that wears the Codex CLI's headers. */
-  identity?: "honest" | "codex-cli";
   /** Where the provider is named: the host's `stt.json`, the host's environment, or nowhere. */
   configuredBy: "file" | "env" | "none";
   switchable: Record<SttHostChoice, SttHostSwitch>;
-  /** The `codex` binary whose sign-in would pay, named in the consent. Present when the host found one. */
-  codexBin?: string;
   /** The paired device that last changed the option from Settings, by its pairing label. Absent on an older host, or when it was last set elsewhere. */
   changedBy?: string;
   /** When that device changed it, an ISO 8601 time. Present exactly when `changedBy` is. */
@@ -2794,9 +2830,12 @@ export interface NotifyPrefs {
   /** Push when a machine's CPU or memory stays above one of its alert rules (ADR 0084). Default on:
    *  a rule is something the operator set on purpose, so this switch only silences them all at once. */
   machines: boolean;
-  /** Push when a Decision of priority `now` opens on the Hill (bridge/hill/push.ts). Default on: the
-   *  poster's `now` is the opt-in, and the bridge caps how often it may ring. */
+  /** No longer read for any decision: no ask and no card sends a notification (ADR 0179 addendum). The field stays, still
+   *  parsed and written back by the bridge, so a notify-prefs file round-trips between this build and an older one. */
   decisions: boolean;
+  /** A needs-you push says what the agent waits on, in its own words, masked (ADR 0186). Default on. The
+   *  bridge's `push_words = false` turns the words off whatever this says. Absent from an older bridge. */
+  words?: boolean;
 }
 
 /**

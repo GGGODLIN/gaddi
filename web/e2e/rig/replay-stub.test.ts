@@ -267,7 +267,7 @@ describe("summarize, the anthropic vendor (Claude Code, spec 07)", () => {
   it("masks this machine's own name, so a recording never carries it and both sides digest the same", () => {
     expect(rigLiterals("/tmp/x/state", "/home/someone", "runner7.tail1.example")).toEqual(expect.arrayContaining([["runner7", "{{host}}"]]));
     expect(rigLiterals("/tmp/x/state", "/home/someone", "localhost").some(([, p]) => p === "{{host}}")).toBe(false);
-    // The skill text's example names (bluefin, minibuch) are masked on every machine, so the digest does not move with the host.
+    // The owner's machine names (the skill text's old example) are masked on every machine, so the digest does not move with the host.
     expect(rigLiterals("/tmp/x/state", "/home/someone", "runner7")).toEqual(expect.arrayContaining([["bluefin", "{{skillhosta}}"], ["minibuch", "{{skillhostb}}"]]));
     const on = (host: string) => summarize("/v1/messages?beta=true", claudeBody(`example bluefin and minibuch, run on ${host}`), rigLiterals(LAB, "/home/someone", host), "anthropic");
     expect(digestOf(on("machine-two"))).toBe(digestOf(on("runner7")));
@@ -692,7 +692,8 @@ describe("checkCassettes", () => {
 
 describe("checkFile", () => {
   const head = '{"v":1,"harness":"pi","version":"1.3.0","case":"pi.x","leg":"solo","recordedAt":"t"}\n';
-  const check = (path: string, text: string): string[] => checkFile(path, text);
+  // No personal names: these cases test the fixed rules, whatever the machine is called.
+  const check = (path: string, text: string): string[] => checkFile(path, text, []);
   const meta = (failed: string[] | undefined): string => {
     const base = { model: "m", skill: "s", recordedAt: "t", cases: ["pi.a", "pi.b"] };
     const leg: LegMeta = failed === undefined ? base : { ...base, failed };

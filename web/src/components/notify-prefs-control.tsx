@@ -13,8 +13,9 @@ import { cn } from "@/lib/utils";
 
 // Which lifecycle events are worth a push. Bridge-wide (fans out to every device, like the snooze),
 // so the copy says so. Seven switches: "Needs you" (blocked, default on), "Finished" (done,
-// default off), "One notification per agent" (individual, default on), "App updates" (updates, default on), "Machine load stays high" (machines, default on),
-// "Decisions that need you now" (decisions, default on) and "Cache about to go cold" (cache, default off).
+// default off), "One notification per agent" (individual, default on), "Show what the agent needs" (words,
+// default on, ADR 0186), "App updates" (updates, default on), "Machine load stays high" (machines, default on)
+// and "Cache about to go cold" (cache, default off). The prefs field `decisions` has no switch: no ask sends a notification (ADR 0179 addendum).
 // Optimistic toggle with revert on failure — see useNotifyPrefs.
 //
 // The fourth switch brings a section with it: the panes watched one by one from their own settings
@@ -29,6 +30,9 @@ const ROWS: ReadonlyArray<{ key: keyof NotifyPrefs; labelKey: MessageKey; hintKe
     labelKey: "settings.notify.individual.label",
     hintKey: "settings.notify.individual.hint",
   },
+  // What a push says, so it sits with how pushes arrive: the agent's question or command, or only that it
+  // needs you (ADR 0186). Default on; an older bridge sends no value and the switch reads off.
+  { key: "words", labelKey: "settings.notify.words.label", hintKey: "settings.notify.words.hint" },
   {
     key: "updates",
     labelKey: "settings.notify.newVersion.label",
@@ -38,9 +42,6 @@ const ROWS: ReadonlyArray<{ key: keyof NotifyPrefs; labelKey: MessageKey; hintKe
   // page, so this switch is the one place to silence every rule at once. Above `cache` so the watched
   // panes stay under the switch they belong to.
   { key: "machines", labelKey: "settings.notify.machines.label", hintKey: "settings.notify.machines.hint" },
-  // A Decision of priority `now` on the Hill (bridge/hill/push.ts). Default on: the poster's `now` is the
-  // opt-in, and the bridge caps how often it rings. Above `cache` for the reason `machines` is.
-  { key: "decisions", labelKey: "settings.notify.decisionNow.label", hintKey: "settings.notify.decisionNow.hint" },
   // The fourth, and the only one that is ALSO switchable per pane. Its hint says so, because the rule
   // is global OR per-pane with no per-pane off — a watched list keeps working under this switch, and an
   // operator who cannot see that would read a silent list as a list that stopped (ADR 0042).

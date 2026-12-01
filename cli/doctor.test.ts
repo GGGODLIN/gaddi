@@ -442,6 +442,7 @@ describe("collie doctor — the contract", () => {
       ...(HOST.platform === "win32" ? ["windows-task", "windows-long-paths", "secrets-private"] : []),
       "beacon-hooks-claude",
       "statusline-claude",
+      "ask-reminder-claude",
       "beacons",
       "skill-walky-talky",
       "account-windows",
@@ -1550,6 +1551,9 @@ describe("collie doctor — the crew checks", () => {
     });
     const { byCheck } = await findings(h);
     expect(h.requests).not.toContain("https://desk.example:8787/crew/v1/snapshot");
+    // A member's listener is mutual TLS only: its own snapshot is not dialled, and the history row says why.
+    expect(h.requests.filter((r) => r.endsWith("/api/snapshot"))).toEqual([]);
+    expect(byCheck.get("agent-sessions")?.detail).toContain("this machine is a crew member");
     const f = byCheck.get("lead-reach");
     expect(f?.status).toBe("ok");
     expect(f?.detail).toContain("answered `hello`");
@@ -1683,10 +1687,12 @@ describe("collie doctor — the crew checks", () => {
 const SETTINGS = `${HOME}/.claude/settings.json`;
 
 /** A settings document carrying our entry on every registered event, at `version`. */
-function settingsWith(command: string): string {
+function settingsWith(command: string, check = true): string {
   const hooks: JsonObject = {};
   for (const registration of BEACON_HOOKS) {
-    hooks[registration.event] = [{ matcher: registration.matcher, hooks: [{ type: "command", command }] }];
+    // The UserPromptSubmit and SessionStart groups carry the reminder of open asks beside the emitter, as an install writes it (.adr/0178).
+    const extra = check && (registration.event === "UserPromptSubmit" || registration.event === "SessionStart") ? [{ type: "command", command: command.replace(" beacon emit ", " beacon asks ") }] : [];
+    hooks[registration.event] = [{ matcher: registration.matcher, hooks: [{ type: "command", command }, ...extra] }];
   }
   return JSON.stringify({ hooks }, null, 2);
 }
@@ -1980,6 +1986,7 @@ describe("the finding set is scoped by the chosen multiplexer", () => {
       ...(HOST.platform === "win32" ? ["windows-task", "windows-long-paths", "secrets-private"] : []),
       "beacon-hooks-claude",
       "statusline-claude",
+      "ask-reminder-claude",
       "beacons",
       "skill-walky-talky",
       "account-windows",
@@ -2294,66 +2301,36 @@ describe("walky-refusals", () => {
 });
 
 describe("account-windows", () => {
-  const CLAUDE_PART = "claude: on (reads ~/.claude/.credentials.json";
-  const UNVERIFIED_OFF =
-    "opencode: off by default, unverified (COLLIE_ACCOUNT_WINDOWS=all); grok: off by default, unverified (COLLIE_ACCOUNT_WINDOWS=all)";
+  const CLAUDE = "claude: from the wrapped statusLine, whatever COLLIE_ACCOUNT_WINDOWS says; no login is read";
+  const CODEX_ON = "codex: on (reads ~/.codex/sessions; no login is read)";
 
-  test("one ok row: by default claude and codex are on, opencode and grok off and unverified; 0 says off", async () => {
+  test("one ok row: Claude's statusLine road and Codex on by default, no login file and no host; 0 turns Codex off only", async () => {
     const on = (await findings(harness(null))).byCheck.get("account-windows")!;
     expect(on.status).toBe("ok");
-    expect(on.detail).toMatch(
-      /^claude: on \(reads .*\.credentials\.json(?: or the Keychain)?, asks api\.anthropic\.com\); codex: on \(reads .*sessions\); opencode: off by default, unverified \(COLLIE_ACCOUNT_WINDOWS=all\); grok: off by default, unverified \(COLLIE_ACCOUNT_WINDOWS=all\)$/,
-    );
+    expect(on.detail).toMatch(/^claude: from the wrapped statusLine, whatever COLLIE_ACCOUNT_WINDOWS says; no login is read; codex: on \(reads .*sessions; no login is read\)$/);
+    expect(on.detail).not.toMatch(/credentials|auth\.json|anthropic|Keychain/);
     const off = (await findings(harness(null, [], { env: { COLLIE_ACCOUNT_WINDOWS: "0" } }))).byCheck.get("account-windows")!;
     expect(off.status).toBe("ok");
-    expect(off.detail).toBe("off, every source is turned off by COLLIE_ACCOUNT_WINDOWS: no login or session file is read and nothing is asked");
+    expect(off.detail).toBe(`${CLAUDE}; codex: off (turned off by COLLIE_ACCOUNT_WINDOWS: no session file is read)`);
   });
 
-  test("the row names the default files under the operator's home", () => {
-    const finding = accountWindowsFinding({ ctx: context({}, {}), host: HOST, files: fakeFiles({}) });
-    expect(finding.detail).toBe(
-      `${CLAUDE_PART}${HOST.platform === "darwin" ? " or the Keychain" : ""}, asks api.anthropic.com); codex: on (reads ~/.codex/sessions); ${UNVERIFIED_OFF}`,
-    );
+  test("the row names Codex's default folder under the operator's home", () => {
+    expect(accountWindowsFinding({ ctx: context({}, {}) }).detail).toBe(`${CLAUDE}; ${CODEX_ON}`);
   });
 
-  test("all lists opencode and grok on and unverified, with their file and host once they have a login, and nothing of the files is printed", () => {
-    const ctx = context({ COLLIE_ACCOUNT_WINDOWS: "all" }, {});
-    const files = fakeFiles({
-      [`${ctx.home}/.local/share/opencode/auth.json`]: JSON.stringify({ "opencode-go": { type: "api", key: "sk-ant-oat01-fake-token-for-tests" } }),
-      [`${ctx.home}/.grok/auth.json`]: "{}",
-    });
-    const detail = accountWindowsFinding({ ctx, host: HOST, files }).detail;
-    expect(detail).toContain("opencode: on, unverified (reads ~/.local/share/opencode/auth.json, asks opencode.ai)");
-    expect(detail).toContain("grok: on, unverified (reads ~/.grok/auth.json, asks cli-chat-proxy.grok.com)");
-    expect(detail).not.toContain("sk-ant-oat01");
+  test("a list without codex turns Codex off, and claude in it draws no warning", () => {
+    expect(accountWindowsFinding({ ctx: context({ COLLIE_ACCOUNT_WINDOWS: "claude" }, {}) }).detail).toBe(`${CLAUDE}; codex: off (not in your list)`);
   });
 
-  test("an auth store without the Go entry stays at no Go key once opencode is on", () => {
-    const ctx = context({ COLLIE_ACCOUNT_WINDOWS: "opencode" }, {});
-    const files = fakeFiles({ [`${ctx.home}/.local/share/opencode/auth.json`]: JSON.stringify({ openrouter: { type: "api", key: "placeholder" } }) });
-    expect(accountWindowsFinding({ ctx, host: HOST, files }).detail).toContain("opencode: on, unverified (no Go key)");
-  });
-
-  test("a named list shows the named harnesses on and the others off", () => {
-    const ctx = context({ COLLIE_ACCOUNT_WINDOWS: "codex" }, {});
-    expect(accountWindowsFinding({ ctx, host: HOST, files: fakeFiles({}) }).detail).toBe(
-      "claude: off (not in your list); codex: on (reads ~/.codex/sessions); opencode: off (not in your list); grok: off (not in your list)",
-    );
-  });
-
-  test("an off harness's login file is never looked at, not even for existence", () => {
-    const ctx = context({}, {});
-    const asked: string[] = [];
-    const files = { ...fakeFiles({}), read: (path: string) => (asked.push(path), null), exists: (path: string) => (asked.push(path), false) };
-    accountWindowsFinding({ ctx, host: HOST, files });
-    expect(asked).toEqual([]);
+  test("opencode and grok are named as removed, because Gaddi no longer reads another program's login", () => {
+    const detail = accountWindowsFinding({ ctx: context({ COLLIE_ACCOUNT_WINDOWS: "codex,opencode,grok" }, {}) }).detail;
+    expect(detail).toStartWith(`${CLAUDE}; ${CODEX_ON}`);
+    expect(detail).toContain(`COLLIE_ACCOUNT_WINDOWS: "opencode", "grok" ignored: removed, because Gaddi no longer reads another program's login`);
   });
 
   test("an unknown id is named and ignored, and only the known ids are on", () => {
-    const ctx = context({ COLLIE_ACCOUNT_WINDOWS: "claude,gork" }, {});
-    const detail = accountWindowsFinding({ ctx, host: HOST, files: fakeFiles({}) }).detail;
-    expect(detail).toContain("claude: on (");
-    expect(detail).toContain("codex: off (not in your list)");
+    const detail = accountWindowsFinding({ ctx: context({ COLLIE_ACCOUNT_WINDOWS: "codex,gork" }, {}) }).detail;
+    expect(detail).toContain(CODEX_ON);
     expect(detail).toContain('COLLIE_ACCOUNT_WINDOWS: unknown id "gork" ignored');
   });
 });
@@ -3031,7 +3008,8 @@ describe("plain output parity (M43 spec 04, wrapped at 80 by M71 spec 03)", () =
   // finds its own session now, so an omp pane needs no Herdr hook. M99 spec 09 added the four
   // `link-*` rows, none linked in this fixture. MiniMax Code (mcode) added its `integration-mcode`
   // row and a twelfth `sends-*` row, and its root is one more in the journal-roots count. The
-  // `secrets-private` line is Windows-only: on a POSIX host it does not exist at all.
+  // `secrets-private` line is Windows-only: on a POSIX host it does not exist at all. The reminder of open
+  // asks (.adr/0178) added the `ask-reminder-claude` row, in place of 0177's `ask-check-claude`.
   test("the plain doctor output on a POSIX host matches the golden, wrapped at 80 columns", async () => {
     const out = `${await render()}---\n${await render(blocked())}`;
     // 此 fork 的更新來源不同，其餘 POSIX 輸出仍逐 byte 比對。

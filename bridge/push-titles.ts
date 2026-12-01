@@ -42,7 +42,7 @@ export const PUSH_TITLES = {
 
   // ── Everything else the bridge pushes ──────────────────────────────────────────────
   /** A newer release is available (`index.ts`). The title never moves, not even when urgent (ADR 0046). */
-  "update.available": "Collie update available",
+  "update.available": "Gaddi update available",
   /** A watched pane's prompt cache is about to expire (`cache/warn.ts`). */
   "cache.cold_soon": "Cache goes cold in about {minutes} min",
   /** A machine's CPU stayed above its alert line for the rule's minutes (`machine-alerts.ts`). */
@@ -59,7 +59,7 @@ export const PUSH_TITLES = {
    */
   "ask.permission": "Permission needed in {pane}",
   /** A host's ask breaker tripped: past 30 pushes in an hour, this one summary, then silence. */
-  "ask.flood": "A durable agent on {host} is raising many asks",
+  "ask.flood": "A durable agent on {host} is raising many question cards",
 } as const;
 
 /** Every code a push title can carry. The client mirror restates this union verbatim. */

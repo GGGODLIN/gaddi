@@ -5,7 +5,7 @@ import { isAbsolute, join, posix } from "node:path";
 
 import { BEACON_DIR_MODE, beaconFileName, beaconKey, beaconsDir, EDGE_FILE, EDGE_MAX_AGE_MS, EDGE_SPOOL_MAX, edgesDir } from "../bridge/beacon/paths.ts";
 import { HOOK_TARGET_FILE, HOOK_TARGETS_MAX, hookTargetsDir, parseHookTarget, type HookTargetRecord } from "../bridge/beacon/hook-targets.ts";
-import { edgeModelOf } from "../bridge/beacon/parse.ts";
+import { AGENT_SESSION_ID, edgeModelOf, edgeSourceOf } from "../bridge/beacon/parse.ts";
 import { procStatPath, readStartTimeWith, startTimeProbe, type StartTimeCommand } from "../bridge/beacon/liveness.ts";
 import { HOST } from "../bridge/host.ts";
 import { win32ProcessInfo, win32StartTime } from "../bridge/win32-process.ts";
@@ -181,7 +181,7 @@ export const BEACON_HARNESS = "claude";
  * Collie configured (.adr/0024's argument for carrying an id rather than the payload's
  * `transcript_path`). A value that never leaves this shape can never leave that root either.
  */
-const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+const SESSION_ID = AGENT_SESSION_ID;
 
 /** The parsed payload as an object, or null. A payload that is not an object tells us nothing. */
 function asObject(value: JsonValue): JsonObject | null {
@@ -456,7 +456,7 @@ export function unwrapPrompt(prompt: string): string {
  * worth nothing to a reader without it. No salt (the Send Protocol never ran) means no hash. The
  * prompt text itself is never written anywhere.
  */
-export function promptHashOf(deps: BeaconEmitDeps, stateDir: string, payload: JsonObject): string | null {
+export function promptHashOf(deps: Pick<BeaconEmitDeps, "files">, stateDir: string, payload: JsonObject): string | null {
   const prompt = asJsonString(payload.prompt);
   if (prompt === undefined || prompt.length === 0) return null;
   const salt = deps.files.read(join(stateDir, "sends", ".salt"))?.trim();
@@ -605,6 +605,12 @@ export async function cmdBeaconEmit(deps: BeaconEmitDeps): Promise<number> {
     // turn: Claude Code writes no transcript until the first message or local command (seen on
     // 2.1.310). Bounded and raw; a name that is not one adds no field and still writes the edge.
     const model = registration.event === "SessionStart" ? edgeModelOf(payload.model) : null;
+    // How the session began rides on the start edge too (`startup`, `resume`, `clear`, `compact`, `fork`), so
+    // the bridge can tell a new conversation from one with a past. A short word only; nothing else of the payload.
+    const source = registration.event === "SessionStart" ? edgeSourceOf(payload.source) : null;
+    // The agent session rides on every edge of the session's own, so the bridge knows which conversation the
+    // pane runs now (the reminder of open asks answers only it, .adr/0178). Pattern-checked; none, no field.
+    const agentSession = readField(payload, "session_id", SESSION_ID);
     for (const stateDir of stateDirs()) {
       try {
         const record: EdgeRecord = {
@@ -619,7 +625,9 @@ export async function cmdBeaconEmit(deps: BeaconEmitDeps): Promise<number> {
           promptHash: promptHashOf(deps, stateDir, payload),
           holds,
         };
-        writeEdge(deps, stateDir, model === null ? record : { ...record, model });
+        const withModel = model === null ? record : { ...record, model };
+        const withSource = source === null ? withModel : { ...withModel, source };
+        writeEdge(deps, stateDir, agentSession === null ? withSource : { ...withSource, session: agentSession });
       } catch {
         // No edge for this target. The screen still reads the pane on its own poll.
       }
