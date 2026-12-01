@@ -110,6 +110,15 @@ describe("landingAfterPaneClose", () => {
 });
 
 describe("landingAfterTabClose", () => {
+  it("prefers a visible pane when a neighbour tab's first agent is an unpaned child", () => {
+    const closed = pane("w1:p1", "w1:t1");
+    const parent = pane("w1:p2", "w1:t2", { kind: "shell", agent: "shell" });
+    const child = pane("w1:p3", "w1:t2", { unpaned: true, parentPaneId: parent.paneId });
+    const tabs = [tab("w1:t1"), tab("w1:t2")];
+    const h = herd({ tabs, agents: [closed, child], shellPanes: [parent] });
+    expect(landingAfterTabClose(closed, closed.tabId, h)?.paneId).toBe(parent.paneId);
+  });
+
   it("lands on the next tab's first pane, then the previous one past the end", () => {
     const threeTabs = [tab("w1:t1"), tab("w1:t2"), tab("w1:t3")];
     const a = pane("w1:p1", "w1:t1");

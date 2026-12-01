@@ -596,13 +596,13 @@ export interface HillClearAnswer {
 }
 
 /** The sentence a bridge with the Hill switched off answers a post with: what is off, and the way back on. */
-export const HILL_OFF = "Asks is off on this Collie; your person can switch it on in Settings, Tricks, on the phone, or with: collie asks on";
+export const HILL_OFF = "Asks is off on this Gaddi; your person can switch it on in Settings, Tricks, on the phone, or with: collie asks on";
 /** What the lead of a crew answers a member's post or image with while its own Hill is off (the lead's switch decides). */
 export const HILL_OFF_ON_LEAD = "Asks is off on the lead of this crew; your person can switch it on in Settings, Tricks, on the phone";
 /** The sentence a bridge with WalkyTalky off answers a post with. */
 export const HILL_WALKY_OFF = "WalkyTalky is off on this machine (COLLIE_WALKY=off), so no answer could reach you";
 /** What a program's post is refused with while Asks is off on this machine. */
-export const HILL_CLIENT_REFUSED_OFF = "Asks is off on this Collie, so the question cannot reach your person. They can switch it on in Settings, Tricks, on the phone.";
+export const HILL_CLIENT_REFUSED_OFF = "Asks is off on this Gaddi, so the question cannot reach your person. They can switch it on in Settings, Tricks, on the phone.";
 /** What a program's post is refused with on a crew member or a deposed lead. */
 export const HILL_CLIENT_NOT_ON_LEAD = "This machine does not hold the crew's Asks. Post the ask to the crew's lead.";
 /** The closed reason of a withdrawn decision. */

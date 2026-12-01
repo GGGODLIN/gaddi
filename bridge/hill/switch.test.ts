@@ -174,7 +174,7 @@ describe("the Hill is off by default", () => {
     rmSync(hillSwitchPath(r.dir));
     expect(r.hill.isOn()).toBe(false);
     expect(r.hill.post(POSTER, input(1))).toEqual({ ok: false, code: "hill_off", error: HILL_OFF });
-    expect(HILL_OFF).toBe("Asks is off on this Collie; your person can switch it on in Settings, Tricks, on the phone, or with: collie asks on");
+    expect(HILL_OFF).toBe("Asks is off on this Gaddi; your person can switch it on in Settings, Tricks, on the phone, or with: collie asks on");
     expect(r.store.all()).toEqual([]);
     expect(r.hill.switchTo(true, "Pixel 9")).toBe(true);
     posted(r.hill.post(POSTER, input(1)));

@@ -12103,7 +12103,7 @@ export function tricksFeatureRoute(
 }
 
 /** What the answer route says while the Hill is switched off: nothing was typed, and the decision stays open. */
-export const HILL_SWITCHED_OFF_TEXT = "Asks is off on this Collie, so nothing was sent";
+export const HILL_SWITCHED_OFF_TEXT = "Asks is off on this Gaddi, so nothing was sent";
 
 /**
  * `GET` and `POST /api/hill/switch`: the Hill's switch. `GET` (`write` null) answers `{ on }`. `POST`

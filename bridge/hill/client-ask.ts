@@ -54,7 +54,7 @@ export const CLIENT_ASK_BODY_MAX = 16 * 1024;
 export const ASK_REFUSALS = {
   "ask.bad_body": { status: 400, error: "the request cannot be read: send JSON with `question` (ending with ?), 2 to 5 `options` of `{label, does?}`, optional `details` and `expiresHours`, and a `requestId` of 8 to 64 of A-Z, a-z, 0-9, _ and -" },
   "ask.not_plain": { status: 400, error: "a program's ask carries no file, link, image, view or Markdown body: put the question, up to 240 characters of plain details and the options" },
-  "ask.asks_off": { status: 503, error: "Asks is off on this Collie, so the question cannot reach your person; they can switch it on in Settings, Tricks, on the phone" },
+  "ask.asks_off": { status: 503, error: "Asks is off on this Gaddi, so the question cannot reach your person; they can switch it on in Settings, Tricks, on the phone" },
   "ask.not_on_lead": { status: 409, error: "this machine does not hold the crew's Asks; post the ask to the crew's lead" },
   "ask.no_host": { status: 400, error: "an ask goes to this machine's Asks: ?host= is not taken" },
   "ask.too_many_open": { status: 429, error: "this token has 5 open asks; take one back or wait for an answer" },

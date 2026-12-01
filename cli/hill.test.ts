@@ -249,7 +249,7 @@ describe("the switch of Asks", () => {
     const refused = deps(sock, inPane("%1"), { mintRequestId: () => "0f8b5c1e-5a7d-4b8e-9f00-1a2b3c4d5e71" });
     expect(await cmdWalkyAsk(refused, ASK)).toBe(EXIT.STATE);
     // One line: a retry cannot pass until the person switches Asks on, so no request id is offered.
-    expect(refused.io.stderr).toEqual(["asks: Asks is off on this Collie; your person can switch it on in Settings, Tricks, on the phone, or with: collie asks on (hill_off)"]);
+    expect(refused.io.stderr).toEqual(["asks: Asks is off on this Gaddi; your person can switch it on in Settings, Tricks, on the phone, or with: collie asks on (hill_off)"]);
     // The open ask is still there, and its sender can read, list and cancel it while Asks is off.
     const status = deps(sock);
     expect(await cmdAskStatus(status, ["ak_cli000000001"])).toBe(EXIT.OK);

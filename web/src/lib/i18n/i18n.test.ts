@@ -160,8 +160,8 @@ describe("plurals", () => {
       const fresh = await import("./index");
       fresh.setLocale("ja");
       await fresh.whenLocaleReady("ja");
-      expect(fresh.tn("tricks.menu.moreSee", 1)).toBe("1 more trick has rows. See Settings, Tricks and the Hill.");
-      expect(fresh.tn("tricks.menu.moreSee", 2)).toBe("2 more tricks have rows. See Settings, Tricks and the Hill.");
+      expect(fresh.tn("tricks.menu.moreSee", 1)).toBe("1 more trick has rows. See Settings, Tricks.");
+      expect(fresh.tn("tricks.menu.moreSee", 2)).toBe("2 more tricks have rows. See Settings, Tricks.");
     } finally {
       vi.doUnmock("./messages/en");
       vi.doUnmock("./messages/ja");
@@ -172,8 +172,8 @@ describe("plurals", () => {
   it("uses Japanese grammar for the translated trick overflow hint", async () => {
     setLocale("ja");
     await whenLocaleReady("ja");
-    expect(tn("tricks.menu.moreSee", 1)).toBe("行を持つトリックがほかに 1 個あります。「設定」の「トリックと Hill」を確認してください。");
-    expect(tn("tricks.menu.moreSee", 2)).toBe("行を持つトリックがほかに 2 個あります。「設定」の「トリックと Hill」を確認してください。");
+    expect(tn("tricks.menu.moreSee", 1)).toBe("ほかに 1 個のトリックに行があります。設定の「トリック」をご覧ください。");
+    expect(tn("tricks.menu.moreSee", 2)).toBe("ほかに 2 個のトリックに行があります。設定の「トリック」をご覧ください。");
   });
 
   it("picks one/few/many for Russian", async () => {

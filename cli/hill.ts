@@ -425,7 +425,7 @@ export async function cmdHillState(deps: HillDeps, args: readonly string[]): Pro
 }
 
 /** What `collie asks off` says once the switch is written. */
-export const HILL_OFF_WORDS = "Asks is off on this Collie. Agents and tricks cannot ask you, and Asks leaves the phone's bar. The open asks stay and show again when you switch it on: collie asks on";
+export const HILL_OFF_WORDS = "Asks is off on this Gaddi. Agents and tricks cannot ask you, and Asks leaves the phone's bar. The open asks stay and show again when you switch it on: collie asks on";
 /** What `collie asks on` says once the switch is written. */
 export const HILL_ON_WORDS = "Asks is on. Agents and tricks can ask you again, and the open asks are back on the phone.";
 

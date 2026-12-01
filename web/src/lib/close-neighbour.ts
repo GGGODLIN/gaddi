@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { hostKey } from "@/lib/hosts";
 import { workspaceGroupKey } from "@/lib/pane-groups";
 import { panesOfTab } from "@/lib/pane-ordinal";
+import { firstVisiblePane } from "@/lib/tab-pane-memory";
 import type { AgentView, TabView } from "@/lib/types";
 
 /**
@@ -94,7 +95,7 @@ export function landingAfterTabClose(
     if (candidate === tabId) continue;
     const any = panes.find((p) => p.tabId === candidate);
     if (any === undefined) continue;
-    const target = panesOfTab(any, herd.agents, herd.shellPanes)[0];
+    const target = firstVisiblePane(panesOfTab(any, herd.agents, herd.shellPanes));
     if (target !== undefined) return target;
   }
   return undefined;

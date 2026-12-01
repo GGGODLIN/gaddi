@@ -891,7 +891,7 @@ export const zhTW: Dictionary = withEnglishFallback({
   "chat.empty.sharedFolder":
     "此資料夾中有兩個 {harness} 工作階段，Collie 無法判斷哪一個屬於目前窗格。請用恢復指令加上工作階段 ID 啟動該 Agent，Collie 就會讀取正確的工作階段。",
   "chat.empty.sharedFolderPi":
-    "此資料夾中有兩個 Pi 工作階段，Collie 無法判斷哪一個屬於目前窗格。請用 --session <id> 或 --session-id <id> 啟動 pi，或安裝 pi session-label 擴充套件，Collie 就會讀取正確的工作階段。",
+    "此資料夾中有兩個 Pi 工作階段，Gaddi 無法判斷哪一個屬於目前窗格。請用 --session <id> 或 --session-id <id> 啟動 pi，或安裝 pi session-label 擴充套件，Gaddi 就會讀取正確的工作階段。",
   "chat.stream.working": "仍在處理…",
   "chat.stream.questionPending": "終端機中有一個等待回答的問題。你的下一則訊息將作為回答。",
   "chat.stream.queued": "等待傳送",
