@@ -77,6 +77,8 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A token at level `see` no longer reads a trick's last error line.** Its error line can quote what the trick's program printed, and `see` is meant for lists and states only, but `GET /api/tricks` gave it to every client token. Every token now gets each trick's switch, state and last run there, with no error line. A token at `read` or above still reads the line, with secrets masked, in `GET /api/tricks/parts`. `collie trick list` and `collie doctor` print it as before, and there is nothing to turn on.
 - **The word `--plain` inside a message is sent.** `collie walky send <address> tell him to pass --plain` dropped `--plain` from the message and took it as the output switch. In a command that carries a message (`walky send`, `reply`, `ask` and `cancel --because`, `api message send` and `api ask post`), `--plain` is now the switch only before the words. Among or after them, after `--`, or as a flag's value, it stays in the text. To switch the output, put `--plain` before the words, for example `collie --plain walky send <address> <text>`.
 
+- **Clearing notifications works after the host clock moves back.** Clear all marks existing activity and terminal bells as seen, even when they were recorded ahead of the current clock.
+
 ### Docs
 
 - **Herdr, tmux, zellij and Rex each have their own docs page.** The notes and tips for one terminal sit together on its page, which starts with how to turn that terminal on: the start command, the endpoint settings and the hooks step. Terminals is now the overview with a link to each page, and the old links to the notes still land there. `collie docs` lists the four new pages.
