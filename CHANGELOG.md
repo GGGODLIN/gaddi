@@ -26,6 +26,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 ### Fixed
 
 - **Update checks leave non-version labels starting with v untouched.** Gaddi now removes a leading v only from real release tags when reading git-clone updates, so other labels keep their exact text on the update screen and in mismatch messages.
+- **Crew member launches check pinned folders before opening a space.** When you start a lead-only launcher on a crew member, Gaddi checks that its pinned folder exists on that member before creating a space, skips reading the lead's launcher list for plain shell starts, and still blocks unauthorized launcher overrides if that list cannot be read.
 
 ## [2.18.0] - 2026-12-01
 
