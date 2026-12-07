@@ -14,6 +14,7 @@ import { asJsonNumber, asJsonObject, asJsonString, parseJson } from "./json";
 // dormant; `MAX_FOLDS` bounds the list, oldest first.
 
 const STORAGE_KEY = "collie:tree-fold:v1";
+const LEGACY_STORAGE_KEY = "collie:folded-parents:v1";
 
 /** The store's bound: far more parents than a person folds at once. */
 export const MAX_FOLDS = 128;
@@ -53,7 +54,16 @@ function decode(raw: string | null): Fold[] {
 
 function load(): Fold[] {
   try {
-    return decode(storage()?.getItem(STORAGE_KEY) ?? null);
+    const store = storage();
+    const current = store?.getItem(STORAGE_KEY) ?? null;
+    if (current !== null) return decode(current);
+    const legacy = parseJson(store?.getItem(LEGACY_STORAGE_KEY) ?? "");
+    if (!Array.isArray(legacy)) return [];
+    const ids = new Set(legacy.flatMap((item) => {
+      const id = asJsonString(item);
+      return id === undefined || id === "" ? [] : [id];
+    }));
+    return [...ids].slice(-MAX_FOLDS).map((id, at) => ({ id, at }));
   } catch {
     return [];
   }

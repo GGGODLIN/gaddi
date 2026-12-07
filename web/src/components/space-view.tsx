@@ -1,6 +1,6 @@
 import { groupPanesByTab } from "@/lib/spaces";
 import { CrossfadeText } from "@/components/ui/crossfade-text";
-import { paneScope, spaceKey, tabKey } from "@/lib/hosts";
+import { paneScope, paneSpaceKey, spaceKey, tabKey } from "@/lib/hosts";
 import { tabTitle } from "@/lib/pane-name";
 import { bucketOf } from "@/lib/triage";
 import type { AgentView, ServerSummary, SessionSummary, TabView, WorkspaceView } from "@/lib/types";
@@ -76,14 +76,15 @@ export function SpaceView({
   const relation = usePaneRelation(host);
   const parentable = onParent !== undefined && (relation ?? 0) >= 2;
   const placeable = (p: AgentView) => canPlace({ route: relation, writable: onParent !== undefined, source: p.relation?.source, unpaned: p.unpaned === true });
-  const paneOfKey = (key: string) => [...agents, ...shellPanes].find((p) => p.paneId === key && p.workspaceId === workspace.workspaceId);
+  const workspaceKey = spaceKey(host, workspace.workspaceId);
+  const paneOfKey = (key: string) => [...agents, ...shellPanes].find((p) => p.paneId === key && paneSpaceKey(p) === workspaceKey);
   // HOLD, THEN DRAG a row across its whole space (ADR 0202). All tab sections share one host so a drag can cross tabs.
   const reorder = useReorderDrag({
     axis: "y",
     enabled: onMove !== undefined || parentable,
     scroller: () => (document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null),
     onSpaceMove: (key, move) => {
-      const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && p.workspaceId === workspace.workspaceId);
+      const pane = paneOfKey(key);
       return pane === undefined ? undefined : onMove?.(pane, move);
     },
     onParent: (key, parent) => {
@@ -93,7 +94,7 @@ export function SpaceView({
     },
     // A row that can move opens its menu from the list's hold (hooks/use-row-hold.ts): at the lift of a still hold.
     onMenu: (key) => {
-      const pane = [...agents, ...shellPanes].find((p) => p.paneId === key && p.workspaceId === workspace.workspaceId);
+      const pane = paneOfKey(key);
       if (pane !== undefined) onHold?.(pane, true);
     },
   });

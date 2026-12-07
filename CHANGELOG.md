@@ -78,6 +78,8 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **The word `--plain` inside a message is sent.** `collie walky send <address> tell him to pass --plain` dropped `--plain` from the message and took it as the output switch. In a command that carries a message (`walky send`, `reply`, `ask` and `cancel --because`, `api message send` and `api ask post`), `--plain` is now the switch only before the words. Among or after them, after `--`, or as a flag's value, it stays in the text. To switch the output, put `--plain` before the words, for example `collie --plain walky send <address> <text>`.
 
 - **Clearing notifications works after the host clock moves back.** Clear all marks existing activity and terminal bells as seen, even when they were recorded ahead of the current clock.
+- **Space row actions stay on the machine you opened.** The row menu, moving a pane and choosing a parent all follow the machine shown in the space.
+- **Folded session groups stay folded after updating.** A device uses its saved choices until you change them in the new session lists.
 
 ### Packaging
 
