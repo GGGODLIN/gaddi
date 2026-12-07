@@ -613,11 +613,14 @@ describe("TabStrip — status on the chips", () => {
     expect(screen.queryByRole("button", { name: /code/ })).toBeNull();
   });
 
-  it("keeps the tab label when inTab has only a named unpaned agent (e.g. shell parent in shellPanes)", () => {
-    strip([pane("w1:t1", "working", { paneId: "w1:t1:p2", relation: { parent: { paneId: "w1:t1:p1" }, source: "mux" }, unpaned: true, sessionName: "solo-child" })]);
+  it.each([
+    { status: "working", label: "working" },
+    { status: "blocked", label: "needs you" },
+  ] as const)("keeps the tab label for an unpaned $status agent under a shell", ({ status, label }) => {
+    strip([pane("w1:t1", status, { paneId: "w1:t1:p2", relation: { parent: { paneId: "w1:t1:p1" }, source: "mux" }, unpaned: true, sessionName: "solo-child" })]);
     const cell = screen.getByRole("button", { name: /code/ });
     expect(cell).toHaveTextContent("code");
-    expect(cell).toHaveTextContent("working");
+    expect(cell).toHaveTextContent(label);
     expect(screen.queryByRole("button", { name: /solo-child/ })).toBeNull();
   });
 });
