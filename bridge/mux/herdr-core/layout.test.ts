@@ -156,7 +156,7 @@ describe("the herdr-core snapshot mapping", () => {
     const snapshot = toSnapshot(
       [
         terminal({ address: "t1", labels: inSpace("spA", "tbA2", "collie-workspace / fix login") }),
-        terminal({ address: "t2", name: "fix-qnx", parent: "t1" }),
+        terminal({ address: "t2", name: "audit-auth", parent: "t1" }),
         terminal({ address: "t3", name: "nested", parent: "t2" }),
       ],
       LAYOUT,
@@ -166,8 +166,8 @@ describe("the herdr-core snapshot mapping", () => {
     expect(snapshot.tabs.map((t) => [t.tabId, t.paneCount])).toEqual([["tbA2", 3]]);
     const t2 = snapshot.panes.find((p) => p.paneId === "t2");
     const t3 = snapshot.panes.find((p) => p.paneId === "t3");
-    expect(t2).toMatchObject({ spaceId: "spA", tabId: "tbA2", parentPaneId: "t1", unpaned: true });
-    expect(t3).toMatchObject({ spaceId: "spA", tabId: "tbA2", parentPaneId: "t2", unpaned: true });
+    expect(t2).toMatchObject({ spaceId: "spA", tabId: "tbA2", muxParent: "t1", unpaned: true });
+    expect(t3).toMatchObject({ spaceId: "spA", tabId: "tbA2", muxParent: "t2", unpaned: true });
   });
 
   test("a child terminal reporting OSC 7501 error maps to blocked while keeping its live parent", () => {
@@ -180,7 +180,7 @@ describe("the herdr-core snapshot mapping", () => {
       "/home/dev",
     );
     const child = snapshot.panes.find((p) => p.paneId === "t2");
-    expect(child).toMatchObject({ agent: "claude", status: "blocked", parentPaneId: "t1", unpaned: true });
+    expect(child).toMatchObject({ agent: "claude", status: "blocked", muxParent: "t1", unpaned: true });
   });
 
   test("an unlabelled child under an unlabelled parent in the implicit space is still unpaned", () => {
@@ -195,7 +195,7 @@ describe("the herdr-core snapshot mapping", () => {
     const t1 = snapshot.panes.find((p) => p.paneId === "t1");
     const t2 = snapshot.panes.find((p) => p.paneId === "t2");
     expect(t1?.unpaned).toBeUndefined();
-    expect(t2).toMatchObject({ spaceId: "herdr-core", tabId: "herdr-core.1", parentPaneId: "t1", unpaned: true });
+    expect(t2).toMatchObject({ spaceId: "herdr-core", tabId: "herdr-core.1", muxParent: "t1", unpaned: true });
   });
 
   test("a kept child with its own space and tab labels keeps its place and is not marked unpaned", () => {
@@ -210,7 +210,7 @@ describe("the herdr-core snapshot mapping", () => {
     const t2 = snapshot.panes.find((p) => p.paneId === "t2");
     expect(t2?.spaceId).toBe("spB");
     expect(t2?.tabId).toBe("tbB1");
-    expect(t2?.parentPaneId).toBe("t1");
+    expect(t2?.muxParent).toBe("t1");
     expect(t2?.unpaned).toBeUndefined();
   });
 
@@ -229,7 +229,7 @@ describe("the herdr-core snapshot mapping", () => {
       "/home/dev",
     );
     for (const p of snapshot.panes) {
-      expect(p.parentPaneId).toBeUndefined();
+      expect(p.muxParent).toBeUndefined();
       expect(p.unpaned).toBeUndefined();
       expect(p.spaceId).toBe(IMPLICIT_SPACE_ID);
     }

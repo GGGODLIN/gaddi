@@ -84,6 +84,7 @@ const CONDITIONS = {
   "math-ready": "slot drawn while off: look.math wraps MathControl, which draws Remove once the engine is in",
   "hands-free-offered": "slot drawn while off: voice.handsFree wraps SpeechControl's hands-free part (speech-control.test.tsx)",
   "official-newer": "slot drawn while off: tricks.official wraps the official list (tricks-settings-official.test.tsx)",
+  "pane-notify": "slot drawn while off: notifications.program wraps NotifyPrefsControl, which draws the row once a session declares notification (notify-prefs-control.test.tsx)",
 } satisfies Record<Condition, string>;
 
 /**

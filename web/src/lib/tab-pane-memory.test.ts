@@ -84,17 +84,21 @@ describe("the pane each tab was last open on", () => {
     expect(sessionStorage.length).toBe(0);
   });
 
-  it("prefers the first non-unpaned pane when unvisited and an unpaned child appears first", () => {
-    const child = pane("w1:c1", "w1:t1", undefined, undefined, true);
-    const parent = pane("w1:s1", "w1:t1");
-    expect(pickTabPane([child, parent], { tabId: "w1:t1" })).toBe(parent);
+  it("prefers a visible (non-unpaned) pane when an unpaned child appears first on an unvisited tab", () => {
+    const child = pane("w6:pChild", "w6:tJ", undefined, undefined, true);
+    const parent = pane("w6:pParent", "w6:tJ");
+    expect(pickTabPane([child, parent], { tabId: "w6:tJ" })).toBe(parent);
   });
 
-  it("still returns an explicitly remembered unpaned pane, and falls back to an unpaned pane when all are unpaned", () => {
-    const child = pane("w1:c1", "w1:t1", undefined, undefined, true);
-    const parent = pane("w1:s1", "w1:t1");
-    expect(pickTabPane([child], { tabId: "w1:t1" })).toBe(child);
+  it("falls back to the first unpaned pane when no visible pane exists", () => {
+    const child = pane("w6:pChild", "w6:tJ", undefined, undefined, true);
+    expect(pickTabPane([child], { tabId: "w6:tJ" })).toBe(child);
+  });
+
+  it("still returns a remembered unpaned pane when it was explicitly opened", () => {
+    const child = pane("w6:pChild", "w6:tJ", undefined, undefined, true);
+    const parent = pane("w6:pParent", "w6:tJ");
     rememberTabPane(child);
-    expect(pickTabPane([child, parent], { tabId: "w1:t1" })).toBe(child);
+    expect(pickTabPane([child, parent], { tabId: "w6:tJ" })).toBe(child);
   });
 });

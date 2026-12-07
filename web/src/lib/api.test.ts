@@ -1454,22 +1454,34 @@ describe("the pinned messages routes (M90)", () => {
 });
 
 describe("setPaneSeen", () => {
+  it("reads the receipt, and recovers each coded refusal (400, 404, 409) into { ok: false, code, error }", async () => {
+    server.use(http.post(/\/api\/pane\/[^/]+\/seen$/, () => HttpResponse.json({ ok: true, seen: false, changed: true, requestId: "0b9e6a1c-3f2d" })));
+    await expect(setPaneSeen("w1:p1", false)).resolves.toEqual({ ok: true, seen: false, changed: true, requestId: "0b9e6a1c-3f2d" });
+    for (const [status, code] of [[400, "seen.bad_body"], [404, "seen.not_found"], [409, "seen.not_agent"], [409, "seen.not_settled"]] as const) {
+      server.use(http.post(/\/api\/pane\/[^/]+\/seen$/, () => HttpResponse.json({ ok: false, code, error: "the bridge's words" }, { status })));
+      await expect(setPaneSeen("w1:p1", true)).resolves.toEqual({ ok: false, code, error: "the bridge's words" });
+    }
+  });
+
+  it("throws on a 404 with no code: an older bridge has no route, and a client reads paneSeen first", async () => {
+    server.use(http.post(/\/api\/pane\/[^/]+\/seen$/, () => new HttpResponse("not found", { status: 404 })));
+    await expect(setPaneSeen("w1:p1", true)).rejects.toThrow(/404/);
+  });
+
   it("posts { seen } to /api/pane/:id/seen with scope and closes pane notifications only on seen === true success", async () => {
-    const requests: Array<{ url: string; body: unknown }> = [];
-    const notifClosed = vi.fn();
-    const prevSw = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
+    const calls: Array<{ url: string; body: unknown }> = [];
+    const close = vi.fn();
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
       value: {
         getRegistration: async () => ({
-          getNotifications: async () => [{ data: { paneId: "w1:p1", host: "badger" }, close: notifClosed }],
+          getNotifications: async () => [{ data: { paneId: "w1:p1", host: "badger" }, close }],
         }),
       },
     });
-
     server.use(
       http.post(/\/api\/pane\/[^/]+\/seen$/, async ({ request }) => {
-        requests.push({ url: request.url, body: await request.json() });
+        calls.push({ url: request.url, body: await request.json() });
         return HttpResponse.json({ ok: true });
       }),
     );
@@ -1477,28 +1489,27 @@ describe("setPaneSeen", () => {
     try {
       await expect(setPaneSeen("w1:p1", false, { host: "badger" })).resolves.toEqual({ ok: true });
       await new Promise((r) => setTimeout(r, 10));
-      expect(notifClosed).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
 
       await expect(setPaneSeen("w1:p1", true, { host: "badger" })).resolves.toEqual({ ok: true });
-      await vi.waitFor(() => expect(notifClosed).toHaveBeenCalledTimes(1));
-      expect(requests).toHaveLength(2);
-      expect(requests[0]!.url).toContain("/api/pane/w1%3Ap1/seen?host=badger");
-      expect(requests[0]!.body).toEqual({ seen: false });
-      expect(requests[1]!.body).toEqual({ seen: true });
+      await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+
+      expect(calls).toEqual([
+        { url: "http://localhost:3000/api/pane/w1%3Ap1/seen?host=badger", body: { seen: false } },
+        { url: "http://localhost:3000/api/pane/w1%3Ap1/seen?host=badger", body: { seen: true } },
+      ]);
     } finally {
-      if (prevSw) Object.defineProperty(navigator, "serviceWorker", prevSw);
-      else Reflect.deleteProperty(navigator, "serviceWorker");
+      Reflect.deleteProperty(navigator, "serviceWorker");
     }
   });
 
   it("recovers a 409 plain-text or JSON refusal into { ok: false, error } without closing notifications", async () => {
-    const notifClosed = vi.fn();
-    const prevSw = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
+    const close = vi.fn();
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
       value: {
         getRegistration: async () => ({
-          getNotifications: async () => [{ data: { paneId: "w1:p1" }, close: notifClosed }],
+          getNotifications: async () => [{ data: { paneId: "w1:p1" }, close }],
         }),
       },
     });
@@ -1509,14 +1520,11 @@ describe("setPaneSeen", () => {
     try {
       await expect(setPaneSeen("w1:p1", true)).resolves.toEqual({ ok: false, error: "pane is not settled" });
       await new Promise((r) => setTimeout(r, 10));
-      expect(notifClosed).not.toHaveBeenCalled();
+      expect(close).not.toHaveBeenCalled();
 
       server.use(
         http.post(/\/api\/pane\/[^/]+\/seen$/, () =>
-          HttpResponse.json(
-            { ok: false, error: "unknown session: work", code: "session.unknown", detail: { session: "work" } },
-            { status: 409 },
-          ),
+          HttpResponse.json({ ok: false, error: "unknown session: work", code: "session.unknown", detail: { session: "work" } }, { status: 409 }),
         ),
       );
       await expect(setPaneSeen("w1:p1", false)).resolves.toEqual({
@@ -1526,9 +1534,7 @@ describe("setPaneSeen", () => {
         detail: { session: "work" },
       });
     } finally {
-      if (prevSw) Object.defineProperty(navigator, "serviceWorker", prevSw);
-      else Reflect.deleteProperty(navigator, "serviceWorker");
+      Reflect.deleteProperty(navigator, "serviceWorker");
     }
   });
 });
-

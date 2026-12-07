@@ -16,7 +16,8 @@ import { pinnedRows, shownGroups } from "@/lib/dash-view";
 import { paneRowKey, paneScope, paneSpaceKey, tabKey } from "@/lib/hosts";
 import { groupPanesByWorkspace } from "@/lib/pane-groups";
 import { inRankOrder, type PaneOrder } from "@/lib/pane-order";
-import { nestPanes, parentRowKeyOf, toggleFoldedParent, useFoldedParents, type PaneTreeRow } from "@/lib/pane-tree";
+import { nestInPlace, parentRowKey } from "@/lib/pane-tree";
+import { useTreeFolds } from "@/lib/tree-fold";
 import {
   byScore,
   filterOffered,
@@ -36,9 +37,9 @@ import { paneName, panePlaceParts } from "@/lib/pane-name";
 import { paneSubtitle } from "@/lib/pane-marks";
 import { PaneBadge } from "@/components/pane-badge";
 import { PaneGlyph } from "@/components/ui/pane-glyph";
-import { PaneTreeFoldButton, PaneTreeGuides } from "@/components/ui/pane-tree-chrome";
 import { DraftMark } from "@/components/ui/draft-mark";
 import { UnseenMark } from "@/components/ui/unseen-mark";
+import { SeenMarkTarget } from "@/components/seen-mark-target";
 import { shortenHome } from "@/lib/shorten-home";
 import { bucketOf, isAttention, isUnseen, shownStatus, worstTriage, type TriageKey } from "@/lib/triage";
 import type { AgentStatus, AgentView, Launcher, ServerSummary, SessionSummary, TabView, WorkspaceView } from "@/lib/types";
@@ -47,6 +48,8 @@ import { t } from "@/lib/i18n";
 import { useFrozenRanks } from "@/hooks/use-frozen-ranks";
 import { useLocale } from "@/hooks/use-locale";
 import { Icon } from "@/components/icons/icon";
+import { PlaceTreeRows, type TreeMarks } from "@/components/place-tree";
+import { FoldSummary } from "@/components/ui/tree-row";
 
 export interface ThreadSidebarProps {
   agents: AgentView[];
@@ -65,6 +68,11 @@ export interface ThreadSidebarProps {
    * pane id is unique only within one machine, so an id alone cannot say which row was tapped.
    */
   onSelect: (pane: AgentView) => void;
+  /**
+   * The unseen mark is a control (components/seen-mark-target.tsx): a tap on a row's mark marks that session seen,
+   * and this runs after the bridge took it. Given only where the device may write; absent, the mark is a picture.
+   */
+  onSeen?: () => void;
   /**
    * The trick sessions (M94 slice 03, `HomeData.trickSessions`), listed in a trailing Tricks section in the
    * Dashboard's own row, with no status mark. Absent or empty: no section. They never enter the
@@ -223,7 +231,7 @@ function jumpTo(pane: AgentView, panes: readonly AgentView[]): void {
       row.focus({ preventScroll: true });
       return;
     }
-    const parentKey = parentRowKeyOf(current);
+    const parentKey = parentRowKey(current);
     current = parentKey === null ? undefined : byKey.get(parentKey);
   }
 }
@@ -236,6 +244,7 @@ export function ThreadSidebar({
   shellPanes = NO_PANES,
   currentPaneKey,
   onSelect,
+  onSeen,
   trickSessions = NO_PANES,
   onSelectTrick,
   tabs,
@@ -266,7 +275,7 @@ export function ThreadSidebar({
   highlightedKey = null,
 }: ThreadSidebarProps) {
   useLocale();
-  const folded = useFoldedParents();
+  const folded = useTreeFolds();
   const allPanes = useMemo(() => [...agents, ...shellPanes], [agents, shellPanes]);
   const { ranks, reread } = useFrozenRanks(order, allPanes);
   const showLaunch = launchers.length > 0 && onLaunch !== undefined;
@@ -359,7 +368,7 @@ export function ThreadSidebar({
   // pinned pane needs you, and in whichever order the rows below it are running in.
   const firstUrgent = [
     ...pinnedAll,
-    ...(ranked ? rankedAll : sections.flatMap((g) => nestPanes(g.rows, NO_FOLDED).map((entry) => entry.pane))),
+    ...(ranked ? rankedAll : sections.flatMap((g) => nestInPlace(g.rows, NO_FOLDED).map((entry) => entry.pane))),
   ].find(isUrgent);
 
   // ── WHAT A QUERY LEAVES ─────────────────────────────────────────────────────
@@ -387,7 +396,7 @@ export function ThreadSidebar({
       ...(ranked
         ? rankedRows
         : [
-            ...sectionsShown.flatMap((g) => nestPanes(g.rows, hits === null ? folded : NO_FOLDED).map((entry) => entry.pane)),
+            ...sectionsShown.flatMap((g) => nestInPlace(g.rows, hits === null ? folded : NO_FOLDED).map((entry) => entry.pane)),
             ...shellsShown,
           ]),
       ...trickShown,
@@ -426,7 +435,7 @@ export function ThreadSidebar({
     />
   );
   // A trick row reaches here only in best-first order, where every matched row shares one flat list.
-  const row = (a: AgentView) =>
+  const treeRow = (a: AgentView, tree?: TreeMarks) =>
     isTrickPane(a) ? (
       trickRow(a)
     ) : (
@@ -440,8 +449,11 @@ export function ThreadSidebar({
         match={hitOf(a)}
         highlighted={highlightedKey !== null && paneRowKey(a) === highlightedKey}
         draftScope={paneScope(scope ?? {}, a, servers, sessions)}
+        tree={tree}
+        seenMark={onSeen === undefined ? undefined : { scope: paneScope(scope ?? {}, a, servers, sessions), onSeen }}
       />
     );
+  const row = (a: AgentView) => treeRow(a);
 
   return (
     <div className={cn("flex flex-col px-2 py-3", roomy ? "gap-6" : "gap-4", className)}>
@@ -572,24 +584,8 @@ export function ThreadSidebar({
                   mark={worstTriage(g.panes) === "needs" ? "blocked" : undefined}
                   trailing={<StatusCounts panes={g.panes} className="shrink-0 text-[11px] text-muted-foreground" />}
                 >
-                  {nestPanes(rows, hits === null ? folded : NO_FOLDED).map((entry) => {
-                    const key = paneRowKey(entry.pane);
-                    return (
-                      <PaneRow
-                        key={key}
-                        id={rowDomId(entry.pane)}
-                        pane={entry.pane}
-                        active={key === currentPaneKey}
-                        onSelect={onSelect}
-                        roomy={roomy}
-                        match={hitOf(entry.pane)}
-                        highlighted={highlightedKey === key}
-                        draftScope={paneScope(scope ?? {}, entry.pane, servers, sessions)}
-                        tree={entry}
-                        onToggleFold={hits === null && entry.childCount > 0 ? () => toggleFoldedParent(key) : undefined}
-                      />
-                    );
-                  })}
+                  {/* Each child under its parent, in the place order (ADR 0204); flat under a query. */}
+                  <PlaceTreeRows rows={rows} all={[...agents, ...shellPanes]} nest={hits === null} onOpenParent={onSelect} render={treeRow} />
                 </Section>
               ))}
               {shellsShown.length > 0 && (
@@ -729,11 +725,11 @@ export function PaneRow({
   active,
   onSelect,
   roomy = false,
-  tree,
-  onToggleFold,
   match,
   highlighted = false,
   draftScope,
+  tree,
+  seenMark,
 }: {
   /** The row's DOM id, for the summary line's jump. Every row has one, shells too. */
   id?: string;
@@ -742,8 +738,6 @@ export function PaneRow({
   onSelect: (pane: AgentView) => void;
   /** The large screen's sidebar ({@link ThreadSidebarProps.roomy}). */
   roomy?: boolean;
-  tree?: PaneTreeRow;
-  onToggleFold?: (() => void) | undefined;
   match?: PaneMatch | undefined;
   highlighted?: boolean;
   /**
@@ -752,9 +746,15 @@ export function PaneRow({
    * (`active`) never draws it: its composer is on screen.
    */
   draftScope?: Scope | undefined;
+  /** The row in a list that nests children (`place-tree.tsx`, ADR 0204): its role and what a fold hides. */
+  tree?: TreeMarks | undefined;
+  /**
+   * The unseen mark is a control (components/seen-mark-target.tsx): given, the row sits in a box that holds the
+   * mark's reach, and a tap on the mark marks the session seen. The row looks the same either way.
+   */
+  seenMark?: { readonly scope: Scope | undefined; readonly onSeen?: () => void } | undefined;
 }) {
   const isShell = pane.kind === "shell";
-  const hasFold = (tree?.childCount ?? 0) > 0 && onToggleFold !== undefined;
   // ONE NAME, ONE PLACE (lib/pane-name.ts), the same way round as every other row in the app: the
   // pane's name on line 1, where it sits underneath. This row used to be the other way up — the
   // place bold on line 1, the name muted below — which made the switcher the one list where you
@@ -771,7 +771,7 @@ export function PaneRow({
   const marks = match?.hit.marks;
   const via = match?.hit.via ?? null;
   const viaLabel = via === null ? null : viaLabelKey(via);
-  const mainButton = (
+  const row = (
     <button
       id={id}
       type="button"
@@ -788,8 +788,7 @@ export function PaneRow({
         // changes the paint. Added by state it would pull the text 1px in and grow the row 2px,
         // which is the zig-zag every switcher row above and below it would then sit out of line
         // with. This is a gap list, not a divide-y one, so a four-sided edge is the right mark.
-        "flex min-w-0 items-center gap-2.5 rounded-lg border border-transparent text-left transition-colors",
-        hasFold ? "flex-1" : "w-full",
+        "flex w-full min-w-0 items-center gap-2.5 rounded-lg border border-transparent text-left transition-colors",
         FOCUS_RING,
         // The sidebar's 16px inset is the list's 8 plus the row's 8, and its 44px floor a little more air.
         roomy ? "min-h-11 px-2 py-2.5" : "px-2.5 py-2",
@@ -808,7 +807,6 @@ export function PaneRow({
         highlighted && PALETTE_HIGHLIGHT,
       )}
     >
-      {tree !== undefined && <PaneTreeGuides guides={tree.guides} className="-mr-1" />}
       {isShell ? (
         <Icon name="shell-pane" className="size-3.5 shrink-0 text-muted-foreground" />
       ) : (
@@ -826,6 +824,8 @@ export function PaneRow({
             <MatchText text={name} ranges={marks?.name} fade={paneRowKey(pane)} />
           </span>
           <PaneBadge pane={pane} className={cn("shrink-0 self-center", roomy && "text-muted-foreground")} />
+          {/* What a fold hides (ADR 0204). */}
+          {tree !== undefined && <FoldSummary hidden={tree.hidden} waiting={tree.waiting} className="self-center" />}
           {/* An unsent draft this device holds for the pane: the muted pencil, one slot on every row, so a name
               truncates at one width whether it is drawn or not. Never on the open pane's row. */}
           <DraftMark scope={draftScope} paneId={pane.paneId} off={active} reserve />
@@ -897,18 +897,13 @@ export function PaneRow({
       </div>
     </button>
   );
-  if (!hasFold || tree === undefined) return mainButton;
+  if (seenMark === undefined) return row;
+  // THE MARK'S REACH sits over the row, in the row's box: a button cannot hold another button. The sidebar's host
+  // owns every row's hold (hooks/use-row-drag.ts), so a hold that starts on the mark is a hold on the row.
   return (
-    <div className="flex items-stretch gap-0.5">
-      {mainButton}
-      <PaneTreeFoldButton
-        count={tree.childCount}
-        status={tree.childStatus}
-        folded={tree.folded}
-        onToggle={onToggleFold}
-        surface="bg-card"
-        className="rounded-lg"
-      />
+    <div data-row-box="" className="relative">
+      {row}
+      {!isShell && <SeenMarkTarget pane={pane} scope={seenMark.scope} onSeen={seenMark.onSeen} />}
     </div>
   );
 }

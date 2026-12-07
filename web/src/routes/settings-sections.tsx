@@ -34,6 +34,7 @@ import {
   PaneViewSettingControl,
   RawTerminalControl,
   ShortFormControl,
+  SuggestedPromptsControl,
   TapToTypeControl,
   WholeReplyControl,
   WrapControl,
@@ -201,6 +202,9 @@ export function SettingsChatRoute() {
         <SettingSlot ids={["chat.compactions"]}>
           <CompactionsControl />
         </SettingSlot>
+        <SettingSlot ids={["chat.suggestions"]}>
+          <SuggestedPromptsControl />
+        </SettingSlot>
       </Group>
       <Group page="chat" id="terminal">
         <SettingSlot ids={["chat.wrap"]}>
@@ -307,8 +311,8 @@ export function SettingsNotificationsRoute() {
       {push && (
         <>
           <Group page="notifications" id="when" hint={t("settings.group.notifications.whenHint")}>
-            <SettingSlot ids={["notifications.needsYou", "notifications.finished", "notifications.perAgent", "notifications.pushWords", "notifications.newVersion"]}>
-              <NotifyPrefsControl only={{ rows: ["blocked", "done", "individual", "words", "updates"], watched: false }} />
+            <SettingSlot ids={["notifications.needsYou", "notifications.finished", "notifications.perAgent", "notifications.pushWords", "notifications.newVersion", "notifications.program"]}>
+              <NotifyPrefsControl only={{ rows: ["blocked", "done", "individual", "words", "updates", "program"], watched: false }} />
             </SettingSlot>
           </Group>
           <Group page="notifications" id="cache">

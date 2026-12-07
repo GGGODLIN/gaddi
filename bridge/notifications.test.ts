@@ -691,11 +691,11 @@ describe("NotificationCoordinator — type preferences", () => {
     expect(sink.last?.title).toBe("claude is done");
   });
 
-  test("a child pane with a live parent suppresses done pushes, retracts prior blocked, and still pushes blocked (ADR 9014)", () => {
+  test("a child the multiplexer recorded (quietWhenDone) pushes no done, retracts a prior blocked, and still pushes blocked (ADR 0204)", () => {
     const { clock, sink, coord } = setup({ blocked: true, done: true });
-    const childDone = { ...agent("t2", "done"), parentPaneId: "t1" };
-    const childIdle = { ...agent("t2", "idle"), parentPaneId: "t1" };
-    const childBlocked = { ...agent("t2", "blocked"), parentPaneId: "t1" };
+    const childDone = { ...agent("t2", "done"), quietWhenDone: true as const };
+    const childIdle = { ...agent("t2", "idle"), quietWhenDone: true as const };
+    const childBlocked = { ...agent("t2", "blocked"), quietWhenDone: true as const };
 
     coord.onTransition(childDone, "working", "done");
     coord.onTransition(childIdle, "working", "idle");

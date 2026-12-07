@@ -255,7 +255,11 @@ Gaddi, use [Install](#install) above. Everything after installing applies to bot
 | | |
 | --- | --- |
 | [**Sessions**](./docs/sessions.md) | What a session is, where sessions come from, a terminal or a durable agent, and what the phone shows for each |
-| [**Terminals**](./docs/multiplexers.md) | Pointing Collie at Herdr, the Herdr core (`herdr-core`), tmux, zellij, tuios, Tern or Rex, what each can answer, two [instances](./docs/terminology.md#instance) on one machine, and agent beacons. Experimental for the Herdr core, tmux, zellij, tuios, Tern and Rex; bug reports wanted |
+| [**Terminals**](./docs/multiplexers.md) | The overview: a list that links to the page of each terminal, pointing Collie at Herdr, the Herdr core (`herdr-core`), tmux, zellij, tuios, Tern or Rex, what each can answer, two [instances](./docs/terminology.md#instance) on one machine, and agent beacons. Experimental for the Herdr core, tmux, zellij, tuios, Tern and Rex; bug reports wanted |
+| [**Herdr**](./docs/herdr.md) | The default terminal: setting it up, the Herdr core (`herdr-core`) and herdr-app, what works, what looks different and what the core cannot do, the Collie panel for herdr-app, and how a Claude pane's Chat and History follow its process |
+| [**tmux**](./docs/tmux.md) | tmux with Collie: setting it up, the binary and socket paths, the window-size crash case, a start beside a pane, and getting your windows back after a reboot |
+| [**zellij**](./docs/zellij.md) | zellij with Collie: setting it up, its binary, one session at a time, `XDG_RUNTIME_DIR`, what it cannot do, and what to do after a reboot |
+| [**Rex**](./docs/rex.md) | Rex with Collie, an experiment: setting it up, which agents Rex names, what works, what to know before you turn it on, and what works differently |
 
 ### Durable agents
 
@@ -276,6 +280,15 @@ Gaddi, use [Install](#install) above. Everything after installing applies to bot
 | [**Write a trick**](./docs/tricks-authoring.md) | A short tutorial: the folder, one program trick, one agent view with its rules file, proposing a trick to the person, and several tricks in one repository |
 | [**Tricks reference**](./docs/tricks-reference.md) | Every place, part, manifest key, limit and command of a trick, complete and generated from the code |
 | [**Asks**](./docs/asks.md) | The list of open questions from all your sessions: what an ask is, how an agent asks, how you answer and send, how an agent is reminded, Here, Quiet and Away, a trick an agent proposes, and the Asks switch |
+
+### The Collie API (experimental)
+
+| | |
+| --- | --- |
+| [**Client tokens**](./docs/tokens.md) | What a client token is, the levels `see`, `read`, `send` and `control`, the owner token, `collie token mint`, `revoke`, `off` and `on`, and what a level does not wall off |
+| [**The API over HTTP**](./docs/api.md) | Every route a client token can call over Collie's web port, with its level, its answer and its errors, and the `collie api` verbs |
+| [**The MCP server**](./docs/mcp.md) | Collie's tools for an agent's client such as Claude Code, Codex, opencode or Gemini CLI, `collie mcp --print-config`, and the tools each level adds |
+| [**The local door**](./docs/local-door.md) | A socket on Linux for a program of your own user account, with no token and no pairing: `collie door on`, `off` and `status`, and what it refuses |
 
 ### Reference
 

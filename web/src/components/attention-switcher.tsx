@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 
 import { LaunchRow, PaneRow, Section, type ThreadSidebarProps } from "@/components/agent-sidebar";
 import { SessionFilterEmpty, SessionFilterField } from "@/components/session-filter-field";
 import { TRICK_ROW_DRAWN, TrickSessionRow } from "@/components/trick-session";
+import { TreeRow } from "@/components/ui/tree-row";
 import { useLocale } from "@/hooks/use-locale";
 import { pinnedRows } from "@/lib/dash-view";
 import { paneRowKey } from "@/lib/hosts";
@@ -10,7 +11,9 @@ import { t } from "@/lib/i18n";
 import { useLastViewedShortcut } from "@/lib/last-viewed";
 import { byScore, filterOffered, matchPanes, PANE_FILTER, type PaneField } from "@/lib/pane-filter";
 import { groupPanesByWorkspace } from "@/lib/pane-groups";
-import { toggleFoldedParent, triageTrees, useFoldedParents } from "@/lib/pane-tree";
+import { paneName } from "@/lib/pane-name";
+import { triageTrees } from "@/lib/pane-tree";
+import { foldBranch, unfoldBranches, useTreeFolds } from "@/lib/tree-fold";
 import { pinMatcher, type Pin } from "@/lib/pins";
 import { isTrickPane } from "@/lib/tricks/places";
 import type { AgentStatus, AgentView, Launcher } from "@/lib/types";
@@ -63,7 +66,7 @@ export function AttentionSwitcher({
   filter = true,
 }: AttentionSwitcherProps) {
   useLocale();
-  const folded = useFoldedParents();
+  const folded = useTreeFolds();
   const allPanes = useMemo(() => [...agents, ...shellPanes], [agents, shellPanes]);
   const lastViewed = useLastViewedShortcut(true, allPanes, currentPaneKey);
   const tricks = onSelectTrick === undefined ? NO_PANES : trickSessions;
@@ -144,7 +147,31 @@ export function AttentionSwitcher({
               <Section key={section.key} roomy={roomy} id={`switch-${section.key}`} label={section.label} count={hits === null ? count : rows.length} mark={MARK[section.key]} {...(section.accent !== undefined ? { accent: section.accent } : {})}>
                 {rows.map((entry) => {
                   const key = paneRowKey(entry.pane);
-                  return <PaneRow key={key} pane={entry.pane} active={key === currentPaneKey} onSelect={onSelect} roomy={roomy} match={hits?.get(key)} tree={entry} onToggleFold={hits === null && entry.childCount > 0 ? () => toggleFoldedParent(key) : undefined} />;
+                  const nested = entry.guides.length > 0;
+                  const inTree = hits === null && (nested || entry.branch);
+                  const paneRow = (
+                    <PaneRow
+                      pane={entry.pane}
+                      active={key === currentPaneKey}
+                      onSelect={onSelect}
+                      roomy={roomy}
+                      match={hits?.get(key)}
+                      tree={inTree ? { hidden: entry.hidden, waiting: entry.waiting, nested } : undefined}
+                    />
+                  );
+                  if (!inTree) return <Fragment key={key}>{paneRow}</Fragment>;
+                  return (
+                    <TreeRow
+                      key={key}
+                      guides={entry.guides}
+                      branch={entry.branch}
+                      folded={entry.folded}
+                      name={paneName(entry.pane)}
+                      onToggle={() => (entry.folded ? unfoldBranches([key]) : foldBranch(key))}
+                    >
+                      {paneRow}
+                    </TreeRow>
+                  );
                 })}
               </Section>
             );

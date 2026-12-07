@@ -54,33 +54,19 @@ describe("which pill needs a number", () => {
 describe("panesOfTab with unpaned child terminals", () => {
   it("leaves unpaned children out while viewing the parent, and shows the parent beside an open unpaned child", () => {
     const parent = pane("t1", { tabPosition: 0 });
-    const workerA = pane("t2", { parentPaneId: "t1", unpaned: true, tabPosition: 1 });
-    const workerB = pane("t3", { parentPaneId: "t1", unpaned: true, tabPosition: 2 });
-    const grandchild = pane("t4", { parentPaneId: "t2", unpaned: true, tabPosition: 3 });
+    const workerA = pane("t2", { relation: { parent: { paneId: "t1" }, source: "mux" }, unpaned: true, tabPosition: 1 });
+    const workerB = pane("t3", { relation: { parent: { paneId: "t1" }, source: "mux" }, unpaned: true, tabPosition: 2 });
+    const grandchild = pane("t4", { relation: { parent: { paneId: "t2" }, source: "mux" }, unpaned: true, tabPosition: 3 });
     const all = [parent, workerA, workerB, grandchild];
     expect(panesOfTab(parent, all, []).map((p) => p.paneId)).toEqual(["t1"]);
     expect(panesOfTab(workerA, all, []).map((p) => p.paneId)).toEqual(["t1", "t2"]);
     expect(panesOfTab(grandchild, all, []).map((p) => p.paneId)).toEqual(["t1", "t2", "t4"]);
   });
 
-  it("resolves live shell ancestors when building the tab's ancestor chain", () => {
-    const root = pane("t0", { tabPosition: 0 });
-    const unpanedParent = pane("t1", { parentPaneId: "t0", unpaned: true, tabPosition: 1 });
-    const shellParent = pane("sh1", {
-      kind: "shell",
-      agent: "shell",
-      status: "unknown",
-      parentPaneId: "t1",
-      unpaned: true,
-      tabPosition: 2,
-    });
-    const grandchild = pane("t2", { parentPaneId: "sh1", unpaned: true, tabPosition: 3 });
-    expect(panesOfTab(grandchild, [root, unpanedParent, grandchild], [shellParent]).map((p) => p.paneId)).toEqual([
-      "t0",
-      "t1",
-      "t2",
-      "sh1",
-    ]);
+  it("includes an unpaned agent ancestor above an intermediate unpaned shell in the same tab", () => {
+    const rootAgent = pane("t1", { unpaned: true, tabPosition: 0 });
+    const midShell = pane("t2", { kind: "shell", agent: "shell", status: "unknown", relation: { parent: { paneId: "t1" }, source: "mux" }, unpaned: true, tabPosition: 1 });
+    const leafAgent = pane("t3", { relation: { parent: { paneId: "t2" }, source: "mux" }, unpaned: true, tabPosition: 2 });
+    expect(panesOfTab(leafAgent, [rootAgent, leafAgent], [midShell]).map((p) => p.paneId)).toEqual(["t1", "t3", "t2"]);
   });
 });
-
