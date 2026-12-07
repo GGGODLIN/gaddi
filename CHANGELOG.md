@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **Update checks leave non-version labels starting with v untouched.** Gaddi now removes a leading v only from real release tags when reading git-clone updates, so other labels keep their exact text on the update screen and in mismatch messages.
+
 ## [2.18.0] - 2026-12-01
 
 ### Changed

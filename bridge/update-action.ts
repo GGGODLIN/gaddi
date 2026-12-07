@@ -5,7 +5,7 @@ import type { JsonObject, JsonValue } from "./json.ts";
 import type { UpdateStatus } from "./types.ts";
 import type { PeerHealth } from "./crew/registry.ts";
 import { apiError, type ApiErrorBody, type ApiErrorDetail, type ErrorCode } from "./error-codes.ts";
-import { compareSemver, runnerSetenvArgs } from "./update.ts";
+import { compareSemver, parsePrereleaseTag, runnerSetenvArgs } from "./update.ts";
 import { inFlight, type UpdateRun, type UpdateRunState } from "./update-run.ts";
 import { developmentBase } from "./version.ts";
 import { isRequestId } from "./worktree-receipts.ts";
@@ -762,12 +762,13 @@ export interface UpdateStartRequest {
 }
 
 // A retry sends the run record's target, which a staged checkout writes as its folder name
-// (`v2.17.3`); the verdict compares bare versions, so a kept `v` answered 409 target_mismatch.
+// (`v1.31.1`); the verdict compares bare versions, so a leading `v` on a release tag would
+// fail the target check with 409 target_mismatch.
 const normalizeTarget = (raw: JsonValue | undefined): string | null => {
   if (typeof raw !== "string") return null;
   const trimmed = raw.trim();
   if (trimmed === "") return null;
-  return trimmed.replace(/^v(?=\d)/, "");
+  return parsePrereleaseTag(trimmed) !== null ? trimmed.slice(1) : trimmed;
 };
 
 /** Parse an untrusted body. `null` when it is not an object — the caller answers 400. */
@@ -994,7 +995,7 @@ export function parseRollbackRequest(body: JsonValue): RollbackRequest | null {
   return {
     confirm: rec.confirm === true,
     requestId: isRequestId(requestId) ? requestId : null,
-    target: normalizeTarget(target),
+    target: typeof target === "string" && target.trim() !== "" ? target.trim() : null,
   };
 }
 
