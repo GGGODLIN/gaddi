@@ -117,7 +117,9 @@ describe("every doctor error says whether it blocks an update", () => {
   });
 
   test("the producer list holds every module that imports `bad` from cli/finding.ts", () => {
-    const listed = Bun.spawnSync(["git", "grep", "-l", "-E", "import \\{[^}]*\\bbad\\b[^}]*\\} from \"\\./finding\\.ts\"", "--", "cli/*.ts"], { cwd: ROOT });
+    const pattern = String.raw`import \{([^}]*[[:space:],])?bad([[:space:],][^}]*)?\} from "\./finding\.ts"`;
+    const listed = Bun.spawnSync(["git", "grep", "-l", "-E", pattern, "--", "cli/*.ts"], { cwd: ROOT });
+    expect(listed.exitCode).toBe(0);
     const found = listed.stdout
       .toString()
       .split("\n")

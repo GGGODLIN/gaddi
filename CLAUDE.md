@@ -892,6 +892,7 @@ lint guard, the crew-wire guard or the `flake.lock` guard.
   ([ADR 0204](./.adr/0204-the-bridge-resolves-who-started-whom.md); supersedes the fork's local
   `parentPaneId` join in [ADR 9014](./.adr/9014-a-child-terminal-reports-completion-to-its-parent.md)
   while keeping its attention-switcher tree nesting in [ADR 9004](./.adr/9004-both-pane-switcher-entries-use-attention.md)).
+  The pane strip shows an `unpaned` terminal only while it or one of its live descendants is open.
 - **The phone parses what the phone draws; the bridge parses only what it must act on alone.** Every
   pane grammar is client-side, under `web/src/lib/harness/`. The bridge holds one,
   `extractClaudeSessionName`, and only because the bridge itself consumes it, for a label that must

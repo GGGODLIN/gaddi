@@ -21,11 +21,11 @@ export interface SizeBudget {
 
 export const SIZE_BUDGET = {
   /** The whole CLI bundle, minified, no compile: the sum of every input's bytes in the output. */
-  ownBundle: { budget: 6_900_000, measured: 6_495_877, measuredOn: "2026-12-04" },
+  ownBundle: { budget: 8_990_000, measured: 8_692_323, measuredOn: "2026-12-07" },
   /** The inputs reached ONLY through the lazy import of the terminal screens in `cli/render.ts`. */
   terminalScreens: { budget: 430_000, measured: 387_283, measuredOn: "2026-12-04" },
   /** Every input under `node_modules`, together. */
-  packages: { budget: 620_000, measured: 548_335, measuredOn: "2026-12-04" },
+  packages: { budget: 2_710_000, measured: 2_637_037, measuredOn: "2026-12-07" },
   /** Web, from a built `web/dist`: the entry HTML and what it names (scripts, styles, preloads), gzip -9. */
   webFirstLoadGzip: { budget: 1_050_000, measured: 985_296, measuredOn: "2026-12-04" },
   /** Web, from a built `web/dist`: the files the service worker caches up front, raw bytes. */

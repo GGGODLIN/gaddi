@@ -3957,29 +3957,9 @@ describe("the host gate — `?host=` selects among enrolled members and nothing 
   });
 
   test("every session-scoped route resolves through the gate, never past it", () => {
-    // The load-bearing claim: `?h=laptop` + `w1:p1` must never be served the DESK's `w1:p1`, and
-    // pane ids collide across machines, so a fall-through here is a cross-host write.
-    //
-    // All THIRTY-EIGHT session-scoped route handlers (tab create, workspace create, launch, this host's
-    // launcher rows, this host's folder list and a star on it, one journal blob, a reply deliverable, a
-    // Claude subagent transcript, a
-    // dev-server port probe (ADR 9007), the Claude commands a pane would load (ADR 9009), a workspace's
-    // Changes list, a workspace's Files view, the Files existence check by pane or workspace, the Files
-    // image read by pane or workspace (ADR 0090), tab action, the space rename (M53 spec 05), durable history and reopen, the pane family, the this-host-only pane
-    // pair (switch account, retell), "look now", the New sheet's branch plan and create from a folder
-    // (ADR 0093), and the
-    // three writes on a phone's own launcher rows, served by one function (ADR 0094), and the two
-    // writes on this machine's one-off command history, served by one function (ADR 0095), and the
-    // read that checks a typed line before it runs (ADR 0095, amendment), and a durable program's
-    // conversation list and the items or reopen of one (M53 spec 11), and Sent's read and its two
-    // writes, served by one function with one resolve for the read and one for the writes (ADR 0107),
-    // and the New page's folder browser (#467) and its Folder field completion, and a session's walky talky off switch (M89 spec 04), and the two routes of this machine's "Worktree folder" setting (ADR 0093, note of 2026-11-13), and
-    // this machine's accounts, one resolve for the read and one for the two writes (M101), and an
-    // answer to an ask by id, the hook hold card's tap on a member's pane (M56 spec 12)) reach their runtime through the caller's resolver and
-    // nothing else. One of them, the launcher rows, hands the resolver the lead's merge (ADR 0127), and
-    // two, the launch and the branch create, hand it the lead's row carry (ADR 0127 point 3). The project
-    // picture (ADR 0160) is one more read, resolved like a blob. Taking a waiting message back also
-    // resolves the caller’s session before reading the journal. The order of the rows (ADR 0202) is one more write.
+    // Pane ids collide across machines, so falling through to a local runtime could write to the wrong pane.
+    // The caller resolver also covers the fork's account switch and retell routes and the upstream row order write.
+    // The launcher listing receives the lead's merged rows. Launch and branch creation carry a selected lead row (ADR 0127).
     const carry = String.raw`undefined, leadRowCarry\(allowedLaunchers, homedir\(\)\)`;
     expect([...src.matchAll(new RegExp(String.raw`await caller\.resolve\((?:leadRows|${carry})?\);`, "g"))]).toHaveLength(39);
     expect([...src.matchAll(/await caller\.resolve\(leadRows\);/g)]).toHaveLength(1);
