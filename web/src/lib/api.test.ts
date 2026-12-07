@@ -1463,6 +1463,13 @@ describe("setPaneSeen", () => {
     }
   });
 
+  it("keeps a conflict's error and detail when its code is unknown", async () => {
+    server.use(http.post(/\/api\/pane\/[^/]+\/seen$/, () => HttpResponse.json({
+      ok: false, code: "seen.other", error: "try again", detail: { pane: "w1:p1" },
+    }, { status: 409 })));
+    await expect(setPaneSeen("w1:p1", true)).resolves.toEqual({ ok: false, error: "try again", detail: { pane: "w1:p1" } });
+  });
+
   it("throws on a 404 with no code: an older bridge has no route, and a client reads paneSeen first", async () => {
     server.use(http.post(/\/api\/pane\/[^/]+\/seen$/, () => new HttpResponse("not found", { status: 404 })));
     await expect(setPaneSeen("w1:p1", true)).rejects.toThrow(/404/);

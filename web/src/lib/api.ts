@@ -2368,14 +2368,16 @@ export function focusPane(paneId: string, scope?: Scope): Promise<ActionResponse
 
 /**
  * The seen route's refusals (ADR 0201): a real status (400, 404, 409) and the body `{ ok: false, code, error }`.
- * A body that is not that shape is not recovered here: a 404 with no code is an older bridge with no route,
- * and it throws like any other missing route.
+ * An uncoded 404 throws like any other missing route. A 409 may still carry an older bridge's plain text.
  */
 const recoverSeenRefusal: Recover<SeenResult> = (status, detail) => {
   if (status !== 400 && status !== 404 && status !== 409) return null;
   const fields = parseApiErrorFields(detail);
-  if (fields === undefined || !isApiErrorCode(fields.code)) return status === 409 ? { ok: false, error: detail.trim() } : null;
-  const response: SeenResult = { ok: false, error: fields.error ?? "", code: fields.code };
+  if (fields === undefined) return status === 409 ? { ok: false, error: detail.trim() } : null;
+  const code = isApiErrorCode(fields.code) ? fields.code : undefined;
+  if (code === undefined && status !== 409) return null;
+  const response: SeenResult = { ok: false, error: fields.error ?? "" };
+  if (code !== undefined) response.code = code;
   if (fields.detail !== undefined) response.detail = fields.detail;
   return response;
 };

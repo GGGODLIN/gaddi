@@ -80,6 +80,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Clearing notifications works after the host clock moves back.** Clear all marks existing activity and terminal bells as seen, even when they were recorded ahead of the current clock.
 - **Space row actions stay on the machine you opened.** The row menu, moving a pane and choosing a parent all follow the machine shown in the space.
 - **Folded session groups stay folded after updating.** A device uses its saved choices until you change them in the new session lists.
+- **A refused seen mark keeps the bridge’s explanation.** The app can show the message even when it has no translation for the returned error code.
 
 ### Packaging
 
