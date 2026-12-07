@@ -89,13 +89,12 @@ describe("AgentList — parent-child tree", () => {
   it("focuses the first visible tree-ordered parent row when dismissing PinHint with >= 3 visible rows after folding", async () => {
     __resetTreeFolds();
     const user = userEvent.setup();
-    // Children sort before their parent in raw paneId order; nestInPlace places parent first.
-    // 2 independent rows + 1 parent (with 2 folded children) = 3 visible rows after folding.
-    const orphanChild = agent("t2", "working", { ...ws(1), paneLabel: "child-a", relation: { parent: { paneId: "t9" }, source: "mux" } });
-    const childB = agent("t3", "working", { ...ws(1), paneLabel: "child-b", relation: { parent: { paneId: "t9" }, source: "mux" } });
-    const parent = agent("t9", "idle", { ...ws(1), paneLabel: "parent-first" });
-    const row2 = agent("t4", "idle", { ...ws(1), paneLabel: "row-two" });
-    const row3 = agent("t5", "idle", { ...ws(1), paneLabel: "row-three" });
+    // The children precede their parent in tab order. When folded, the parent is the first visible row.
+    const orphanChild = agent("t2", "working", { ...ws(1), tabPosition: 0, paneLabel: "child-a", relation: { parent: { paneId: "t9" }, source: "mux" } });
+    const childB = agent("t3", "working", { ...ws(1), tabPosition: 1, paneLabel: "child-b", relation: { parent: { paneId: "t9" }, source: "mux" } });
+    const parent = agent("t9", "idle", { ...ws(1), tabPosition: 2, paneLabel: "parent-first" });
+    const row2 = agent("t4", "idle", { ...ws(1), tabPosition: 3, paneLabel: "row-two" });
+    const row3 = agent("t5", "idle", { ...ws(1), tabPosition: 4, paneLabel: "row-three" });
 
     render(<AgentList agents={[orphanChild, childB, parent, row2, row3]} {...props} onHold={vi.fn()} />);
 
@@ -105,7 +104,7 @@ describe("AgentList — parent-child tree", () => {
 
     dismissBtn.focus();
     await user.keyboard("{Enter}");
-    expect(screen.getByRole("button", { name: /parent-first/ })).toHaveFocus();
+    expect(screen.getByText("parent-first").closest("button")).toHaveFocus();
     __resetTreeFolds();
   });
 });

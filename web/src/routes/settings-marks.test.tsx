@@ -185,6 +185,6 @@ describe("the marks on the Settings pages", () => {
     const drawnTrue = new Set<Condition>(["accounts-offered", "has-profile"]);
     const hidden = SETTINGS.filter((s) => s.when !== undefined && isPageId(s.page) && !drawnTrue.has(s.when) && !marked.has(s.id)).map((s) => `${s.id} (${String(s.when)})`);
     expect(hidden.filter((line) => !/^tricks\.(list|addRepo|official\.)/.test(line))).toEqual([]);
-    expect(Object.keys(CONDITIONS).length).toBe(15);
+    expect(Object.keys(CONDITIONS).length).toBe(16);
   });
 });
