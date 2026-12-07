@@ -1478,6 +1478,7 @@ describe("setPaneSeen", () => {
   it("posts { seen } to /api/pane/:id/seen with scope and closes pane notifications only on seen === true success", async () => {
     const calls: Array<{ url: string; body: unknown }> = [];
     const close = vi.fn();
+    const previousWorker = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
       value: {
@@ -1506,12 +1507,14 @@ describe("setPaneSeen", () => {
         { url: "http://localhost:3000/api/pane/w1%3Ap1/seen?host=badger", body: { seen: true } },
       ]);
     } finally {
-      Reflect.deleteProperty(navigator, "serviceWorker");
+      if (previousWorker === undefined) Reflect.deleteProperty(navigator, "serviceWorker");
+      else Object.defineProperty(navigator, "serviceWorker", previousWorker);
     }
   });
 
   it("recovers a 409 plain-text or JSON refusal into { ok: false, error } without closing notifications", async () => {
     const close = vi.fn();
+    const previousWorker = Object.getOwnPropertyDescriptor(navigator, "serviceWorker");
     Object.defineProperty(navigator, "serviceWorker", {
       configurable: true,
       value: {
@@ -1541,7 +1544,8 @@ describe("setPaneSeen", () => {
         detail: { session: "work" },
       });
     } finally {
-      Reflect.deleteProperty(navigator, "serviceWorker");
+      if (previousWorker === undefined) Reflect.deleteProperty(navigator, "serviceWorker");
+      else Object.defineProperty(navigator, "serviceWorker", previousWorker);
     }
   });
 });
