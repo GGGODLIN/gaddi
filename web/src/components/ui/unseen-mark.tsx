@@ -38,13 +38,14 @@ export function UnseenMark({
 }) {
   useLocale();
   if (!on && !reserve) return null;
-  const spoken = on && !decorative;
+  const labelled = on && !decorative;
   return (
     <svg
+      data-slot="unseen-mark"
       viewBox="0 0 12 12"
-      role={spoken ? "img" : undefined}
-      aria-label={spoken ? (label ?? t("home.row.unseen")) : undefined}
-      aria-hidden={spoken ? undefined : true}
+      role={labelled ? "img" : undefined}
+      aria-label={labelled ? (label ?? t("home.row.unseen")) : undefined}
+      aria-hidden={labelled ? undefined : true}
       focusable="false"
       className={cn("size-3 shrink-0 self-center text-foreground", !on && "invisible", className)}
     >

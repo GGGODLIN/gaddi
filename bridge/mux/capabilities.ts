@@ -17,6 +17,7 @@
 //    It is host-local for every adapter because a mux adapter is host-local by rule (ADR 0011).
 
 import { formatMuxKey, parseMuxKey } from "./keys.ts";
+import { PANE_SIGNAL_KINDS, type PaneSignalKind } from "./pane-signals.ts";
 
 /**
  * Every capability an adapter may declare, in Collie's words.
@@ -36,6 +37,7 @@ export const MUX_CAPABILITIES = [
   "closePane",
   "setFocus",
   "createTab",
+  "splitPane",
   "renameTab",
   "renameSpace",
   "closeTab",
@@ -99,6 +101,8 @@ export const MUX_CAPABILITY_ROUTES = {
   setFocus:
     "POST /api/pane/:id/focus — the pane action sheet's \"Show in terminal\" row, the one act by which the phone moves the operator's own screen. Absent ⇒ the row is not there (hide the meaningless), and the phone can still SEE which pane the terminal shows, because `MuxPane.focused` is on the floor.",
   createTab: "POST /api/tab — a new tab in a space, opening a fresh shell.",
+  splitPane:
+    "POST /api/launch — a start as a new pane beside a pane. `place: { kind: \"pane\", anchorPaneId, direction }` (M110): the new pane takes half of the anchor pane's area, on its right or below it, in the anchor's tab, and the focus never moves. Exactly that and nothing more: a ratio, `left`, `up` or a split of the whole tab is a capability of its own when it comes. Absent ⇒ the start answers `launch.place_unsupported` before anything is touched.",
   renameTab:
     "POST /api/tab/:id/rename. A durable agent declares it from its own `caps.rename` (WIRE.md section 7.8); every other adapter declares it from its multiplexer's tab rename.",
   renameSpace:
@@ -174,6 +178,14 @@ export interface MuxCapabilityDeclaration {
    * adapter never said.
    */
   readonly topologyLatency: MuxTopologyLatency;
+  /**
+   * Which pane signals this multiplexer's watch reports (bridge/mux/pane-signals.ts): a bell, a request
+   * for a notification, progress, listening ports, a copy to the clipboard. A FACT, declared like
+   * {@link spaces}: it answers "which of these can arrive", never "may the bridge do something", so it is
+   * no capability. Published per session under `mux` in `/api/config`; the phone draws a signal's setting
+   * only where it is declared. Empty by default, the harmless direction: a setting nobody can use stays hidden.
+   */
+  readonly paneSignals: readonly PaneSignalKind[];
 }
 
 /**
@@ -199,6 +211,8 @@ export interface MuxCapabilityInput {
   readonly spaces?: MuxSpaceCapacity;
   /** Required — see {@link MuxCapabilityDeclaration.topologyLatency} for why there is no default. */
   readonly topologyLatency: MuxTopologyLatency;
+  /** The pane signals the watch reports. Omitted reads as none. */
+  readonly paneSignals?: readonly PaneSignalKind[];
 }
 
 /**
@@ -224,6 +238,7 @@ export function declareCapabilities(input: MuxCapabilityInput): MuxCapabilityDec
     closePane: claimed.has("closePane"),
     setFocus: claimed.has("setFocus"),
     createTab: claimed.has("createTab"),
+    splitPane: claimed.has("splitPane"),
     renameTab: claimed.has("renameTab"),
     renameSpace: claimed.has("renameSpace"),
     closeTab: claimed.has("closeTab"),
@@ -246,6 +261,8 @@ export function declareCapabilities(input: MuxCapabilityInput): MuxCapabilityDec
     notes: input.notes ?? {},
     spaces: input.spaces ?? "many",
     topologyLatency: input.topologyLatency,
+    // In the list's own order, each kind once, so two declarations of the same set compare equal.
+    paneSignals: PANE_SIGNAL_KINDS.filter((kind) => input.paneSignals?.includes(kind) === true),
   };
 }
 

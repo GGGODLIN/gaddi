@@ -53,7 +53,7 @@ import {
 // message is the defect this spec exists to prevent.
 
 const GIT = `git -C ${ROOT}`;
-const UNIT = unitFilePath(HOME, null);
+const UNIT = unitFilePath(HOME, "collie");
 
 /** A remote with `v1.0.0` as its newest major-1 release and a `v2.0.0` sitting above it. */
 const LS_REMOTE = [
@@ -778,6 +778,17 @@ describe("preflight — the service check", () => {
     expect(check.verdict).toBe("red");
     expect(check.reason).toContain("LaunchAgent");
     expect(check.reason).toContain(join("Library", "LaunchAgents"));
+  });
+
+  test("on macOS an agent under either label counts (ADR 0196): the restart loads this build's own", async () => {
+    for (const label of ["herdr.collie", "dev.colliepwa.collie"]) {
+      const h = harness({ answers: [["systemctl --user show-environment", { code: 1 }]] });
+      const plist = join(HOME, "Library", "LaunchAgents", `${label}.plist`);
+      h.files.entries.set(plist, { text: `<plist version="1.0"><dict><key>Label</key><string>${label}</string></dict></plist>\n` });
+      const check = byId(await preflight({ ...h.deps, host: hostFor("darwin") }), "service");
+      expect([label, check.verdict]).toEqual([label, "green"]);
+      expect(check.reason).toContain(plist);
+    }
   });
 
   test("on Windows the Task Scheduler task is what is asked about, never a systemd unit", () => {

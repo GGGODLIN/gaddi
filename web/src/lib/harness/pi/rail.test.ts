@@ -11,7 +11,8 @@ import { stripSgr } from "../../surface/plain";
 import { displayWidth } from "../../text-width";
 import { detectPiQuestion } from "./ask";
 import { piAdapter } from "./index";
-import { cropLine, piView } from "./panel";
+import { cropLine } from "../../column-range";
+import { piView } from "./panel";
 import { piRail } from "./rail";
 
 const PANES = join(import.meta.dirname, "../../../fixtures/panes");

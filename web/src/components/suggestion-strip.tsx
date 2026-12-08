@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 //   person types (lib/sent-suggest.ts ranks them). The last chip, "All", opens the Sent sheet. The
 //   Settings switch `sentSuggestions` governs this source and only this one.
 // - FILES, on an agent pane (#757). Folders and files from the pane's folder (`GET /api/pane/:id/files`,
-//   ADR 0083), filtered and ranked for the active `@` token (`lib/file-suggest.ts`), at most
+//   ADR 0150), filtered and ranked for the active `@` token (`lib/file-suggest.ts`), at most
 //   SUGGEST_LIMIT chips. Tapping a folder stages `@folder/` so the row lists its children; tapping a
 //   file appends a trailing space, closing the row.
 // - COMMANDS, on an agent pane (#475). The agent's own command list (the shipped catalog, or the
@@ -40,10 +40,10 @@ import { cn } from "@/lib/utils";
 //
 // The caller decides whether the strip is wanted at all and passes it as `open`: for Sent that is a
 // shell pane, box focused, switch on, no Type into terminal, no dialog card, not locked, no
-// attachment chip; for files it is an agent pane, box focused, not confirming a send, no Type into
-// terminal, no dialog card, not locked, and an active `@` token with entries (or a folder drill in
-// flight); for commands it is an agent pane, not locked, no Type into terminal, and a typed token that
-// matches at least one command.
+// attachment chip; for files it is an agent pane, box focused, not a sign-in field, not confirming a
+// send, no Type into terminal, no dialog card, not locked, and an active `@` token with entries (or a
+// folder drill in flight); for commands it is an agent pane, not locked, no Type into terminal, and a
+// typed token that matches at least one command.
 
 /** Lines from Sent, on a shell pane. */
 export interface SentSource {

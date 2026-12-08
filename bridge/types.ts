@@ -9,10 +9,12 @@ import type { PaneCache } from "./cache/engine.ts";
 import type { PaneDescription } from "./description/resolve.ts";
 import type { ApiErrorDetail, ErrorCode } from "./error-codes.ts";
 import type { GitHead } from "./git-head.ts";
+import type { LaunchPlace } from "./launch-place.ts";
 import type { PaneUsage } from "./usage.ts";
 import type { ChatBody } from "./journal/live.ts";
 import type { AgentSessionRef, TranscriptEntry } from "./journal/types.ts";
 import type { MuxCapability, MuxSpaceCapacity, MuxTopologyLatency } from "./mux/capabilities.ts";
+import type { PaneClipboardMark, PanePort, PaneProgressReport, PaneSignalKind } from "./mux/pane-signals.ts";
 import type { ProgramStatus } from "./mux/program-status.ts";
 import type { PaneJob } from "./jobs-journal.ts";
 import type { PaneSubagent } from "./subagents.ts";
@@ -34,6 +36,15 @@ export type { PaneSubagent } from "./subagents.ts";
 export type { PaneJob } from "./jobs-journal.ts";
 
 export type AgentStatus = "idle" | "working" | "blocked" | "done" | "unknown";
+
+/** Where a suggested prompt came from: a pane token an agent published, or the harness's own grey suggestion in its input box. */
+export type SuggestionSource = "tag" | "ghost";
+
+/** One suggested next prompt of a pane (`AgentView.suggestions`). `text` is cleaned program text. */
+export interface Suggestion {
+  readonly text: string;
+  readonly source: SuggestionSource;
+}
 
 /**
  * Why a `blocked` pane needs a person when it is not a question (`AgentView.blockedBy`). One word today:
@@ -65,6 +76,77 @@ export type PaneBadge = { count: number } | { text: string };
 export type PaneProgress =
   | { readonly kind: "steps"; readonly steps: readonly { readonly label: string; readonly state: "done" | "running" | "todo" }[] }
   | { readonly kind: "percent"; readonly value: number; readonly label?: string };
+
+/**
+ * Where a pane sits in a tree of agents that start other agents: its own node id, the node id of the
+ * pane that started it, and a short role word. Set by whoever started the pane (an orchestrating agent
+ * or a script), never by Collie. The ids are opaque words, unique across the crew by the producer's
+ * promise, so a parent on another machine is found by id alone. At least one of `id` and `parent`.
+ */
+export interface PaneTree {
+  readonly id?: string;
+  readonly parent?: string;
+  readonly role?: string;
+}
+
+/**
+ * What the sources say about a pane's parent, BEFORE the resolver (bridge/pane-relation.ts) has judged
+ * it (ADR 0204). Two namespaces that never meet: `tag` is a program's claim on the pane ({@link PaneTree},
+ * crew-wide ids), `muxParent` is the multiplexer's own record of the pane that started this one, a pane
+ * id on the same machine and session. `ageMs` is how long this bridge has seen the pane, a duration and
+ * never a clock reading, so a lead compares two machines' panes without reading a member's clock.
+ *
+ * It rides the crew wire only (a member's body to its lead) and is stripped from every answer a client
+ * reads (`withoutRelationClaims`): clients draw the resolved {@link PaneRelation}, they never join.
+ */
+export interface RelationClaim {
+  readonly tag?: PaneTree;
+  readonly muxParent?: string;
+  /**
+   * A person's choice (ADR 0205): the pane goes under another pane of the same machine, session and space
+   * (`parent`, a pane id), or stays a root whatever a tag says (`root`). Stored by the bridge of the machine
+   * the pane is on (bridge/pane-parent-store.ts), never in the multiplexer. Ranks below `muxParent` and above
+   * `tag`. An older lead drops the field, and a claim that held only it is then no claim.
+   */
+  readonly person?: PersonClaim;
+  readonly ageMs: number;
+}
+
+/** A person's word on a pane's parent (ADR 0205): under one pane id of the same machine and session, or a root. */
+export type PersonClaim = { readonly parent: string } | { readonly root: true };
+
+/**
+ * The parent row of a pane, by the parent row's own address fields. On the child's own machine, `host`
+ * and `session` are present only when they differ from the child row's own, so a solo body names a bare
+ * pane id and an older lead that passes a member's relation through still points at the right row. A
+ * parent on ANOTHER machine names both, always, in every answer that carries the child (the lead's
+ * merged answer, one scoped with `?host=`, the local door's view): the child's session names nothing on
+ * the parent's machine, and the parent's row carries no `session` key in a body that was not widened.
+ */
+export interface PaneRelationParent {
+  readonly paneId: string;
+  readonly host?: string;
+  readonly session?: string;
+}
+
+/**
+ * The resolved relation of a pane (ADR 0204): its parent is a row IN THE SAME ANSWER, so a client
+ * follows it with no join rule of its own. `source` says who stated it: `mux` (the multiplexer's own
+ * record), `person` (a person's choice, ADR 0205) or `tag` (a program's claim on the pane). `role` is the program's short word for this pane,
+ * program text: masked under COLLIE_REDACT and never in the local (`see`) view.
+ */
+export interface PaneRelation {
+  readonly parent: PaneRelationParent;
+  readonly source: PaneRelationSource;
+  readonly role?: string;
+}
+
+/**
+ * Who stated a relation: `mux` (the multiplexer's own record), `person` (a person put the pane there, ADR 0205)
+ * or `tag` (a program's claim on the pane). A client that knows only the first two draws `person` as it draws
+ * `tag`: an edge that alerts on its own.
+ */
+export type PaneRelationSource = "mux" | "person" | "tag";
 
 /**
  * A single pane the user might want to monitor or drive. Usually an agent-bearing pane (the
@@ -100,6 +182,32 @@ export interface AgentView {
    * (CREW_PROTOCOL.md §5, "A pane may carry `programStatus`"). Nothing in the app reads it yet.
    */
   programStatus?: ProgramStatus;
+  /**
+   * PANE SIGNALS (bridge/mux/pane-signals.ts, ADR 0206), each only where the pane's multiplexer declares
+   * the kind (`MuxConfig.paneSignals`) and absent otherwise, from an older bridge, and from an older member.
+   *
+   * `paneProgress`: the program's OSC 9;4 report, a state word and a whole percent. Numbers only. Cleared
+   * on `remove`, when the pane goes, when the watch goes down, and after 15 minutes with no new report.
+   * Clients from `see`.
+   */
+  paneProgress?: PaneProgressReport;
+  /**
+   * The TCP ports programs in the pane listen on, sorted, one entry per port. `url` only for a bind the
+   * phone can reach over the tailnet (all interfaces, or this machine's tailnet address), built by the
+   * bridge from its own tailnet name. No address, pid or process ever rides here. Clients from `read`.
+   */
+  ports?: PanePort[];
+  /**
+   * Epoch ms of the newest bell this pane rang while no attached terminal had it in focus (the activity
+   * ledger, bridge/activity.ts). `lastBellAt > lastSeenAt` makes any pane read as unseen. Clients from `see`.
+   */
+  lastBellAt?: number;
+  /**
+   * THAT the pane holds a copy (OSC 52), never its text: the bridge's own opaque id, the size, the time.
+   * The text is fetched by a paired device that may write to the pane (`POST /api/pane/:id/clipboard`).
+   * Never in any client token's view, at any level.
+   */
+  clipboard?: PaneClipboardMark;
   cwd: string;
   focused: boolean;
   /**
@@ -216,6 +324,29 @@ export interface AgentView {
    */
   progress?: PaneProgress;
   /**
+   * The sources' word on this pane's parent ({@link RelationClaim}), before the resolver judged it. Crew
+   * wire only: stripped from every answer a client reads. Absent when no source names a parent or an id.
+   */
+  relationClaim?: RelationClaim;
+  /**
+   * The pane's parent, resolved by the bridge (ADR 0204, {@link PaneRelation}). Absent on every pane with
+   * no live parent in the same answer, and from every older bridge or crew member: a flat row.
+   */
+  relation?: PaneRelation;
+  /**
+   * True on a child whose parent the MULTIPLEXER recorded, while that parent is in the same answer: its
+   * finish reports to the parent, so its `done` and `idle` push nothing and draw no unseen mark. `blocked`
+   * still alerts. A tag never sets it. Present only as `true`. The web's triage and collie-tui read it;
+   * no client computes it.
+   */
+  quietWhenDone?: true;
+  /**
+   * True on a child terminal that sits in its ancestor's tab with no split pane of its own (herdr-core,
+   * `hc run --bg --parent`): it does not count toward the tab's sole name, and the in-pane strip leaves
+   * it out unless it is the open pane. Present only as `true`.
+   */
+  unpaned?: true;
+  /**
    * A finished English sentence about this pane, composed in the bridge and rendered as text the
    * client does not interpret. Absent on almost every pane.
    *
@@ -224,6 +355,21 @@ export interface AgentView {
    * module that composes it sits beside the mux decorator and is the only thing that writes one.
    */
   hint?: string;
+  /**
+   * The next prompts this pane's agent suggests, in order: one to three, absent when none (ADR 0200).
+   * A `tag` is a text the agent published on its Herdr pane (`suggestion_1..3`); a `ghost` is the grey
+   * suggestion the harness draws in its own empty input box, read from the screen the bridge already
+   * reads.
+   *
+   * ONLY WHILE THE AGENT HAS SETTLED. The bridge drops the list unless the status is `idle` or `done`
+   * (bridge/suggestions.ts `settleSuggestions`), so no client keeps a copy of that rule.
+   *
+   * UNTRUSTED PROGRAM TEXT, like {@link terminalTitle}: cleaned and capped by the one cleaner, masked
+   * under `COLLIE_REDACT` (a suggestion the mask would change is dropped, the rest stay), re-cleaned
+   * by a crew lead, and never in the `see` view, an event, a receipt, a log line or a push. A client
+   * renders it as text and never interprets it. A tap puts it in the client's own draft and never sends.
+   */
+  suggestions?: readonly Suggestion[];
   /**
    * Epoch ms of this agent's last observed status transition (bridge/activity.ts). The only thing
    * that can make a pane read as unseen. Absent until the ledger has an entry, and on the very
@@ -236,10 +382,8 @@ export interface AgentView {
    */
   lastSeenAt?: number;
   /**
-   * Present (`true`) only when this pane was marked unseen by hand rather than by an observed
-   * status transition (`bridge/activity.ts` `unreadAt`). Absent on naturally unseen panes, seen
-   * panes, and older bridges, so a manual mark lights the list row without raising the app icon
-   * count or holding notifications open.
+   * Present (`true`) only when this pane was manually marked unseen (`POST /api/pane/:id/seen`), so
+   * the app icon badge and notification sweep can count genuine alerts only. Absent otherwise.
    */
   manualUnseen?: true;
   /**
@@ -341,10 +485,6 @@ export interface AgentView {
    * what they were. The phone shows the Pins mark from it. An older bridge never sends it.
    */
   pins?: number;
-  /** Live local parent pane on the same machine and session (ADR 9014). Absent when none is live. */
-  parentPaneId?: string;
-  /** Unlabelled child terminal sharing its ancestor's tab without a split pane of its own. */
-  unpaned?: true;
 }
 
 /**
@@ -491,6 +631,14 @@ export type PaneWire = Omit<AgentView, "agentSession" | "sessionAgent"> & {
    * program pane and from every older bridge.
    */
   canStop?: true;
+  /**
+   * How this pane's harness reads a reference to a file in its folder (ADR 0203), copied from the matched
+   * profile's `mention` block: the sign before the path (`lead`) and whether a name with white space is
+   * written `lead"path"` (`quote: "double"`) or not offered (`null`). A client offers files only with it.
+   * Present on a pane with a screen Surface whose profile names the block; absent otherwise, on a program
+   * pane and from every older bridge, which reads as "offer no files here".
+   */
+  mention?: PaneMention;
   /**
    * Present (and `true`) when a send on this pane may steer the running turn (M69): the pane carries
    * `sendProtocol`, its harness's profile names a steer key (`keys.steer`), the binary's version may be
@@ -1816,7 +1964,24 @@ export type FileReadAnswer =
  * the Changes answer's, on every answer. A refused path is not one of these: it is
  * `404 { error: "unknown-path" }`.
  */
-export type PaneFilesResponse = { paneId: string } & ChangesWorkspace & (FilesListing | FileReadAnswer);
+export type PaneFilesResponse = { paneId: string } & ChangesWorkspace & ((FilesListing & PaneCwdDir) | FileReadAnswer);
+
+/**
+ * On a pane's folder listing (ADR 0203): the pane's own folder as a path under `root`, `/`-separated, `""`
+ * when it is the root itself, `null` when the folder is outside the root. A client starts a file list
+ * there without working out the path itself. Absent from an older bridge and on an unavailable answer.
+ */
+export interface PaneCwdDir {
+  cwdDir?: string | null;
+}
+
+/** A pane's {@link PaneWire.mention}: the harness's own form of a file reference. */
+export interface PaneMention {
+  /** The sign before the path, such as `@`, or `""` where the harness reads a plain path (ADR 0208). No white space, no quote, no control character. */
+  lead: string;
+  /** `double`: a path with white space is written `lead"path"`. `null`: such a name is not offered. */
+  quote: "double" | null;
+}
 /** GET /api/workspace/:id/files — the same, asked by workspace. */
 export type WorkspaceFilesResponse = { workspaceId: string; workspaceLabel?: string } & (FilesListing | FileReadAnswer);
 
@@ -1883,7 +2048,10 @@ export interface CreatedPane {
 export type CreateResponse =
   // `noPrompts`: a one-off run's line carries a flag known to skip permission prompts (ADR 0095).
   // Present only on the answer to a fresh `run`; a replay answers the stored pane alone.
-  | { ok: true; pane: CreatedPane; replayed?: true; noPrompts?: boolean }
+  // `placed` (M110): where a start of `POST /api/launch` landed, in the wire form of `place`, on every success of
+  // a build that reads `place`, a replay included when the receipt kept it. Absent from an older build, which
+  // ignored `place`; absent from the tab and space routes.
+  | { ok: true; pane: CreatedPane; replayed?: true; noPrompts?: boolean; placed?: LaunchPlace }
   | { ok: false; error: string; code?: ErrorCode; detail?: ApiErrorDetail };
 
 /**
@@ -2087,6 +2255,12 @@ export interface MuxConfig {
    * put "synced 4s ago" under a multiplexer that is never stale, which is noise that means nothing.
    */
   topologyLatency?: MuxTopologyLatency;
+  /**
+   * Which pane signals this multiplexer reports (bridge/mux/pane-signals.ts): `bell`, `notification`,
+   * `progress`, `ports`, `clipboard`. Mirrors the adapter's declaration. Absent on an older bridge, which
+   * the phone reads as none: a signal's setting shows only where its kind is listed.
+   */
+  paneSignals?: PaneSignalKind[];
 }
 
 /**
@@ -2564,6 +2738,53 @@ export interface BridgeConfig {
    * hand-built body that does not pass it.
    */
   apiVersion?: number;
+  /**
+   * The `place` grammar this host's `POST /api/launch` reads (M110, bridge/launch-place.ts). On a
+   * `?host=<member>` answer, what that member announced; absent from an older bridge or member, which takes
+   * no `place` at all.
+   */
+  launchPlace?: number;
+  /**
+   * The contract number of the suggested-prompts list (ADR 0200, `SUGGESTIONS_VERSION`): `1` means this host's
+   * panes may carry `suggestions`, a list of at most three `{ text, source }`, already gated on the agent's
+   * status. On a `?host=<member>` answer, what that member announced, capped at the lead's own. Absent from an
+   * older bridge or member, whose panes carry none.
+   */
+  suggestions?: number;
+  /**
+   * The contract number of the file mention (ADR 0203, `MENTION_VERSION`): `1` means this host's panes may carry
+   * `mention`, and its pane Files listing carries `cwdDir`. On a `?host=<member>` answer, what that member
+   * announced, capped at the lead's own. Absent from an older bridge or member, whose panes carry none.
+   */
+  mention?: number;
+  /**
+   * The version of the seen route (`POST /api/pane/:id/seen`, ADR 0201) this host reads; `1` is the first.
+   * Per host on a `?host=<member>` answer, as {@link launchPlace} is. Absent from an older bridge or member,
+   * which has no route: a client hides its "Mark seen" row from that.
+   */
+  paneSeen?: number;
+  /**
+   * The version of the order route (`POST /api/order`, ADR 0202) this host reads; `1` is the first. With it the
+   * rows of every answer come in the order every client draws (arrays in display order, `workspaceNumber` the
+   * position after the order). Per host on a `?host=<member>` answer, as {@link launchPlace} is. Absent from an
+   * older bridge or member: a client shows no Move entry and no drag for its rows.
+   */
+  order?: number;
+  /**
+   * The version of the relation contract (ADR 0204) this host serves; `1` is the first: its rows carry the
+   * resolved `relation` and `quietWhenDone`. `2` (ADR 0205): this host also serves `POST /api/pane/<id>/parent`,
+   * a person's choice of a pane's parent, and a `relation.source` may be `person`. Per host on a
+   * `?host=<member>` answer, as {@link launchPlace} is. Absent from an older bridge or member: a client draws
+   * its rows flat.
+   */
+  paneRelation?: number;
+  /**
+   * The version of a client's tricks read (`GET /api/tricks/parts`, bridge/tricks/read.ts) this machine serves; `1`
+   * is the first. Never on a `?host=<member>` answer. Absent: an older bridge, a machine where tricks do not run, a
+   * machine that schedules none (a crew member, a deputy, a deposed lead), the local door, or a member read through
+   * its lead. A client then reads no tricks through the API.
+   */
+  tricks?: number;
   /** Build id of the bundle the bridge is currently serving (for stale-cache detection). */
   build?: string;
   /**
