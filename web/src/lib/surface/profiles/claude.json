@@ -3,7 +3,8 @@
   "identity": {
     "binary": "claude",
     "versionCommand": ["claude", "--version"],
-    "versionRegex": "\\d+\\.\\d+\\.\\d+"
+    "versionRegex": "\\d+\\.\\d+\\.\\d+",
+    "viewerInFront": { "hostFlag": "--spawned-by" }
   },
   "versions": [
     {
@@ -21,7 +22,7 @@
       "continuationIndent": 2,
       "maxDraftRows": 100,
       "maxTailRows": 60,
-      "scroll": { "keeps": "tail", "rows": 100, "marker": "^↑ \\d+ more$" }
+      "scroll": { "keeps": "tail", "rows": 100, "marker": "^↑ \\d+ more(?:\\s+─+\\s+\\S.*)?$" }
     },
     "frameAlternates": [
       {
@@ -87,9 +88,17 @@
           { "name": "agents-panel-manage-hint", "pattern": "^\\s*↓ to manage$", "chrome": true },
           { "name": "tasks-view-hint", "pattern": "^\\s*(?:⏵⏵|⏸|\\?)\\s.*\\s·\\s↓ to view(?:\\s·\\s|$)" }
         ],
+        "edgeGap": {
+          "rows": 1,
+          "statusRow": "^\\s*(?:(?:⏵⏵|⏸) (?:manual mode|auto mode|plan mode|accept edits|bypass permissions) on(?: \\(shift\\+tab to cycle\\))?|\\? for shortcuts)(?: · (?:\\? for shortcuts|↓ to (?:manage|view)|← (?:\\d+ agents?|for agents)|\\d+ (?:shells?|background tasks?)|/tasks to see subagents|esc to interrupt))*$"
+        },
+        "edgeGapNote": "Issue 885: a statusLine that prints an empty line, or has not printed yet, leaves one blank row under the box over the mode row and the agents panel; the gap holds only when the mode row alone stands under it. Evidence: web/src/fixtures/panes/README.md (Claude Code 2.1.333 agents panel) and ADR 0048, addendum 2026-12-01.",
         "otherScreens": [
-          { "name": "agents screen", "pattern": "^\\s*enter to return(?:\\s·\\s|$)" }
+          { "name": "agents screen", "pattern": "^\\s*enter to return(?:\\s·\\s|$)" },
+          { "name": "agent view", "pattern": "^\\s*(?:❯\\s+)?◯\\s+main$" },
+        { "name": "agents panel", "pattern": "^\\s*enter to view · x to stop(?: · ctrl\\+x ctrl\\+k to stop all agents)?$" }
         ],
+        "otherScreensNote": "agent view: Claude Code 2.1.333 (lab 2026-12-01, issue 879). Enter on an agents panel row opens that agent's own full-screen view with a box of its own; its panel draws the main session hollow (`◯ main`), where the conversation's panel draws `● main`. Fixtures claude--v2-1-333-agent-view-*. agents panel: the mode row with an agent picked in the conversation's panel (two Downs from the box); Enter opens that agent's view and x stops it, so the keys do not reach the box. Fixture claude--v2-1-333-agents-panel-agent-picked--w120.",
         "commandList": {
           "pointer": "^ {1,4}❯ (?<command>[/…]\\S+)(?: +\\S.*)?$",
           "entry": "^ {2,6}(?:\\* )?(?<command>[/…]\\S+)(?: +\\S.*)?$",
@@ -212,5 +221,12 @@
     "decidedLine": "Allowed by PermissionRequest hook",
     "deniedLine": "(?:Denied by PermissionRequest hook|Interrupted · What should Claude do instead\\?)",
     "denyMessage": "The person denied this from Collie."
+  },
+  "mention": {
+    "lead": "@",
+    "opens": "@",
+    "quote": "double",
+    "end": "space",
+    "note": "Recorded on Claude Code 2.1.336 with scripts/mention-proof.ts (ADR 0208), no model turn. Form: Tab on Claude's own @ list writes @path relative to the project folder (claude--v2-1-336-at-picked--w120.txt) and @\"path\" for a name with white space (claude--v2-1-336-at-picked-spaced--w120.txt). End: a text that ends on the form, written as one bracketed paste, leaves the list open (claude--v2-1-336-at-ends-on-form--w120.txt, claude--v2-1-336-at-ends-on-form-spaced--w120.txt), and one space closes it and leaves the text as it was (claude--v2-1-336-at-ends-on-form-space--w120.txt, claude--v2-1-336-at-ends-on-form-spaced-space--w120.txt). Start: @ at the start opens the same list (claude--v2-1-336-at-start--w120.txt, claude--v2-1-336-at-start-space--w120.txt); reservedLeads keeps @, so such a text goes as a command, and the space goes in for a command too. The list: claude--v2-1-336-at-popup--w120.txt and claude--v2-1-336-at-popup--w60.txt. 2.1.336 is above the verified range."
   }
 }

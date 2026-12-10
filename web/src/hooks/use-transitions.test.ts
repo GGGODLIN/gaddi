@@ -54,23 +54,33 @@ describe("useAgentTransitions", () => {
     expect(setStatus).toHaveBeenCalledWith("claude is done · build", "success");
   });
 
-  it("suppresses foreground done notices for a child pane with a live parent, while keeping blocked alerts", () => {
-    const child = (status: AgentView["status"]) =>
-      pane({ paneId: "w1:p2", status, workspaceLabel: "alpha", parentPaneId: "w1:p1" });
-    const poll = render([child("working")]);
+  it("suppresses foreground done notice for a child pane with a live parent while keeping blocked alerts", () => {
+    const poll = render([
+      pane({ paneId: "w1:p1", status: "working", workspaceLabel: "alpha" }),
+      pane({ paneId: "w1:p2", status: "working", workspaceLabel: "alpha", quietWhenDone: true as const }),
+    ]);
 
-    poll([child("done")]);
+    // Child finishes: no foreground done status.
+    poll([
+      pane({ paneId: "w1:p1", status: "working", workspaceLabel: "alpha" }),
+      pane({ paneId: "w1:p2", status: "done", workspaceLabel: "alpha", quietWhenDone: true as const }),
+    ]);
     expect(setStatus).not.toHaveBeenCalled();
 
-    poll([child("blocked")]);
+    // Child blocks: warn status still fires.
+    poll([
+      pane({ paneId: "w1:p1", status: "working", workspaceLabel: "alpha" }),
+      pane({ paneId: "w1:p2", status: "blocked", workspaceLabel: "alpha", quietWhenDone: true as const }),
+    ]);
     expect(setStatus).toHaveBeenCalledTimes(1);
     expect(setStatus).toHaveBeenCalledWith("claude needs you · alpha", "warn");
-  });
 
-  it("still announces done for a normal pane without parentPaneId", () => {
-    const poll = render([pane({ paneId: "w1:p3", status: "working", workspaceLabel: "beta" })]);
-    poll([pane({ paneId: "w1:p3", status: "done", workspaceLabel: "beta" })]);
-    expect(setStatus).toHaveBeenCalledTimes(1);
-    expect(setStatus).toHaveBeenCalledWith("claude is done · beta", "success");
+    // A parent that is not quiet still announces done.
+    poll([
+      pane({ paneId: "w1:p1", status: "done", workspaceLabel: "alpha" }),
+      pane({ paneId: "w1:p2", status: "blocked", workspaceLabel: "alpha", quietWhenDone: true as const }),
+    ]);
+    expect(setStatus).toHaveBeenCalledTimes(2);
+    expect(setStatus).toHaveBeenLastCalledWith("claude is done · alpha", "success");
   });
 });

@@ -24,8 +24,10 @@ export function panesOfTab(
   const tab = workspaceGroupKey(agent);
   const inTab = (p: AgentView) => p.tabId === agent.tabId && workspaceGroupKey(p) === tab;
   const byId = new Map([...agents, ...shellPanes].filter(inTab).map((p) => [p.paneId, p]));
+  // An unpaned child (AgentView.unpaned) has no split pane of its own: the strip leaves it out unless it is the
+  // open pane, and then its live ancestors in the tab stay beside it, by the relation the bridge resolved.
   const ancestors = new Set<string>();
-  for (let cur = agent.parentPaneId; cur !== undefined && !ancestors.has(cur); cur = byId.get(cur)?.parentPaneId) {
+  for (let cur = agent.relation?.parent.paneId; cur !== undefined && !ancestors.has(cur); cur = byId.get(cur)?.relation?.parent.paneId) {
     ancestors.add(cur);
   }
   const here = (p: AgentView) => inTab(p) && (!p.unpaned || p.paneId === agent.paneId || ancestors.has(p.paneId));

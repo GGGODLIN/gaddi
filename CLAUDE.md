@@ -428,6 +428,9 @@ page to be skimmed.
   check green while `bun run build` — and therefore `make deploy` — fails on stale test fixtures.
   Run **both**, every time: `bun run typecheck` at the root *and* `cd web && bun run typecheck`.
   This has shipped a broken tip to `origin/v1` once; it is not theoretical.
+- **Size budget:** `scripts/check-size-budget.ts` fails when our own weight passes `scripts/size-budget.ts` (the CLI bundle,
+  the terminal screens, the packages; with `--web web/dist` also the web first load and the service worker cache).
+  Its own-bundle part runs in `bun test ./scripts`. To raise a budget, change `budget`, `measured` and `measuredOn` in that file, with the measured reason in the same commit.
 - **Tests:** frontend `cd web && bun run test` (Vitest + jsdom + Testing Library + MSW); backend
   `bun run test` at the root, Bun's own runner over every pure-logic module in
   `bridge/` (access checks, state engine, config, journal adapters, notifications, uploads, …) plus
@@ -882,11 +885,15 @@ lint guard, the crew-wire guard or the `flake.lock` guard.
 - **A chip-anchored question needs no question mark** on a single-question `select` or
   `preview-select` (ADR 9012). Keep the fork’s live-pointer and top-rule checks when merging
   the upstream positional reader.
-- **A `herdr-core` child terminal nests under its live parent and reports completion through it** —
-  an unlabelled `hc run --parent` terminal borrows its ancestor's space and tab (`unpaned: true`),
-  stays out of `PaneStrip` unless open itself or a live ancestor of the open child, and suppresses its
-  own unread square, foreground `done` status and `done` push while keeping `blocked` alerts
-  ([ADR 9014](./.adr/9014-a-child-terminal-reports-completion-to-its-parent.md)).
+- **The bridge resolves who started whom; clients only draw it.** Raw claims (`relationClaim`: the
+  multiplexer's parent record, Collie's Herdr pane tags) cross the crew wire, and one resolver per answer
+  (`bridge/pane-relation.ts`) puts `relation` and `quietWhenDone` on each row. A tag never silences a
+  row; only a `mux` child is quiet when done, and a blocked child always alerts
+  ([ADR 0204](./.adr/0204-the-bridge-resolves-who-started-whom.md); supersedes the fork's local
+  `parentPaneId` join in [ADR 9014](./.adr/9014-a-child-terminal-reports-completion-to-its-parent.md)
+  while keeping its attention-switcher tree nesting in [ADR 9004](./.adr/9004-both-pane-switcher-entries-use-attention.md)).
+  An unlabelled herdr-core child borrows its nearest labelled live ancestor's space and tab and carries
+  `unpaned: true`. The pane strip shows it only while it or one of its live descendants is open.
 - **The phone parses what the phone draws; the bridge parses only what it must act on alone.** Every
   pane grammar is client-side, under `web/src/lib/harness/`. The bridge holds one,
   `extractClaudeSessionName`, and only because the bridge itself consumes it, for a label that must

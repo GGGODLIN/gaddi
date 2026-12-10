@@ -10,7 +10,8 @@ import type { AuditEntry } from "../audit.ts";
 import { procBeaconLiveness } from "../beacon-io.ts";
 import { herdrCoreBeaconMatcher } from "../mux/herdr-core/markers.ts";
 import { herdrBeaconMatcher } from "../mux/herdr/markers.ts";
-import { codeOf, keys, onDoor, rig, type Rig } from "./door.rig.ts";
+import type { TricksSurface } from "../tricks/service.ts";
+import { codeOf, keys, onDoor, plainPart, rig, type Rig } from "./door.rig.ts";
 import { DoorKeyReceipts, KEY_RECEIPT_MS } from "./key-receipts.ts";
 import { DOOR_CONNECTIONS_PER_PID, DoorSocket, doorSocketPath, type DoorSocketDeps } from "./listener.ts";
 import { doorCallerOf } from "./mark.ts";
@@ -272,14 +273,47 @@ linuxDescribe("the routes as the door answers them", () => {
     expect(res.status).toBe(200);
     expect(Object.keys(parseJsonObject(await res.text()) ?? {}).toSorted()).toEqual(CONFIG_KEYS);
   });
+
+  test("a machine that serves the tricks read names it on the web port, and never through the door", async () => {
+    const read = { rev: 1000, tricks: [], parts: [], order: [] };
+    const tricks = plainPart<TricksSurface>({
+      rev: () => 1000,
+      noteWatched: () => undefined,
+      reply: () => Promise.resolve({ rev: 1000, tricks: [], parts: [], present: [] }),
+      gateLine: () => null,
+      switchedOn: () => true,
+      sessionPanes: () => undefined,
+      servesClientRead: () => true,
+      clientRead: () => Promise.resolve(read),
+    });
+    const served = await rig(false, tricks);
+    try {
+      const front = await fetch(`${served.base}/api/config`, { headers: { authorization: `Bearer ${served.phone}` } });
+      expect(parseJsonObject(await front.text())?.tricks).toBe(1);
+      const res = await onDoor(served.sock, "/api/config");
+      expect(res.status).toBe(200);
+      const body = parseJsonObject(await res.text()) ?? {};
+      expect("tricks" in body).toBe(false);
+      expect(Object.keys(body).toSorted()).toEqual(CONFIG_KEYS);
+      // Off the door's list: 404, as every route the door does not carry.
+      expect((await onDoor(served.sock, "/api/tricks/parts?tier=text&schema=1")).status).toBe(404);
+    } finally {
+      await served.stop();
+    }
+  });
 });
 
 /**
  * The keys `/api/config` answers through the door, looked at on 2026-11-24: settings a paired phone reads,
  * no token, no secret key and no trust record. `vapidPublicKey` is the public half of the push key pair,
- * which every subscribing browser gets anyway.
+ * which every subscribing browser gets anyway. `launchPlace` (M110, 2026-12-01) is the number of the `place`
+ * grammar the launch route reads: a version, no secret. `suggestions` (ADR 0200, 2026-12-02) is the number of the
+ * suggested-prompts list a pane may carry: a version, no secret, and the way a terminal client learns that this
+ * bridge has the feature. `mention` (ADR 0203, 2026-12-02) is the number of the file-mention contract, the same kind.
+ * `paneSeen` (ADR 0201, 2026-12-02) is the number of the seen route: a version, no secret.
+ * `paneRelation` (ADR 0204, 2026-12-02) is the number of the relation contract: a version, no secret.
  */
-const CONFIG_KEYS: string[] = ["apiVersion", "build", "mux", "push", "redact", "upload", "vapidPublicKey", "whistle"];
+const CONFIG_KEYS: string[] = ["apiVersion", "build", "launchPlace", "mention", "mux", "paneRelation", "paneSeen", "push", "redact", "suggestions", "upload", "vapidPublicKey", "whistle"];
 
 linuxDescribe("the connection's life", () => {
   test("a refusal sent before the body is read closes the connection; bytes after it are never a request", async () => {

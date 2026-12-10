@@ -6,7 +6,7 @@ import { AttentionSwitcher } from "./attention-switcher";
 import { CrewProvider } from "./crew-provider";
 import { BottomSheet } from "./ui/sheet";
 import { paneRowKey } from "@/lib/hosts";
-import { __resetFoldedParents } from "@/lib/pane-tree";
+import { __resetTreeFolds } from "@/lib/tree-fold";
 import { currentPins, setPinned } from "@/lib/pins";
 import { fixtureAgents, fixtureCrewAgents, fixtureServers, fixtureShellPanes } from "@/test/handlers";
 import type { AgentView, Launcher, WorkspaceView } from "@/lib/types";
@@ -977,30 +977,30 @@ describe("ThreadSidebar: each row says its own status (#695)", () => {
   });
 
   it("nests child panes under their parent in place order, expanded by default, with fold toggle", async () => {
-    __resetFoldedParents();
+    __resetTreeFolds();
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const parent = inSpace("t1", "main-session", { status: "idle" });
-    const worker = inSpace("t2", "fix-qnx", { parentPaneId: "t1", status: "working" });
+    const worker = inSpace("t2", "fix-qnx", { relation: { parent: { paneId: "t1" }, source: "mux" }, status: "working" });
 
     render(<ThreadSidebar agents={[parent, worker]} currentPaneKey="" onSelect={onSelect} order="place" />);
     expect(screen.getByText("fix-qnx")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Collapse sub-agents (1)" }));
+    await user.click(screen.getByRole("button", { name: "Collapse main-session" }));
     expect(onSelect).not.toHaveBeenCalled();
     expect(screen.queryByText("fix-qnx")).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Expand sub-agents (1)" }));
+    await user.click(screen.getByRole("button", { name: "Expand main-session" }));
     expect(screen.getByText("fix-qnx")).toBeInTheDocument();
-    __resetFoldedParents();
+    __resetTreeFolds();
   });
 
   it("nests workers under their parent in attention order and lifts the parent to a blocked child's bucket", async () => {
-    __resetFoldedParents();
+    __resetTreeFolds();
     const user = userEvent.setup();
     const idleMain = inSpace("t1", "X貼文分析", { status: "idle", lastActiveAt: 100, lastSeenAt: 100 });
-    const doneWorker = inSpace("t2", "fix-qnx", { parentPaneId: "t1", status: "done", lastActiveAt: 200, lastSeenAt: 100 });
-    const blockedWorker = inSpace("t3", "mf2-cli", { parentPaneId: "t1", status: "blocked", lastActiveAt: 300, lastSeenAt: 100 });
+    const doneWorker = inSpace("t2", "fix-qnx", { relation: { parent: { paneId: "t1" }, source: "mux" }, quietWhenDone: true, status: "done", lastActiveAt: 200, lastSeenAt: 100 });
+    const blockedWorker = inSpace("t3", "mf2-cli", { relation: { parent: { paneId: "t1" }, source: "mux" }, quietWhenDone: true, status: "blocked", lastActiveAt: 300, lastSeenAt: 100 });
     const quietMain = inSpace("t4", "solo-idle", { status: "idle", lastActiveAt: 50, lastSeenAt: 50 });
 
     const { container } = render(
@@ -1020,10 +1020,10 @@ describe("ThreadSidebar: each row says its own status (#695)", () => {
     expect(within(needsSection).getByText("mf2-cli")).toBeInTheDocument();
     expect(container.querySelector("#switch-ready")).toBeNull();
 
-    await user.click(within(needsSection).getByRole("button", { name: "Collapse sub-agents (2)" }));
+    await user.click(within(needsSection).getByRole("button", { name: "Collapse X貼文分析" }));
     expect(within(needsSection).queryByText("fix-qnx")).toBeNull();
-    expect(within(needsSection).getByRole("button", { name: "Expand sub-agents (2)" })).toBeInTheDocument();
-    __resetFoldedParents();
+    expect(within(needsSection).getByRole("button", { name: "Expand X貼文分析" })).toBeInTheDocument();
+    __resetTreeFolds();
   });
 });
 
@@ -1299,6 +1299,17 @@ describe("ThreadSidebar: the filter", () => {
     expect(onSelect).not.toHaveBeenCalled();
     await user.type(field(), "moon{Enter}");
     expect(onSelect).toHaveBeenCalledExactlyOnceWith(API);
+  });
+
+  it("opens the first visible match when a child appears before its parent in search", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const child: AgentView = { ...API, relation: { parent: { paneId: MIGRATE.paneId }, source: "mux" } };
+    const { container } = render(list({ agents: [RELEASE, TRIAGE, child, MIGRATE, LANDING], onSelect }));
+    await user.type(field(), "moon");
+    expect(rows(container)[0]).toBe(paneRowKey(child));
+    await user.keyboard("{Enter}");
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith(child);
   });
 
   it("switches on the form's submit, the Go key of a keyboard that sends no Enter", () => {

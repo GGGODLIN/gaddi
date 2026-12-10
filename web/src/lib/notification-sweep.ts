@@ -62,23 +62,28 @@ function covers(view: SweepView, scope: Scope): boolean {
   return view.viewAll || scope.session === addressed.session;
 }
 
-/** Whether this pane still holds an alert open (manual unseen marks do not raise or hold alerts). */
-const needsAlert = (pane: AgentView): boolean => {
-  const b = bucketOf(pane);
-  if (b === "needs") return true;
-  if (b === "ready") return pane.manualUnseen !== true;
+const ALL_ALERT_KINDS = { blocked: true, done: true } as const;
+
+/** Whether a pane holds a genuine alert (manual unseen never suppresses a blocked pane, and never holds a ready alert). */
+export function hasPendingAlert(
+  a: AgentView,
+  kinds: { blocked: boolean; done: boolean } = ALL_ALERT_KINDS,
+): boolean {
+  const b = bucketOf(a);
+  if (b === "needs") return kinds.blocked;
+  if (b === "ready") return kinds.done && a.manualUnseen !== true;
   return false;
-};
+}
 
 /** Whether nothing in `view` still waits on the person for this notification. */
 function handled(view: SweepView, tag: string, data: NotifData): boolean {
   if (data.target !== undefined) return false;
   const scope = normalizeScope({ host: data.host, session: data.session });
   const inScope = view.agents.filter((pane) => sameScope(scopeOfPane(view, pane), scope));
-  if (tag === herdSlotTag(scope)) return covers(view, scope) && !inScope.some(needsAlert);
+  if (tag === herdSlotTag(scope)) return covers(view, scope) && !inScope.some((p) => hasPendingAlert(p));
   if (data.paneId === undefined || tag !== paneSlotTag(data.paneId, scope)) return false;
   const pane = inScope.find((p) => p.paneId === data.paneId);
-  return pane === undefined ? covers(view, scope) : !needsAlert(pane);
+  return pane === undefined ? covers(view, scope) : !hasPendingAlert(pane);
 }
 
 /** The shown notifications the snapshot says nothing waits on any more. Pure. */

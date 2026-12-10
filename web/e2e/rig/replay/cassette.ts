@@ -187,6 +187,25 @@ const CLAUDE_BILLING = /cc_version=[^;\s"\\]*/gu;
  */
 export const LIVE_ONLY_PARAGRAPHS: ReadonlySet<string> = new Set(["97215b261ddf9763e4a3525a65fa96f3ce17b10117d64ad07e5418ddf48811d0"]);
 
+/**
+ * Context digests a live login gave where the dummy login of a replay gives another one for the same request,
+ * when the live-only text cannot be named (LIVE_ONLY_PARAGRAPHS needs its sha256, and a cassette keeps only the
+ * digest): the recorded digest to the replay's. matchKeyOf reads a context through it on both sides, so an entry
+ * recorded with the live digest matches a replay with the dummy one, and no other digest. The prompt, the tail
+ * and the tool names are still compared.
+ * - 2.1.336 on Sonnet (case 38), recorded 2026-12-04 on Herdr: every turn has `5f7fdad4d28cc59d`. A replay on
+ *   Herdr and on herdr-core sends `38798d7b5b3d3ee1`, the context 2.1.334 sent live on 2026-12-02, and its turn 0
+ *   digest is the 2.1.334 recording's. The Haiku cases of the same recording run replay with no alias. Claude
+ *   Code 2.1.336 still has the 2.1.332 paragraph, and none of its other model guidance sections, alone or two
+ *   together, turns the replay digest into the live one: the extra text is most likely served to the live login.
+ */
+export const LIVE_ONLY_CONTEXTS: ReadonlyMap<string, string> = new Map([["5f7fdad4d28cc59d", "38798d7b5b3d3ee1"]]);
+
+/** The context a summary is matched on: a live-only digest read as the replay's ({@link LIVE_ONLY_CONTEXTS}). */
+export function matchContext(context: string | undefined, live: ReadonlyMap<string, string> = LIVE_ONLY_CONTEXTS): string | undefined {
+  return context === undefined ? undefined : (live.get(context) ?? context);
+}
+
 /** The `system` value with each paragraph in {@link LIVE_ONLY_PARAGRAPHS} dropped from its text blocks. */
 export function withoutLiveOnly(system: JsonValue, live: ReadonlySet<string> = LIVE_ONLY_PARAGRAPHS): JsonValue {
   const drop = (text: string): string =>
@@ -528,11 +547,21 @@ const LEADING_REMINDERS = /^(?:<system-reminder>\n(?:(?!<\/system-reminder>)[\s\
  */
 const LEADING_LOCAL_COMMANDS = /^(?:\s*<(command-name|command-message|command-args|local-command-stdout|local-command-stderr|local-command-caveat)>(?:(?!<\/\1>)[\s\S])*<\/\1>)+\s*/u;
 
-/** A prompt with its leading session blocks (omp's reminder, Claude's reminders and local commands) left out. */
+/**
+ * Claude Code's mark of a turn the person stopped (`[Request interrupted by user]`, and `... for tool use` when
+ * a tool call was open, a question card cleared with Escape). Claude puts it in front of the NEXT prompt,
+ * whichever case that is, so it says how the case before ended, not what this request asks: case 3 red in the
+ * live run of Claude Code 2.1.339 (2026-12-08) left its card up, the rig cleared it with Escape, and case 4's
+ * recorded prompt opens with the mark; in the replay case 3 passes and case 4's prompt has none. The match key
+ * leaves it out like the local commands. Only in front of a prompt: a mark with no prompt behind it stays.
+ */
+const LEADING_INTERRUPT = /^\s*\[Request interrupted by user(?: for tool use)?\]\s*(?=\S)/u;
+
+/** A prompt with its leading session blocks (omp's reminder, Claude's reminders, local commands and interrupt marks) left out. */
 function withoutLeadingBlocks(prompt: string): string {
   let rest = prompt.replace(SESSION_REMINDER, "");
   for (let i = 0; i < 8; i++) {
-    const next = rest.replace(LEADING_REMINDERS, "").replace(LEADING_LOCAL_COMMANDS, "");
+    const next = rest.replace(LEADING_REMINDERS, "").replace(LEADING_LOCAL_COMMANDS, "").replace(LEADING_INTERRUPT, "");
     if (next === rest) return rest;
     rest = next;
   }
@@ -541,14 +570,16 @@ function withoutLeadingBlocks(prompt: string): string {
 
 /**
  * What a request is matched on: its digest with the session blocks left out of the prompt (omp's and
- * Claude's) and the subject of a walky header folded away. Computed from a stored entry's summary and
- * from a live request alike (every compare, matchTurn, matchTurnAcross and matchSide, goes through it),
- * so the cassettes keep their digests and a recording that holds a subject matches a prompt without one,
- * and the reverse.
+ * Claude's), the subject of a walky header folded away, and a live-only context read as the replay's
+ * (matchContext). Computed from a stored entry's summary and from a live request alike (every compare,
+ * matchTurn, matchTurnAcross and matchSide, goes through it), so the cassettes keep their digests and a
+ * recording that holds a subject matches a prompt without one, and the reverse.
  */
 export function matchKeyOf(summary: RequestSummary): string {
   const prompt = foldWalkySubject(withoutLeadingBlocks(summary.prompt));
-  return prompt === summary.prompt ? digestOf(summary) : digestOf({ ...summary, prompt });
+  const context = matchContext(summary.context);
+  if (prompt === summary.prompt && context === summary.context) return digestOf(summary);
+  return digestOf(context === undefined ? { ...summary, prompt } : { ...summary, prompt, context });
 }
 
 // ── server-sent events ───────────────────────────────────────────────────────────────────────────

@@ -169,7 +169,7 @@ cat ~/.kiro/sessions/*/*/.lock
 ```
 
 Herdr names no session for a Kiro pane, so Collie finds it by the lock the running Kiro holds. That
-works only on Herdr, the one multiplexer that lists a pane's foreground processes, and only when exactly one Kiro process runs there. Otherwise History says the pane has no agent session.
+works only on Herdr and the Herdr core, the multiplexers that list a pane's foreground processes, and only when exactly one Kiro process runs there. Otherwise History says the pane has no agent session.
 
 Collie reads Kiro V3 sessions, started with `--v3` or `--agent-engine v3`, or with V3 set as the
 engine in Kiro's own settings, so start Kiro again that way in that pane. Kiro has no Herdr hook to
@@ -186,8 +186,9 @@ steps.
 the agent's session log, and Collie finds the log only when the agent reports its session through the
 multiplexer. On Herdr that report comes from the agent's own integration, so a missing or old one hides
 both with no other symptom. `collie doctor` names the pane under `agent-sessions` and the fix under
-`integration-<agent>`. On the Herdr core (`herdr-core`) the report comes from Claude's hook instead:
-run `collie hooks install claude`, then restart the Claude in that pane.
+`integration-<agent>`. On the Herdr core (`herdr-core`) the report comes from Collie's hooks instead:
+run `collie hooks install claude`, then restart the Claude in that pane. For Codex see the Herdr core
+entries below.
 
 1. Run `herdr integration status`. If the agent is `not installed` or `outdated`, run
    `herdr integration install <agent>`. Oh My Pi is `omp`, and pi is `pi`: each needs its own.
@@ -372,7 +373,7 @@ keeps it. To see both, run a second instance on the core:
 ## Herdr core
 
 These entries are for a pane on the Herdr core (`herdr-core`).
-[The core's notes](multiplexers.md#herdr-core-notes) say what looks different there on purpose.
+[The core's notes](herdr.md#herdr-core-notes) say what looks different there on purpose.
 
 **A Claude permission card says "refused", and the detail says Collie did not find the top edge of the
 dialog.** The core sends no colour, and Collie used to need the dialog's bold title to find the card. A
@@ -382,6 +383,14 @@ Keys tray.
 **A pi question shows only Escape, and the pane does not say it needs you.** The core reports pi as
 working while its question waits, and the card used to read pi's colours. Fix: update Collie to 1.25.2
 or newer. The card then lists the options, and the pane says it needs you.
+
+**A Codex pane has no Chat or History.** The core does not know Codex's conversation, and Collie's
+native Codex hooks supply it. Run `collie hooks install codex --native`. Trust the Collie hooks when
+Codex shows "Hooks need review". On Linux plain `codex` works while one Codex runs in a folder. On
+macOS, for two Codex windows in one folder, or beside a `codex resume` or `codex fork`, start Codex as
+`codex --no-daemon`: plain `codex` runs
+its hooks in a shared background process, and there the hook cannot tell the panes apart. A fresh pane gets
+its Chat at the first prompt. `collie doctor` says what is missing in its `beacon-hooks-codex` row.
 
 **An Oh My Pi (`omp`) pane reads as a shell, and a send to it is not checked.** The core names an agent
 from its own status report, and omp sends none. Fix: update Collie to 1.25.2 or newer. It then names

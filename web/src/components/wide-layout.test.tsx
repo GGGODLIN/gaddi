@@ -651,7 +651,8 @@ describe("the sidebar's structure", () => {
     expect(q(container, '[data-slot="sidebar-toggle"] svg')?.getAttribute("class")).toContain("size-5");
     // Rows: a hairline drawn once, between rows; a floor, never a fixed height; stated line boxes.
     const row = sidebarRow(container, A2)!;
-    expect(row.parentElement?.className).toContain("[&>*+*]:before:bg-rule");
+    // A row with the unseen mark's reach sits in its box (components/seen-mark-target.tsx); the box is the list's child.
+    expect((row.closest("[data-row-box]") ?? row).parentElement?.className).toContain("[&>*+*]:before:bg-rule");
     expect(row.className).toContain("min-h-11");
     expect(row.className).not.toMatch(/(?:^|\s)h-\d/);
     expect(q(row, ".leading-4")?.textContent).toContain("alpha");
@@ -800,7 +801,7 @@ describe("the space's tab actions", () => {
     const unpanedChild: AgentView = {
       ...pane("w1:c3", "w1", "alpha"),
       tabId: "w1:t3",
-      parentPaneId: "w1:s3",
+      relation: { parent: { paneId: "w1:s3" }, source: "mux" },
       unpaned: true,
     };
     const shellParent: AgentView = {
