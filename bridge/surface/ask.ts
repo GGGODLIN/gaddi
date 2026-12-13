@@ -20,23 +20,34 @@
 
 import { randomUUID } from "node:crypto";
 import type { MuxGrid, MuxGridRequest, MuxOutcome } from "../mux/types.ts";
-import { parseAnsi } from "../../web/src/lib/ansi.ts";
-import { splitLines } from "../../web/src/lib/blocks.ts";
 import { DIALOG_CONTRACT, dialogModelOf } from "../../web/src/lib/harness/dialog-contract.ts";
 import { commitKeysFor, echoNames, splitWalk } from "../../web/src/lib/harness/prompt-model.ts";
+import { readRows } from "../../web/src/lib/surface/split.ts";
 import type { AskReason, AskReceipt, AskReply, Answer, AskOutcome } from "../../web/src/lib/surface/ask.ts";
 import { surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
 import { rowText } from "../../web/src/lib/surface/frame.ts";
-import { answerEchoOf, askOfLift, liftDialog, readerBlocks, type LiftedDialog } from "../../web/src/lib/surface/lift.ts";
+import { answerEchoOf, askOfLift, hashDialogsAs, liftDialog, readerBlocks, type LiftedDialog } from "../../web/src/lib/surface/lift.ts";
 import type { ProfileMatch } from "../../web/src/lib/surface/profile.ts";
 import { ANOTHER_SEND, type ReadMark } from "../../web/src/lib/surface/send.ts";
 import { askOf, shortHash, type Ask, type Surface } from "../../web/src/lib/surface/surface.ts";
+import { redactText } from "../redact.ts";
 import type { KeyGate } from "./key-gate.ts";
 import type { RowRing, SessionLocks } from "./protocol.ts";
 import type { AskRecord, RequestStore } from "./requests.ts";
 import type { Held, HoldBook } from "./hold.ts";
 
 /** An ask's lifetime when its profile names none: older than this and off the screen, it is voided. */
+
+/**
+ * Hash every ask over the rows the phone reads: masked when this bridge masks its mirror (`redact`,
+ * bridge/redact.ts), as they are when it does not. A menu card's tap is answered only under the hash
+ * of the dialog the phone lifted from its own rows (lib/dialog-ask.ts), so the two must be taken over
+ * the same text (web/src/lib/surface/lift.ts `hashDialogsAs`). Called once at the bridge's start.
+ */
+export function hashAsksAsThePhoneReads(redact: boolean): void {
+  hashDialogsAs(redact ? redactText : null);
+}
+
 export const ASK_LIFETIME_MS = 5000;
 
 /** The answer's step bounds, written as (max reads, max ms). */
@@ -897,7 +908,7 @@ export class AskAnswerer {
       const grid = await Promise.race([this.deps.mux.readGrid(target.paneId, { scope: "viewport", lines: ASK_READ_LINES, styling: "preserve" }), late]);
       // A partial read publishes nothing: a dialog missing from it would void the live ask.
       if (grid === null || !grid.ok || grid.value.partial === true) return null;
-      const dialog = liftDialog(readerBlocks(splitLines(parseAnsi(grid.value.text)), target.harness));
+      const dialog = liftDialog(readerBlocks(readRows(grid.value.text), target.harness));
       const match = await this.deps.profile(target.harness, target.paneId);
       return this.deps.book.publish(target.paneId, generation, dialog, askLifetimeOf(match));
     } catch {
@@ -973,7 +984,7 @@ export class AskAnswerer {
       state.partialRead = true;
       return null;
     }
-    const rows = splitLines(parseAnsi(grid.value.text));
+    const rows = readRows(grid.value.text);
     const texts = rows.map((row) => rowText(row).trimEnd());
     this.deps.ring?.push({ requestId: state.answer.askId, step, at: this.now(), rows: texts });
     const dialog = liftDialog(readerBlocks(rows, harness));

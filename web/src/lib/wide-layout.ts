@@ -19,7 +19,7 @@
 
 import { paneScope } from "@/lib/hosts";
 import { groupPanesByWorkspace, type GroupOptions, type WorkspaceGroup } from "@/lib/pane-groups";
-import { nestPanes } from "@/lib/pane-tree";
+import { nestInPlace } from "@/lib/pane-tree";
 import { paneScopeKey, scopeKey, type Scope } from "@/lib/scope";
 import type { AgentView, ServerSummary, SessionSummary } from "@/lib/types";
 
@@ -183,7 +183,7 @@ export function spacesInOrder(agents: readonly AgentView[], shells: readonly Age
   return all
     .map((g, i) => ({ g, i }))
     .toSorted((a, b) => rank(a.g) - rank(b.g) || a.i - b.i)
-    .map(({ g }) => Object.assign({}, g, { panes: nestPanes(g.panes).map((entry) => entry.pane) }));
+    .map(({ g }) => Object.assign({}, g, { panes: nestInPlace(g.panes, new Set()).map((entry) => entry.pane) }));
 }
 
 // ── One space's strip ───────────────────────────────────────────────────────────────────────────

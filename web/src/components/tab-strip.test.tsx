@@ -602,25 +602,26 @@ describe("TabStrip — status on the chips", () => {
     expect(logos(screen.getByRole("button", { name: /empty/ }))).toEqual([]);
   });
 
-  it("keeps the parent pane's title when a background unpaned child is in the tab, while still reporting the child's blocked triage", () => {
+  it("keeps the sole visible parent's name when an unpaned child shares the tab, while reporting blocked status", () => {
     strip([
       pane("w1:t1", "idle", { paneId: "w1:t1:p1", sessionName: "plumbing", terminalTitle: "plumbing" }),
-      pane("w1:t1", "blocked", { paneId: "w1:t1:c1", parentPaneId: "w1:t1:p1", unpaned: true, terminalTitle: "worker" }),
+      pane("w1:t1", "blocked", { paneId: "w1:t1:p2", relation: { parent: { paneId: "w1:t1:p1" }, source: "mux" }, unpaned: true, sessionName: "child" }),
     ]);
     const cell = screen.getByRole("button", { name: /plumbing/ });
     expect(cell).toHaveTextContent("plumbing");
     expect(cell).toHaveTextContent("needs you");
-    expect(cell).not.toHaveTextContent("code");
+    expect(screen.queryByRole("button", { name: /code/ })).toBeNull();
   });
 
-  it("keeps the tab label when only a named unpaned child is in agents (e.g. parent is a shell pane)", () => {
-    strip([
-      pane("w1:t1", "blocked", { paneId: "w1:t1:c1", parentPaneId: "w1:t1:s1", unpaned: true, sessionName: "worker", terminalTitle: "worker" }),
-    ]);
+  it.each([
+    { status: "working", label: "working" },
+    { status: "blocked", label: "needs you" },
+  ] as const)("keeps the tab label for an unpaned $status agent under a shell", ({ status, label }) => {
+    strip([pane("w1:t1", status, { paneId: "w1:t1:p2", relation: { parent: { paneId: "w1:t1:p1" }, source: "mux" }, unpaned: true, sessionName: "solo-child" })]);
     const cell = screen.getByRole("button", { name: /code/ });
     expect(cell).toHaveTextContent("code");
-    expect(cell).toHaveTextContent("needs you");
-    expect(screen.queryByRole("button", { name: /worker/ })).toBeNull();
+    expect(cell).toHaveTextContent(label);
+    expect(screen.queryByRole("button", { name: /solo-child/ })).toBeNull();
   });
 });
 

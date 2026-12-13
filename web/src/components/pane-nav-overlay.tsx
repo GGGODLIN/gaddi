@@ -9,6 +9,7 @@ import { useLocale } from "@/hooks/use-locale";
 import { hostName, isMultiHost } from "@/lib/hosts";
 import { t } from "@/lib/i18n";
 import { paneName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { fitCenter, isArmed, type Direction, type GestureState, type Point } from "@/lib/pane-nav-gesture";
 import { isUnseen, shownStatus, TRIAGE_STATUS, worstTriage } from "@/lib/triage";
 import type { AgentView, ServerSummary } from "@/lib/types";
@@ -36,7 +37,7 @@ const PAD_HALF = PAD_REACH + 26;
 const STICK_PAD_LIFT = 112;
 
 /** One pane's status mark in a 12px box: the unseen square for an unopened reply, else its shape. */
-function PaneMark({ pane, surface = "bg-card", big = false }: { pane: AgentView | undefined; surface?: string; big?: boolean }) {
+export function PaneMark({ pane, surface = "bg-card", big = false }: { pane: AgentView | undefined; surface?: string; big?: boolean }) {
   const box = big ? "size-4" : "size-3";
   if (pane === undefined) return <span aria-hidden className={cn(box, "shrink-0")} />;
   const unseen = isUnseen(pane);
@@ -108,6 +109,7 @@ export interface PaneNavOverlayProps {
 
 export function PaneNavOverlay({ state, spaces, paneOf, servers }: PaneNavOverlayProps) {
   useLocale();
+  useTabNameFirst();
   const target = state.target;
   if (!isArmed(state.phase) || target === null) return null;
   const view = target.spaces[target.space];

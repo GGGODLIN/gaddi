@@ -34,6 +34,7 @@ import {
   PaneViewSettingControl,
   RawTerminalControl,
   ShortFormControl,
+  SuggestedPromptsControl,
   TapToTypeControl,
   WholeReplyControl,
   WrapControl,
@@ -47,6 +48,7 @@ import { SettingsPage } from "@/components/settings-page";
 import { ShortcutSettingsRow } from "@/components/shortcut-settings-row";
 import { SnoozeControl } from "@/components/snooze-control";
 import { SpeechControl } from "@/components/speech-control";
+import { TabNameFirstControl } from "@/components/tab-name-first-control";
 import { TelemetrySettingsCard, TelemetrySettingsRow } from "@/components/telemetry-settings-card";
 import { ThemeControl } from "@/components/theme-control";
 import { ThemePickerControl } from "@/components/theme-picker-control";
@@ -160,6 +162,9 @@ export function SettingsLookRoute() {
         <SettingSlot ids={["look.projectPictures"]}>
           <ProjectPicturesControl />
         </SettingSlot>
+        <SettingSlot ids={["look.tabNameFirst"]}>
+          <TabNameFirstControl />
+        </SettingSlot>
         <SettingSlot ids={["look.floatingThings"]}>
           <FloatingThingsControl />
         </SettingSlot>
@@ -200,6 +205,9 @@ export function SettingsChatRoute() {
         </SettingSlot>
         <SettingSlot ids={["chat.compactions"]}>
           <CompactionsControl />
+        </SettingSlot>
+        <SettingSlot ids={["chat.suggestions"]}>
+          <SuggestedPromptsControl />
         </SettingSlot>
       </Group>
       <Group page="chat" id="terminal">
@@ -307,8 +315,8 @@ export function SettingsNotificationsRoute() {
       {push && (
         <>
           <Group page="notifications" id="when" hint={t("settings.group.notifications.whenHint")}>
-            <SettingSlot ids={["notifications.needsYou", "notifications.finished", "notifications.perAgent", "notifications.pushWords", "notifications.newVersion"]}>
-              <NotifyPrefsControl only={{ rows: ["blocked", "done", "individual", "words", "updates"], watched: false }} />
+            <SettingSlot ids={["notifications.needsYou", "notifications.finished", "notifications.perAgent", "notifications.pushWords", "notifications.newVersion", "notifications.program"]}>
+              <NotifyPrefsControl only={{ rows: ["blocked", "done", "individual", "words", "updates", "program"], watched: false }} />
             </SettingSlot>
           </Group>
           <Group page="notifications" id="cache">

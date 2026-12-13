@@ -32,7 +32,7 @@ describe("AgentChat: goToTab and closeCurrentTab with unpaned child", () => {
     status: "working",
     cwd: "/home/you/webapp",
     focused: false,
-    parentPaneId: "w1:s1",
+    relation: { parent: { paneId: "w1:s1" }, source: "mux" },
     unpaned: true,
     sessionName: "background-worker",
     terminalTitle: "background-worker",

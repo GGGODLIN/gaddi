@@ -1,6 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
+import { http, HttpResponse } from "msw";
+
+import { server } from "@/test/setup";
+import { __resetOperatorCommands, loadOperatorCommands } from "@/lib/operator-config";
 import { PaneStrip } from "./pane-strip";
 import type { AgentView } from "@/lib/types";
 import type { WidthClass } from "@/lib/wide-layout";
@@ -398,15 +402,16 @@ describe("PaneStrip under the folder look", () => {
   });
 });
 
-describe("PaneStrip — unseen marks and list-only seen toggle", () => {
-  it("renders UnseenMark on unseen sibling pills, not on the active pill or child panes", () => {
+describe("PaneStrip — unseen marks and the seen toggle in a pill's menu", () => {
+  it("renders UnseenMark on unseen sibling pills, not on the active pill or quiet child panes", () => {
     const active = pane("w1:p1", "claude", "agent", { status: "done", lastActiveAt: 500, lastSeenAt: 100 });
     const siblingUnseen = pane("w1:p2", "codex", "agent", { status: "done", lastActiveAt: 500, lastSeenAt: 100 });
     const childUnseen = pane("w1:p3", "gemini", "agent", {
       status: "done",
       lastActiveAt: 500,
       lastSeenAt: 100,
-      parentPaneId: "w1:p1",
+      relation: { parent: { paneId: "w1:p1" }, source: "mux" },
+      quietWhenDone: true,
     });
 
     render(<PaneStrip panes={[active, siblingUnseen, childUnseen]} currentPaneId="w1:p1" onSelect={vi.fn()} />);
@@ -420,31 +425,35 @@ describe("PaneStrip — unseen marks and list-only seen toggle", () => {
     expect(childBtn.querySelector('[role="img"]')).toBeNull();
   });
 
-  it("offers Mark as seen/unseen on sibling pill long-press, never on the active open pill", async () => {
+  it("offers Mark as seen only on the sibling pills, never on the pane that is open", async () => {
+    server.use(http.get("/api/config", () => HttpResponse.json({ push: false, vapidPublicKey: "", paneSeen: 1 })));
+    __resetOperatorCommands();
+    await loadOperatorCommands();
     const user = userEvent.setup();
-    const active = pane("w1:p1", "claude", "agent", { status: "idle", lastActiveAt: 100, lastSeenAt: 200 });
-    const sibling = pane("w1:p2", "codex", "agent", { status: "done", lastActiveAt: 500, lastSeenAt: 100 });
-
+    const onSeenChange = vi.fn();
     render(
       <PaneStrip
-        panes={[active, sibling]}
+        panes={[
+          pane("w1:p1", "claude", "agent", { status: "idle", lastActiveAt: 100, lastSeenAt: 200 }),
+          pane("w1:p2", "codex", "agent", { status: "done", lastActiveAt: 500, lastSeenAt: 100 }),
+        ]}
         currentPaneId="w1:p1"
         onSelect={vi.fn()}
         onRenamed={vi.fn()}
         onClosed={vi.fn()}
-        onSeenChange={vi.fn()}
+        onSeenChange={onSeenChange}
       />,
     );
 
-    // Active pill opens sheet without Mark as seen / Mark as unseen.
-    await user.click(screen.getByRole("button", { name: /claude/ }));
+    // Tapping the active pill opens its sheet WITHOUT Mark as unseen / Mark as seen.
+    await user.click(screen.getByRole("button", { name: "claude" }));
     expect(screen.getByRole("button", { name: "Rename" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Mark as (un)?seen/ })).toBeNull();
+    await user.keyboard("{Escape}");
 
-    await user.click(screen.getByRole("button", { name: "Close" }));
-
-    // Sibling pill long-press opens sheet WITH Mark as seen.
+    // Long-pressing a sibling unseen pill opens its sheet WITH Mark as seen.
     fireEvent.contextMenu(screen.getByRole("button", { name: /codex/ }));
     expect(screen.getByRole("button", { name: "Mark as seen" })).toBeInTheDocument();
+    __resetOperatorCommands();
   });
 });

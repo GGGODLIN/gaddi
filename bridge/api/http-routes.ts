@@ -7,13 +7,16 @@
 // own gates (`guard`, LOCAL_KEY_ROUTES). http-routes.test.ts reads every `/api/` path off server.ts and
 // fails when one has no row here, so a route added later is declared before it ships, and the client rows
 // are held to exactly the local key's routes and the local door's read rows (the spec's reach for a
-// client in this build: no new operation is exposed), plus two named additions: `GET /api/events` (spec 02),
-// whose events hold ids and states and no text (bridge/api/event-wire.ts), and `/api/mcp` (spec 03), the MCP
-// endpoint, whose tools read what these rows read and check the token's level again (bridge/api/mcp-tools.ts).
+// client in this build: no new operation is exposed), plus three named additions: `GET /api/events` (spec 02),
+// whose events hold ids and states and no text (bridge/api/event-wire.ts), `/api/mcp` (spec 03), the MCP
+// endpoint, whose tools read what these rows read and check the token's level again (bridge/api/mcp-tools.ts),
+// and `GET /api/tricks/parts`, the parts of tricks at `read`, an allow list of the phone's own read
+// (bridge/tricks/read.ts).
 //
 // `see` is lists and states, never the text of a screen or a message: where a route's body holds such
 // text, `view: "local"` makes a `see` client get the local key's view of it (bridge/local-key.ts), and a
-// `read` client the full body. `view: "local-always"` gives every client the view.
+// `read` client the full body. `view: "local-always"` gives every client the view; on the tricks list that
+// view also leaves out the error line, program text at every level (bridge/local-key.ts `clientTricksView`).
 //
 // THE OWNER'S CLIENT (M109 spec 04a). A token of kind `owner` (`collie token mint --owner`) is the person's
 // own client: it reaches every client row at `read`, and the rows marked `owner: true` below, which stay
@@ -79,7 +82,7 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/config"), level: "see", view: "local", op: "config", reason: "the bridge's settings; `see` gets the local key's view (none of the operator's rows)" },
   { methods: ["GET"], path: exact("/api/crew"), level: "see", op: "machines", reason: "the crew report on a lead; no screen or message text" },
   { methods: ["GET"], path: exact("/api/telemetry"), level: "see", op: "hello", reason: "whether the install ping is on, and which switch decided" },
-  { methods: ["GET"], path: exact("/api/tricks"), level: "see", view: "local-always", op: "sessions", reason: "each trick's switch, state and last error; every client gets the local key's view, never a part" },
+  { methods: ["GET"], path: exact("/api/tricks"), level: "see", view: "local-always", op: "sessions", reason: "each trick's switch, state and last run; every client gets the local key's view without the error line, which can hold program output, and never a part; a `read` client reads the line, masked, in the parts read below" },
   { methods: ["GET"], path: exact("/api/update/check"), level: "see", view: "local-always", op: "machines", reason: "the crew's update verdicts; every client gets the local key's view, never the log tail" },
   { methods: ["GET"], path: exact("/api/events"), level: "see", op: "events", reason: "the events after a cursor, waiting up to 25 seconds for one: ids and states, never text; `?host=` is refused, events are per machine" },
   { methods: ["POST", "GET", "DELETE"], path: exact("/api/mcp"), level: "see", op: "mcp", reason: "the MCP server for an agent's client: one JSON-RPC message per POST, three read tools, for a `send` token `send_message`, `inbox` and `ask_operator`, and for a `control` token `list_launchers`, `start_session` and `stop_session`, each held to the token's level; GET and DELETE answer 405; client tokens only" },
@@ -89,6 +92,9 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/durable/conversations"), level: "read", op: "chat", reason: "a durable agent's conversations" },
   { methods: ["GET"], path: new RegExp(`^/api/durable/conversation/${ID}/items$`, "u"), level: "read", op: "chat", reason: "one durable conversation's items" },
   { methods: ["GET"], path: exact("/api/send/receipts"), level: "read", op: "send.receipts", reason: "the receipts of a pane's recent sends" },
+  // A trick's parts (bridge/tricks/read.ts): parts can hold session text, so `read`. A read only: every other trick
+  // route (a tap, the switch, a yes, an add, a picture, the code) stays on the `device` family row below.
+  { methods: ["GET"], path: exact("/api/tricks/parts"), level: "read", op: "tricks.parts", reason: "each trick's parts as whole documents, its row and the one order, in the form the client draws; `?host=` is refused, this machine only" },
 
   // ── What a `send` client reaches besides (spec 04) ──────────────────────────────────────────────────
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/message$`, "u"), level: "send", op: "message.send", reason: "a program's message to one agent session, named by its session id; the agent sees a program wrote it, never the operator; `?host=` names a crew member" },
@@ -118,11 +124,17 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: ["GET"], path: exact("/api/launchers"), level: "device", owner: true, op: "control", reason: "the launcher rows and the agents this machine starts" },
   { methods: ["GET"], path: exact("/api/folders"), level: "device", owner: true, op: "control", reason: "the folder list of the new-space sheet" },
   { methods: ["GET"], path: exact("/api/folders/complete"), level: "device", owner: true, op: "control", reason: "the completion of a typed folder" },
-  { methods: ["POST"], path: exact("/api/launch"), level: "device", owner: true, op: "control", reason: "a launch of a row or an agent; an owner token names a `requestId`" },
+  { methods: ["POST"], path: exact("/api/launch"), level: "device", owner: true, op: "control", reason: "a launch of a row, an agent or a shell, where `place` says; an owner token names a `requestId`" },
   // Close and stop.
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/close$`, "u"), level: "device", owner: true, op: "control", reason: "close a pane; an owner token names a `requestId`" },
   { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/abort$`, "u"), level: "device", owner: true, op: "control", reason: "stop the agent of a pane (a Stop, or a durable agent's abort); an owner token names a `requestId`" },
   { methods: ["POST"], path: new RegExp(`^/api/tab/${ID}/close$`, "u"), level: "device", owner: true, op: "control", reason: "close a tab and its panes; an owner token names a `requestId`" },
+  // The order of the rows (ADR 0202): a move names a `requestId` and is kept once per id, like a close.
+  { methods: ["POST"], path: exact("/api/order"), level: "device", owner: true, op: "control", reason: "move a group, a space, a tab or a pane to another place in its list; names a `requestId`, kept once per id for ten minutes" },
+  // The seen mark (ADR 0201): sets a value, so a repeat is harmless and no request id is required; one may be named and is echoed.
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/seen$`, "u"), level: "device", owner: true, op: "control", reason: "mark a finished session seen or unseen for every device; sets a value, so a repeat is harmless; an owner token may name a `requestId`, which the answer echoes" },
+  // A person's parent choice (ADR 0205): the rights of a move, a `requestId` kept once per id, like `/api/order`.
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/parent$`, "u"), level: "device", owner: true, op: "control", reason: "put a session under another one of its space, or make it a root; names a `requestId`, kept once per id for ten minutes; ids only" },
   // A pane's Files view: a folder or a file, a picture, and which named paths exist.
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files$`, "u"), level: "device", owner: true, op: "device", reason: "the Files view of a pane: one folder or one file" },
   { methods: ["GET"], path: new RegExp(`^/api/pane/${ID}/files/image$`, "u"), level: "device", owner: true, op: "device", reason: "one picture under a pane's Files root" },
@@ -132,6 +144,7 @@ export const HTTP_ROUTES: readonly HttpRoute[] = [
   { methods: "*", path: /^\/api\/pair(?:\/.*)?$/u, level: "device", op: "pair", reason: "pairing: open routes for an unpaired phone, and the approve of a paired one; never a client" },
   { methods: "*", path: /^\/api\/devices(?:\/.*)?$/u, level: "device", op: "devices", reason: "the paired devices and their revoke" },
   { methods: "*", path: /^\/api\/(?:send|ask)(?:\/.*)?$/u, level: "device", op: "send", reason: "a send, its cancel, and an answer to a dialog (spec 04 and 06)" },
+  { methods: ["POST"], path: new RegExp(`^/api/pane/${ID}/clipboard$`, "u"), level: "device", op: "device", reason: "the text of a program's copy (ADR 0206), by its id; a paired device that may write to the pane, never a client token, the owner's included" },
   { methods: "*", path: new RegExp(`^/api/pane/${ID}(?:/.*)?$`, "u"), level: "device", op: "send", reason: "every other pane route: input, upload, close, rename, focus, pins writes, Files, Changes, subagents, WalkyTalky" },
   { methods: "*", path: /^\/api\/(?:tab|space|workspace|launch|launchers|worktree)(?:\/.*)?$/u, level: "device", op: "control", reason: "structure and starts: tabs, spaces, launches, launchers, worktrees, the workspace Files and Changes views (spec 05)" },
   { methods: "*", path: /^\/api\/(?:sent|folders|accounts|machines|project-picture)(?:\/.*)?$/u, level: "device", op: "device", reason: "the sent lines, folder browsing, agent accounts, machine history and alerts, project pictures" },

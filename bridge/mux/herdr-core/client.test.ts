@@ -307,4 +307,3 @@ describe("the parent field of a terminal", () => {
     expect(parseTerminal({ address: "t2" }).parent).toBe("");
   });
 });
-

@@ -161,11 +161,18 @@ interface CompiledFooterRow {
   readonly pattern: RegExp;
 }
 
+interface CompiledEdgeGap {
+  readonly rows: number;
+  readonly statusRow: RegExp;
+}
+
 interface Compiled {
   readonly top: CompiledAnchor;
   readonly prompt: CompiledAnchor;
   readonly bottom: CompiledAnchor;
   readonly footerRows: readonly CompiledFooterRow[];
+  /** The edge gap (`idle.volatile.below.edgeGap`) with its status row compiled; null for a profile that names none. */
+  readonly edgeGap: CompiledEdgeGap | null;
   readonly interior: CompiledInterior;
   /** The ghost text's colours (`idle.inlineHint`); null for a profile that names none. */
   readonly hint: ReadonlySet<string> | null;
@@ -175,6 +182,8 @@ interface Compiled {
   readonly placeholderPatterns: readonly RegExp[];
   /** The sign-in field's label row (`idle.frame.secret.lead`), or null. */
   readonly secretLead: RegExp | null;
+  /** The prompt-row scroll indicator (`idle.frame.scroll.promptMarker`), or null. */
+  readonly promptScrollMarker: RegExp | null;
 }
 
 const compiledByIdle = new WeakMap<IdleProfile, Compiled>();
@@ -200,6 +209,7 @@ function compile(idle: IdleProfile): Compiled {
     prompt: compileAnchor(prompt, "du"),
     bottom: compileAnchor(bottom, "u"),
     footerRows: (idle.volatile.below.footerRows ?? []).map((row) => ({ name: row.name, pattern: new RegExp(row.pattern, "u") })),
+    edgeGap: idle.volatile.below.edgeGap === undefined ? null : { rows: idle.volatile.below.edgeGap.rows, statusRow: new RegExp(idle.volatile.below.edgeGap.statusRow, "u") },
     interior: {
       rows: rows === undefined ? null : new RegExp(rows, "u"),
       trailerRow: trailer === undefined ? null : new RegExp(trailer.row, "u"),
@@ -215,6 +225,7 @@ function compile(idle: IdleProfile): Compiled {
     // The profile's shapes hold for every layout; a layout's own (`idle.frame.placeholderPatterns`) for it alone.
     placeholderPatterns: [...(idle.placeholders.patterns ?? []), ...(idle.frame.placeholderPatterns ?? [])].map((source) => new RegExp(source, "u")),
     secretLead: idle.frame.secret?.lead === undefined ? null : new RegExp(idle.frame.secret.lead, "u"),
+    promptScrollMarker: idle.frame.scroll?.promptMarker === undefined ? null : new RegExp(idle.frame.scroll.promptMarker, "u"),
   };
   compiledByIdle.set(idle, compiled);
   return compiled;
@@ -669,10 +680,20 @@ interface NamedBelowRun extends BelowRun {
  *
  * Over an accepted run the rows walk as a statusline with NO footer of their own, so a popup or a
  * dialog between the statusline and the run fails the walk instead of passing as a second footer.
- * A failed walk names nothing: every row stays in the cues' sight. On a good walk `named` holds the
- * run's rows, and the last statusline row when an entry matches it (a hint on the mode row).
+ * With the profile's edge gap (`idle.volatile.below.edgeGap`) that statusline may stand under a few
+ * blank rows instead of on the bottom edge, when each of its rows is the profile's status row
+ * ({@link gapStatus}). A failed walk names nothing: every row stays in the cues' sight. On a good
+ * walk `named` holds the run's rows, and the last statusline row when an entry matches it (a hint on
+ * the mode row).
  */
-function walkBelowNamed(texts: readonly string[], bottom: number, end: number, idle: IdleProfile, rows: readonly CompiledFooterRow[]): NamedBelowRun {
+function walkBelowNamed(
+  texts: readonly string[],
+  bottom: number,
+  end: number,
+  idle: IdleProfile,
+  rows: readonly CompiledFooterRow[],
+  gap: CompiledEdgeGap | null,
+): NamedBelowRun {
   const below = idle.volatile.below;
   const plain = (): NamedBelowRun => ({ ...walkBelow(texts, bottom, end, below), named: [] });
   if (rows.length === 0) return plain();
@@ -696,13 +717,35 @@ function walkBelowNamed(texts: readonly string[], bottom: number, end: number, i
 
   let rest = first;
   while (rest > bottom + 1 && isBlank(texts[rest - 1]!)) rest--;
-  const run = walkBelow(texts, bottom, rest, { ...below, footerMaxRows: 0 });
-  if (run.status === null && rest > bottom + 1) return { status: null, footer: null, named: [] };
-  if (run.status !== null) {
-    const k = footerRowIndex(texts[run.status.last]!, rows, 1);
-    if (k >= 0) named.unshift({ row: run.status.last, name: rows[k]!.name });
+  const walked = walkBelow(texts, bottom, rest, { ...below, footerMaxRows: 0 }).status;
+  const status = walked === null && rest > bottom + 1 ? gapStatus(texts, bottom, rest, below.maxRows, gap) : walked;
+  if (status === null && rest > bottom + 1) return { status: null, footer: null, named: [] };
+  if (status !== null) {
+    const k = footerRowIndex(texts[status.last]!, rows, 1);
+    if (k >= 0) named.unshift({ row: status.last, name: rows[k]!.name });
   }
-  return { status: run.status, footer: { first, last: end - 1 }, named };
+  return { status, footer: { first, last: end - 1 }, named };
+}
+
+/**
+ * The statusline run over a named footer run that does not reach the bottom edge: at most `gap.rows`
+ * blank rows straight under the edge, then one run of rows up to `rest` (exclusive), each matching
+ * `gap.statusRow`, at most `maxRows` of them. Null with no gap in the profile, no blank row under
+ * the edge, too many, a blank row inside the run, or a row the pattern does not match (a popup, a
+ * dialog, a person's statusline text).
+ *
+ * Claude Code 2.1.333 (lab, 2026-12-01): a statusline command that prints an empty line, and one that
+ * has not printed yet, both leave one blank row under the bottom edge, and the mode row stands under
+ * it, over the agents panel. Issue 885.
+ */
+function gapStatus(texts: readonly string[], bottom: number, rest: number, maxRows: number, gap: CompiledEdgeGap | null): RowSpan | null {
+  if (gap === null) return null;
+  let first = bottom + 1;
+  while (first < rest && isBlank(texts[first]!)) first++;
+  const blank = first - bottom - 1;
+  if (blank < 1 || blank > gap.rows || first >= rest || rest - first > maxRows) return null;
+  for (let i = first; i < rest; i++) if (isBlank(texts[i]!) || !gap.statusRow.test(texts[i]!.trimEnd())) return null;
+  return { first, last: rest - 1 };
 }
 
 /**
@@ -823,8 +866,9 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
     const cut = argumentHintStart(rows[prompt]!, texts[prompt]!, holeStart, holeEnd, rows[bottom], listed.entries);
     if (cut !== null) holeEnd = cut;
   }
+  const promptScrolled = c.promptScrollMarker !== null && prompt < bottom - 1 && c.promptScrollMarker.test((hole ?? "").trim());
   const pieces: DraftPiece[] = [];
-  const holePiece = trimmedPiece(prompt, texts[prompt]!, holeStart, holeEnd);
+  const holePiece = promptScrolled ? null : trimmedPiece(prompt, texts[prompt]!, holeStart, holeEnd);
   if (holePiece !== null) pieces.push(holePiece);
   for (let j = prompt + 1; j < bottom; j++) {
     if (listed !== null && j >= listed.first && j <= listed.last) continue;
@@ -834,14 +878,14 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
   const text = draftText(rows, texts, pieces, c.hint);
   anchorsHit.push("bottom");
 
-  const placeholder = readPlaceholder(rows, prompt, holeStart, bottom - 1, text, idle, c.placeholderFg, c.placeholderPatterns, anchorsHit);
+  const placeholder = promptScrolled ? false : readPlaceholder(rows, prompt, holeStart, bottom - 1, text, idle, c.placeholderFg, c.placeholderPatterns, anchorsHit);
 
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
-  const { status, footer, named } = walkBelowNamed(texts, bottom, end, idle, c.footerRows);
+  const { status, footer, named } = walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
   const above = bandAbove(texts, top, idle);
 
-  return {
+  const frame: Frame = {
     top,
     bottom,
     label: label.length > 0 ? label : null,
@@ -850,6 +894,7 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
     volatile: { above, status, footer, named },
     anchorsHit,
   };
+  return promptScrolled ? { ...frame, scrolled: true } : frame;
 }
 
 /**
@@ -873,7 +918,7 @@ function scrolledFrameAt(rows: readonly FrameRow[], texts: readonly string[], to
   }
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
-  const { status, footer, named } = walkBelowNamed(texts, bottom, end, idle, c.footerRows);
+  const { status, footer, named } = walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
   return {
     top,
     bottom,
@@ -903,6 +948,26 @@ export function pastPrompt(frame: Frame): boolean {
 export function wholeDraft(frame: Frame): string | null {
   if (frame.scrolled === true) return null;
   return frame.placeholder ? "" : frame.interior.text;
+}
+
+/**
+ * The harness's own prompt suggestion in an empty box (Claude Code's grey `cat hello.txt to verify`), or
+ * null. Only a profile that says its empty box may show one (`idle.placeholders.anyText`) has any, and only
+ * a frame read as a placeholder by the faint attribute or the placeholder colours can show it: on a read
+ * with no styling (herdr-core) the placeholder is told only by the profile's fixed hints, so nothing
+ * here can say. A fixed hint (`texts`, `prefixes`, `patterns`: `Try "fix lint errors"`, `Press up to
+ * edit queued messages`) is the harness talking about itself, not a suggestion, and is never one, on a
+ * styled read as well. A box at its scroll height shows a tail, never a suggestion. The words are the
+ * harness's text, so a caller cleans them before a person sees them.
+ */
+export function ghostSuggestion(frame: Frame | null, idle: IdleProfile): string | null {
+  if (frame === null || !frame.placeholder || frame.scrolled === true) return null;
+  if (idle.placeholders.anyText !== true) return null;
+  const text = frame.interior.text;
+  if (text.trim().length === 0) return null;
+  // The same fixed-hint test the placeholder read uses, with the patterns on for every read.
+  if (isPlaceholderText(text, idle, compile(idle).placeholderPatterns)) return null;
+  return text;
 }
 
 /**
@@ -1019,8 +1084,10 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
 
   const hole = promptMatch.groups?.draft;
   const holeStart = promptMatch.indices?.groups?.draft?.[0] ?? texts[prompt]!.length;
+  const promptScrolled = c.promptScrollMarker !== null && prompt < last && c.promptScrollMarker.test((hole ?? "").trim());
   const pieces: DraftPiece[] = [];
   for (let j = secret === undefined ? top + 1 : prompt; j <= last; j++) {
+    if (j === prompt && promptScrolled) continue;
     const piece = j === prompt ? trimmedPiece(j, texts[j]!, holeStart, keptBorder(texts[j]!, promptMatch) ?? holeStart + (hole ?? "").length) : interiorPiece(j, texts[j]!, c.interior.continuation);
     // A sign-in field that wraps (`secret.wrap`) holds only its own rows under the prompt row: any
     // other row there is not this screen, and no box is the safe read.
@@ -1037,15 +1104,15 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
   anchorsHit.push("prompt");
   if (hole !== undefined) anchorsHit.push("draft");
   anchorsHit.push("bottom");
-  const placeholder = readPlaceholder(rows, prompt, holeStart, last, text, idle, c.placeholderFg, c.placeholderPatterns, anchorsHit);
+  const placeholder = promptScrolled ? false : readPlaceholder(rows, prompt, holeStart, last, text, idle, c.placeholderFg, c.placeholderPatterns, anchorsHit);
 
   let end = texts.length;
   while (end > bottom + 1 && isBlank(texts[end - 1]!)) end--;
   // An open box has no edge to walk a statusline from: rows under it (a widget) stay in the cues' sight.
-  const { status, footer, named } = open ? { status: null, footer: null, named: [] } : walkBelowNamed(texts, bottom, end, idle, c.footerRows);
+  const { status, footer, named } = open ? { status: null, footer: null, named: [] } : walkBelowNamed(texts, bottom, end, idle, c.footerRows, c.edgeGap);
   const above = bandAbove(texts, top, idle);
 
-  const frame: Frame = {
+  const baseFrame: Frame = {
     top,
     bottom,
     label: label.length > 0 ? label : null,
@@ -1054,6 +1121,7 @@ function interiorFrameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePr
     volatile: { above, status, footer, named },
     anchorsHit,
   };
+  const frame: Frame = promptScrolled ? { ...baseFrame, scrolled: true } : baseFrame;
   const hinted = hint === null ? frame : { ...frame, hint };
   // The layout's own prompt glyph (`ownPrompt`): only on a box whose every row the profile's `rows` named.
   return idle.frame.ownPrompt === true && c.interior.rows !== null ? { ...hinted, ownPrompt: { row: prompt, end: holeStart } } : hinted;
@@ -1077,6 +1145,28 @@ export function dialogRowShown(rows: readonly FrameRow[], idle: IdleProfile): bo
     const text = rowText(row).trim();
     return text.length > 0 && patterns.some((pattern) => pattern.test(text));
   });
+}
+
+const compiledOtherScreens = new WeakMap<IdleProfile, readonly RegExp[]>();
+
+/**
+ * Whether a row under the box matches one of the profile's `idle.volatile.below.otherScreens`: the box
+ * belongs to another screen of the harness, or the keys act on something else (Claude Code's agent view
+ * and its agents panel with an agent picked, issue 879). False for a profile with none.
+ */
+export function otherScreenUnder(rows: readonly FrameRow[], frame: Frame, idle: IdleProfile): boolean {
+  const screens = idle.volatile.below.otherScreens;
+  if (screens === undefined || screens.length === 0) return false;
+  let patterns = compiledOtherScreens.get(idle);
+  if (patterns === undefined) {
+    patterns = screens.map((screen) => new RegExp(screen.pattern, "u"));
+    compiledOtherScreens.set(idle, patterns);
+  }
+  for (let i = frame.bottom + 1; i < rows.length; i++) {
+    const text = rowText(rows[i]!).trimEnd();
+    if (text.length > 0 && patterns.some((pattern) => pattern.test(text))) return true;
+  }
+  return false;
 }
 
 const compiledOverlays = new WeakMap<IdleProfile, readonly RegExp[]>();
