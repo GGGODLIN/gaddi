@@ -217,6 +217,16 @@ describe("the card never coexists with a live composer", () => {
 //                 inherits those gaps exactly; it does not create them, and the deliberate
 //                 second-tap override (.adr/0053) is what keeps each one costing a tap rather than a
 //                 locked composer. Shrink this list by fixing the probe, never by loosening the test.
+// agy 1.5.24's own @ list under a live box (ADR 0208). 1.5.24 is above the profile's range, and the reader takes the
+// list as unreadable. The Send Protocol's end space closes the list before the pane is read again (the
+// `-space` recordings read as a free box), so this screen stays only while a person types @ in the terminal.
+const AGY_AT_LIST = [
+  "agy--v1-5-24-at-ends-on-form--w120.txt",
+  "agy--v1-5-24-at-popup--w120.txt",
+  "agy--v1-5-24-at-popup--w60.txt",
+  "agy--v1-5-24-at-start--w120.txt",
+];
+
 const CARD_FIXTURES = {
   kiro: {
     // Captured edit fields and MCP approvals remain raw; the 40-column footer wraps by column.
@@ -265,6 +275,19 @@ const CARD_FIXTURES = {
       // `Enter to select · Esc to cancel`; it showed the card before `idle.dialogRows` and still does.
       "claude--v2325-theme-command--w40.txt",
       "claude--v2325-theme-command--w61.txt",
+      // README: 2.1.333's `/tasks` sheet at 82 columns (issue 879). Its key row now wraps onto a second row
+      // ending `Esc to close`, so the menu grammar declines; the card and its Escape close the sheet.
+      "claude--v2-1-333-tasks-sheet--w82.txt",
+      // README: 2.1.333's agent view opened from the agents panel (issue 879), with the focus in the agent's box
+      // and with the panel's pointer on `◯ main`. Escape is no way back here: in the agent's box it stops the
+      // agent (`esc to stop`). Down, then Enter on `◯ main`, returns to the main session.
+      "claude--v2-1-333-agent-view-escape--w82.txt",
+      "claude--v2-1-333-agent-view-main-focused--w82.txt",
+      // README: 2.1.333's agents panel with an agent picked (`enter to view · x to stop · …`), on the rule and under
+      // the blank row of issue 885. The profile names that key row in `otherScreens`, so the screen reads as a modal
+      // with no grammar.
+      "claude--v2-1-333-agents-panel-agent-picked--w120.txt",
+      "claude--v2-1-333-agents-panel-statusline-gap-agent-picked--w120.txt",
     ],
     notModals: [
       // corpus, DELIBERATE: a statusline printing numbered rows is refused by ADR 0048 step 4
@@ -282,7 +305,18 @@ const CARD_FIXTURES = {
       // trust prompt's `esc back`): a full-screen task list nothing lifts, `esc back` its way out.
       "codex--v0167-command-center--w120.txt",
     ],
-    notModals: [],
+    notModals: [
+      // Codex 0.174.0's own @ list over a live box (ADR 0208), typed or pasted. 0.174.0 is above the profile's range
+      // and its frame does not read this box, so the screen reads unreadable. The Send Protocol's end space closes
+      // the list before the submit key (the `-space` recordings show no list); this screen stays only while a
+      // person types or pastes an @word in the terminal.
+      "codex--v0-174-0-at-paste-file--w120.txt",
+      "codex--v0-174-0-at-paste-folder--w120.txt",
+      "codex--v0-174-0-at-paste-partial--w120.txt",
+      "codex--v0-174-0-at-popup--w120.txt",
+      "codex--v0-174-0-at-popup--w60.txt",
+      "codex--v0-174-0-at-start--w120.txt",
+    ],
   },
   grok: {
     // README: checkbox ask (`[ ]`), digit submits — a real dialog, and `blocked` on the reply path
@@ -313,8 +347,8 @@ const CARD_FIXTURES = {
   // question, which no recipe here ticks. Every other AGY dialog fixture is one its grammars read.
   // `agy--working.txt` keeps its composer live (`OWN_ESC_STATUS` in `agy/chrome.ts`), so no card shows
   // on a busy pane.
-  agy: { modals: ["agy--ask-multi.txt", "agy--resume-picker-nomatch.txt", "agy--v1412-subagent-band-permission.txt"], notModals: [] },
-  antigravity: { modals: ["agy--ask-multi.txt", "agy--resume-picker-nomatch.txt", "agy--v1412-subagent-band-permission.txt"], notModals: [] },
+  agy: { modals: ["agy--ask-multi.txt", "agy--resume-picker-nomatch.txt", "agy--v1412-subagent-band-permission.txt"], notModals: AGY_AT_LIST },
+  antigravity: { modals: ["agy--ask-multi.txt", "agy--resume-picker-nomatch.txt", "agy--v1412-subagent-band-permission.txt"], notModals: AGY_AT_LIST },
   // Every opencode picker: composerReady refuses it (the picker shape) and no grammar reads it, so
   // Escape, which closes a picker (probed on 1.18.32), is its way out. The permission steps and every
   // question dialog the grammars lift (single select, multi select, a many-question call, the Confirm
@@ -456,8 +490,9 @@ describe("the declaration tracks the harness", () => {
 
 describe("the card is built outside the adapter", () => {
   // Nine adapters over the whole corpus: the slowest assertion in the file, and the one that has to
-  // stay exhaustive, so it gets its own budget rather than a sample.
-  it("no adapter's own buildBlocks emits the kind, on any fixture", { timeout: 30_000 }, () => {
+  // stay exhaustive, so it gets its own budget rather than a sample. About 11 s on a dev box and about
+  // three times that on the CI runner: 30 s ran out there on 2026-12-09 when agy gained its alert reader.
+  it("no adapter's own buildBlocks emits the kind, on any fixture", { timeout: 90_000 }, () => {
     for (const agent of AGENTS) {
       const adapter = adapterFor(agent)!;
       for (const name of FIXTURES) {

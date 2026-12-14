@@ -14,7 +14,8 @@ import { hookTargetFileName } from "../bridge/beacon/hook-targets.ts";
 import { BEACON_SCHEMA_VERSION, type EdgeRecord } from "../bridge/beacon/types.ts";
 import { parseLstart, PS_LSTART, type StartTimeCommand } from "../bridge/beacon/liveness.ts";
 import { HERDR_CORE_MUX } from "../bridge/mux/herdr-core/adapter.ts";
-import { agentPidOf, BEACON_HARNESS, BEACON_HOOKS, HERDR_CORE_NAMESPACE, type BeaconEmitDeps, cmdBeaconEmit, liveHookTargets, type PidProbeDeps, parsePsProcess, parseProcStatProcess, type ProcessInfo, readEnvMarkers, runBeaconEmit, unwrapPrompt } from "./beacon.ts";
+import { REX_SERVER_UNSET } from "../bridge/beacon/env-markers.ts";
+import { agentPidOf, BEACON_HARNESS, BEACON_HOOKS, HERDR_CORE_NAMESPACE, type BeaconEmitDeps, cmdBeaconEmit, liveHookTargets, type PidProbeDeps, parseProcCmdline, parsePsArgs, parsePsProcess, parseProcStatProcess, type ProcessInfo, readEnvMarkers, runBeaconEmit, unwrapPrompt } from "./beacon.ts";
 import { context, fakeFiles, HOME, STATE } from "./fakes.ts";
 import { EXIT } from "./io.ts";
 import type { Environment } from "./context.ts";
@@ -131,6 +132,34 @@ describe("a herdr-core terminal", () => {
     const [text] = [...beacons(d.files).values()];
     const record = parseBeacon(text ?? "");
     expect(record?.markers).toEqual([{ namespace: "herdr-core", scope: "/run/user/1000/herdr-core/default.sock", pane: "t3" }]);
+    expect(record?.session).toEqual({ kind: "id", value: SESSION });
+  });
+});
+
+describe("a rex block", () => {
+  const BLOCK = "block:01a26164-ed57-7230-acd1-db7a0d4914cb";
+
+  test("the block id is the pane and REX_SERVER is the scope, raw", () => {
+    expect(readEnvMarkers({ REX_BLOCK: BLOCK, REX_SERVER: "unix:///run/user/1000/rex/server.sock" })).toEqual([
+      { namespace: "rex", scope: "unix:///run/user/1000/rex/server.sock", pane: BLOCK },
+    ]);
+  });
+
+  test("a block without REX_SERVER, as rex 1.0 opens one, still carries its marker", () => {
+    expect(readEnvMarkers({ REX_BLOCK: BLOCK })).toEqual([{ namespace: "rex", scope: REX_SERVER_UNSET, pane: BLOCK }]);
+    expect(readEnvMarkers({ REX_BLOCK: BLOCK, REX_SERVER: "  " })).toEqual([{ namespace: "rex", scope: REX_SERVER_UNSET, pane: BLOCK }]);
+  });
+
+  test("REX_SERVER alone names no block", () => {
+    expect(readEnvMarkers({ REX_SERVER: "unix:///run/user/1000/rex/server.sock" })).toEqual([]);
+  });
+
+  test("the emitter writes a beacon for a block without REX_SERVER, with the session id", async () => {
+    const d = deps({ env: { REX_BLOCK: BLOCK } });
+    expect(await cmdBeaconEmit(d)).toBe(EXIT.OK);
+    const [text] = [...beacons(d.files).values()];
+    const record = parseBeacon(text ?? "");
+    expect(record?.markers).toEqual([{ namespace: "rex", scope: REX_SERVER_UNSET, pane: BLOCK }]);
     expect(record?.session).toEqual({ kind: "id", value: SESSION });
   });
 });
@@ -734,7 +763,7 @@ describe("the hook target registry (M56 spec 11)", () => {
 
   test("records that carry mux, instance and port are read as before: the emitter ignores all three", async () => {
     const d = withTargets([A, B]);
-    for (const [t, extra] of [[A, { mux: "herdr", instance: "next", port: 8788 }], [B, { mux: "x".repeat(300), instance: 5, port: "no" }]] as const) {
+    for (const [t, extra] of [[A, { mux: "herdr", instance: "collie-next", port: 8788 }], [B, { mux: "x".repeat(300), instance: 5, port: "no" }]] as const) {
       d.files.write(`${REGISTRY}/${hookTargetFileName(t.dir)}`, JSON.stringify({ schemaVersion: 1, stateDir: t.dir, pid: t.pid, pidStartTime: t.start, bootedAt: 1, ...extra }), 0o600);
     }
     await cmdBeaconEmit(d);
@@ -745,7 +774,7 @@ describe("the hook target registry (M56 spec 11)", () => {
   test("liveHookTargets returns the live records with their identity, and deletes the dead one's file", () => {
     const d = withTargets([A, { ...B, alive: false }]);
     d.files.write(`${REGISTRY}/${hookTargetFileName(A.dir)}`, JSON.stringify({ schemaVersion: 1, stateDir: A.dir, pid: A.pid, pidStartTime: A.start, bootedAt: 1, mux: "tmux", instance: "tmux", port: 8789 }), 0o600);
-    expect(liveHookTargets(d).map((t) => [t.stateDir, t.mux, t.instance, t.port])).toEqual([[A.dir, "tmux", "tmux", 8789]]);
+    expect(liveHookTargets(d).map((t) => [t.stateDir, t.mux, t.instance, t.port])).toEqual([[A.dir, "tmux", "collie-tmux", 8789]]);
     expect(d.files.read(`${REGISTRY}/${hookTargetFileName(B.dir)}`)).toBeNull();
   });
 
@@ -1199,5 +1228,18 @@ describe("the process readers behind agentPidOf (#689)", () => {
     expect(parsePsProcess("77 -zsh")).toEqual({ comm: "-zsh", ppid: 77 });
     expect(parsePsProcess("")).toBeNull();
     expect(parsePsProcess("garbage")).toBeNull();
+  });
+
+  // The argument readers `beacon codex-hook` tells a Codex window from its daemon with (cli/codex-hook.ts).
+  test("a /proc cmdline is the arguments between the NULs; an empty one is none", () => {
+    expect(parseProcCmdline("codex\u0000--no-daemon\u0000")).toEqual(["codex", "--no-daemon"]);
+    expect(parseProcCmdline("/usr/bin/codex\u0000app-server\u0000--manage")).toEqual(["/usr/bin/codex", "app-server", "--manage"]);
+    expect(parseProcCmdline("")).toBeNull();
+  });
+
+  test("a ps args line is split on white space, so a path with a space names no program", () => {
+    expect(parsePsArgs("/opt/homebrew/bin/codex --no-daemon\n")).toEqual(["/opt/homebrew/bin/codex", "--no-daemon"]);
+    expect(parsePsArgs("/Users/pat/My Tools/codex")).toEqual(["/Users/pat/My", "Tools/codex"]);
+    expect(parsePsArgs("   \n")).toBeNull();
   });
 });

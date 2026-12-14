@@ -3,6 +3,7 @@ import { isIP } from "node:net";
 import { homedir, hostname, networkInterfaces } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, normalize, sep } from "node:path";
 import { createAccessGate, DOOR_PRESETS, FORWARDING_HEADERS } from "./access-jwt.ts";
+import { DEFAULT_INSTANCE } from "./instance-name.ts";
 import type { Accounts } from "./accounts-routes.ts";
 import type { JsonObject, JsonValue } from "./json.ts";
 import { asJsonBoolean, asJsonNumber, asJsonObject, asJsonString, parseJson, parseJsonObject } from "../web/src/lib/json.ts";
@@ -11,7 +12,7 @@ import { type AuditDetail, type AuditEntry, AuditLog } from "./audit.ts";
 import { recordRefusal, withRefusal, type RefusalReason } from "./refusal.ts";
 import { API_VERSION } from "../web/src/lib/api-version.ts";
 import { isLoopbackBindHost, type Config } from "./config.ts";
-import { DoorKeyReceipts } from "./door/key-receipts.ts";
+import { DoorKeyReceipts, KEY_RECEIPT_MAX } from "./door/key-receipts.ts";
 import type { DoorHandler } from "./door/listener.ts";
 import { doorCallerOf } from "./door/mark.ts";
 import { doorRefusal } from "./door/refusals.ts";
@@ -50,7 +51,7 @@ import {
   sharedListChanges,
   sharedReadCommit,
 } from "./changes.ts";
-import { rootForPane, rootOfWorkspace, type RootSnapshot, withinBound } from "./changes-root.ts";
+import { cwdUnderRoot, rootForPane, rootOfWorkspace, type RootSnapshot, withinBound } from "./changes-root.ts";
 import {
   attachmentDisposition,
   filesPathFor,
@@ -73,10 +74,16 @@ import {
   serveFiles,
   UNKNOWN_PATH,
 } from "./files-view.ts";
-import { apiError, type ApiErrorBody, type ApiErrorDetail, type ErrorCode } from "./error-codes.ts";
+import { apiError, launchStatus, launchStatusOf, SEEN_STATUS, type ApiErrorBody, type ApiErrorDetail, type ErrorCode, type LaunchStatusCode, type SeenStatusCode } from "./error-codes.ts";
+import { memberPaneSeen, PANE_SEEN_VERSION } from "./pane-seen.ts";
+import { memberOrder, ORDER_VERSION, type OrderStore } from "./order-store.ts";
+import { memberPaneRelation, paneRelationServed, resolveRelations, withoutRelationClaims } from "./pane-relation.ts";
+import type { PaneParentStore } from "./pane-parent-store.ts";
+import { ParentLane, parentRefusal, parseParentBody, setParent, type ParentResult } from "./pane-parent-route.ts";
+import { OrderLane, orderedGroups, orderMove, orderRefusal, parseOrderBody, type OrderResult } from "./order-route.ts";
 import { keysDeliverable, MUX_CAPABILITIES, supportsCapability, type MuxCapability, type MuxCapabilityDeclaration } from "./mux/capabilities.ts";
 import { muxOk, muxUnsupported } from "./mux/types.ts";
-import type { MuxAdapter, MuxAck, MuxCreatedPane, MuxOutcome, MuxGrid, MuxGridRequest, MuxHistoryPage, MuxReadHint, MuxReadPurpose, MuxStarters } from "./mux/types.ts";
+import type { MuxAdapter, MuxAck, MuxCreatedPane, MuxOutcome, MuxRefusalOutcome, MuxGrid, MuxGridRequest, MuxHistoryPage, MuxReadHint, MuxReadPurpose, MuxStarters } from "./mux/types.ts";
 import { allCacheRules } from "./cache/rules/index.ts";
 import type { CacheOverride } from "./cache/engine.ts";
 import type { GitHeadSurface } from "./git-head.ts";
@@ -95,7 +102,7 @@ import { MAX_FAVOURITES, MAX_FOLDER_CHARS, type FolderSurface } from "./folders.
 import { isValidWorktreeBranch } from "./worktree-branch.ts";
 import { createHarnessProbe, type HarnessProbe } from "./harness-launch.ts";
 import { endsInShellPrompt } from "./surface/shell-prompt.ts";
-import { isUnsettled, LAUNCH_NO_PROMPT_TEXT, LAUNCH_UNKNOWN_TEXT, launchReplay, memoryLaunchReceipts, type LaunchAnswer, type LaunchReceiptSurface } from "./launch-receipts.ts";
+import { isUnsettled, LAUNCH_NO_PROMPT_TEXT, LAUNCH_UNKNOWN_TEXT, launchReplay, memoryLaunchReceipts, type LaunchAnswer, type LaunchReceipt, type LaunchReceiptSurface } from "./launch-receipts.ts";
 import {
   MEMBER_DEADLINE_MS,
   lookForCreated,
@@ -105,6 +112,9 @@ import {
   type LookClock,
 } from "./create-confirm.ts";
 import type { LaunchWindow } from "./launch-window.ts";
+import { SUGGESTIONS_VERSION } from "./suggestions.ts";
+import { MENTION_VERSION, mentionWire } from "./mention.ts";
+import { LAUNCH_PLACE_VERSION, parsePlacement, type LaunchPlace, type Placement, type SplitDirection } from "./launch-place.ts";
 import { signInFolder } from "./account-folder.ts";
 import { isStarterBody, launchStarter, memoryStarterReceipts, starterItems, type StarterReceiptSurface } from "./starter-launch.ts";
 import { answerPane, memoryAnswerReceipts, type AnswerReceiptSurface } from "./durable/answer.ts";
@@ -215,6 +225,7 @@ import { IMAGE_EXTS, TEXT_EXTS, TEXT_SNIFF_BYTES, uploadExt } from "./uploads.ts
 import { compareSemver, type UpdateMonitor } from "./update.ts";
 import { readStagingLog } from "./staging-log.ts";
 import {
+  awaitStartedRun,
   backVerdict,
   parseLineRequest,
   parseRollbackRequest,
@@ -300,15 +311,18 @@ import {
   type PairRequestDeps,
 } from "./pair-request.ts";
 import { LOCAL_LABEL, type LocalCredential } from "./local-secret.ts";
-import { isLocalKeyRoute, localConfigView, localSnapshotView, localTricksView, localUpdateCheckView } from "./local-key.ts";
+import { clientSnapshotBody } from "./api/pane-reach.ts";
+import { clipboardAnswer } from "./pane-clipboard.ts";
+import { clientTricksView, isLocalKeyRoute, localConfigView, localSnapshotView, localTricksView, localUpdateCheckView } from "./local-key.ts";
 import { modeForWire } from "./crew/mode.ts";
 import type { CrewRuntime } from "./crew/config.ts";
 import type { CrewLead } from "./crew/lead.ts";
 import { crewDeviceOf, crewGate, type GateLevel } from "./crew/peer-gate.ts";
+import { parseTrickReadQuery, TRICK_READ_REFUSALS, trickReadAnswer, trickReadRefusalBody, TRICKS_API_VERSION, type ClientTricksSource, type TrickReadField, type TrickReadRefusal } from "./tricks/read.ts";
 import { asksBound, TRICKS_ROUTE_RIGHTS, tricksAutoRoute, tricksCodeRoute, tricksMediaRoute, tricksOfficialRoute, tricksRemoveRoute, tricksSwitchRoute, tricksTapRoute, tricksUndoRoute, tricksValueRoute, parseSince } from "./tricks/routes.ts";
 import type { OfficialTricksSurface } from "./tricks/official-install.ts";
 import type { RepoIndexSurface } from "./tricks/repo-index.ts";
-import { placeTrickSessions } from "./tricks/panes.ts";
+import { placeTrickSessions, realAgentPanes } from "./tricks/panes.ts";
 import type { TricksSurface } from "./tricks/service.ts";
 import { TRICKS_OFF_LINE } from "../web/src/lib/tricks/schema.ts";
 import { snapshotPlan } from "./crew/merge.ts";
@@ -626,7 +640,7 @@ export function isLoopbackPeer(address: string | null | undefined): boolean {
  * `pins` (M90) is the one segment with a read and writes: a GET lists the pins of the pane's session (a read), a
  * POST `{ itemId }` pins a block and a DELETE `?pin=<id>` drops one (writes). See `bridge/pins/routes.ts`.
  */
-const PANE_ROUTE = /^\/api\/pane\/([^/]+)(?:\/(reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|answer|send|abort|clear|dequeue|action|pins|held|arrived))?$/;
+const PANE_ROUTE = /^\/api\/pane\/([^/]+)(?:\/(reply|keys|upload|close|rename|history|chat|changes|files|focus|seen|parent|answer|send|abort|clear|dequeue|action|pins|held|arrived|clipboard))?$/;
 /**
  * Pane actions that stay on the host the phone talks to: they read this host's own `accounts.toml`,
  * `retell.toml` and Claude transcripts, so they are not on the crew link's table (forward.ts).
@@ -750,6 +764,8 @@ const TRICKS_TAP_ROUTE = /^\/api\/tricks\/([^/]+)\/([^/]+)\/tap$/;
 const TRICKS_SWITCH_ROUTE = /^\/api\/tricks\/([^/]+)\/([^/]+)\/switch$/;
 /** The switch for tricks as a whole: two segments, so it never meets a trick's `<host>/<id>/switch`. */
 const TRICKS_FEATURE_ROUTE = "/api/tricks/switch";
+/** A client's read of the parts (bridge/tricks/read.ts): two segments too, so it never meets a trick's own routes. */
+const TRICKS_PARTS_ROUTE = "/api/tricks/parts";
 // Pairing by a request a paired phone approves (ADR 0139, bridge/pair-request.ts). The asking browser's
 // poll is OPEN (its poll secret, in a header, is its credential; `OPEN_API_PATTERNS`), and the approver's
 // read and answer of one request need a paired device's token (`pairApproveGateLevel`). Each id's shape
@@ -906,6 +922,10 @@ export function marksPaneSeen(req: Request, action: string | undefined): boolean
   // `seen` sets or clears the seen mark explicitly from its JSON body (`{ seen: boolean }`), so
   // the generic entry hook must not pre-stamp `noteSeen` before `{ seen: false }` runs.
   if (action === "seen") return false;
+  // A person putting a session under another one (ADR 0205) is no look at the pane, with or without the header.
+  if (action === "parent") return false;
+  // Taking a program's copy (ADR 0206) is no look at the pane either.
+  if (action === "clipboard") return false;
   if (req.headers.get(SEEN_HEADER) !== null) return true;
   // Pins are the operator's notes on a session, not a look at the pane: only the header says "seen".
   if (action === "pins") return false;
@@ -944,15 +964,18 @@ export function isPaneInput(pathname: string, method: string): boolean {
  * these the same hot spell an input buys.
  */
 const TOPOLOGY_CREATES: ReadonlySet<string> = new Set(["/api/launch", "/api/workspace", "/api/tab", "/api/worktree"]);
-/** Not topology, but the same wait: a walky talky switch set on a member shows on the phone only through the lead's sweep (M89 spec 04). */
-const SWEEP_WAITS: ReadonlySet<string> = new Set(["/api/walky/off"]);
+/**
+ * Not topology, but the same wait: a walky talky switch set on a member shows on the phone only through the lead's
+ * sweep (M89 spec 04), and so does a move (ADR 0202), which changes the order a member's rows come in.
+ */
+const SWEEP_WAITS: ReadonlySet<string> = new Set(["/api/walky/off", "/api/order"]);
 export function isTopologyWrite(pathname: string, method: string): boolean {
   if (method !== "POST") return false;
   if (TOPOLOGY_CREATES.has(pathname)) return true;
   if (TAB_ACTION_ROUTE.test(pathname)) return true;
   if (SWEEP_WAITS.has(pathname)) return true;
   const action = pathname.match(PANE_ROUTE)?.[2];
-  return action === "close" || action === "rename" || action === "seen";
+  return action === "close" || action === "rename" || action === "seen" || action === "parent";
 }
 
 /**
@@ -1081,6 +1104,9 @@ export function muxConfigBody(mux: MuxPublication): MuxConfig {
   // Unconditional, unlike the mark: every adapter answers this, and it is the whole point of the
   // field that the phone can tell "this bridge says push" from "this bridge is too old to say".
   wire.topologyLatency = decl.topologyLatency;
+  // Unconditional too: an empty list is the answer "this multiplexer reports no pane signal", and an
+  // absent key means a bridge too old to say, which the phone reads the same way (bridge/mux/pane-signals.ts).
+  wire.paneSignals = [...decl.paneSignals];
   return wire;
 }
 
@@ -1328,6 +1354,44 @@ export function bridgeConfigBody(opts: {
   redact?: boolean;
   /** The API number (M102 spec 14). Optional for the reason `upload` is; the real handler passes it. */
   apiVersion?: number;
+  /**
+   * The `place` grammar this host's `POST /api/launch` reads (M110, `LAUNCH_PLACE_VERSION`). On a
+   * `?host=<member>` answer, what that member announced in its last hello, and omitted when it announced
+   * none. Optional for the reason `upload` is; the real handler passes it.
+   */
+  launchPlace?: number;
+  /**
+   * The suggested-prompts contract number of this host (ADR 0200, `SUGGESTIONS_VERSION`): its panes may carry
+   * `suggestions`. On a `?host=<member>` answer, what that member announced in its last hello, capped at the
+   * lead's own, and omitted when it announced none. Optional for the reason `upload` is.
+   */
+  suggestions?: number;
+  /**
+   * The file-mention contract number of this host (ADR 0203, `MENTION_VERSION`): its panes may carry `mention`
+   * and its pane Files listing `cwdDir`. On a `?host=<member>` answer, by the rule `suggestions` follows.
+   */
+  mention?: number;
+  /**
+   * The seen route's number this host reads (ADR 0201, `bridge/pane-seen.ts`). On a `?host=<member>` answer, the
+   * lower of what that member announced and this lead's own; omitted when it announced none. Optional for the
+   * reason `upload` is; the real handler passes it.
+   */
+  paneSeen?: number;
+  /**
+   * The order route's number this host reads (ADR 0202, `bridge/order-store.ts`), per host as {@link launchPlace}
+   * is. Optional for the reason `upload` is; the real handler passes it.
+   */
+  order?: number;
+  /**
+   * The relation contract's number this host serves (ADR 0204, `bridge/pane-relation.ts`), per host as
+   * {@link launchPlace} is. Optional for the reason `upload` is; the real handler passes it.
+   */
+  paneRelation?: number;
+  /**
+   * The number of a client's tricks read this machine serves (`TRICKS_API_VERSION`, bridge/tricks/read.ts). Never
+   * on a `?host=<member>` answer: a member's tricks are not read through its lead. Optional for the reason `upload` is.
+   */
+  tricks?: number;
 }): BridgeConfig {
   const mode = modeForWire(opts.mode);
   const mine = opts.operatorCommands ?? [];
@@ -1371,7 +1435,40 @@ export function bridgeConfigBody(opts: {
   if (opts.redact !== undefined) wire.redact = opts.redact;
   // Appended last and omit-when-absent: no key is an older bridge, which the phone reads as no word at all.
   if (opts.apiVersion !== undefined) wire.apiVersion = opts.apiVersion;
+  // Appended last and omit-when-absent: no key is an older bridge, or a member that announced no grammar,
+  // and both read as "a launch here takes no `place`".
+  if (opts.launchPlace !== undefined) wire.launchPlace = opts.launchPlace;
+  // Appended last and omit-when-absent: no key is an older bridge, or a member that announced none, and both
+  // read as "this host's panes carry no `suggestions`".
+  if (opts.suggestions !== undefined) wire.suggestions = opts.suggestions;
+  // Appended last and omit-when-absent, by the same reading: no key means "this host's panes carry no `mention`".
+  if (opts.mention !== undefined) wire.mention = opts.mention;
+  // Appended last and omit-when-absent: no key is an older bridge or member, which has no seen route, and the
+  // phone hides its "Mark seen" row from that, never from a failed tap.
+  if (opts.paneSeen !== undefined) wire.paneSeen = opts.paneSeen;
+  // Appended last and omit-when-absent: no key is an older bridge or member, whose rows a client cannot move,
+  // so it draws no Move entry and no drag there.
+  if (opts.order !== undefined) wire.order = opts.order;
+  // Appended last and omit-when-absent: no key is an older bridge or member, whose rows a client draws flat.
+  if (opts.paneRelation !== undefined) wire.paneRelation = opts.paneRelation;
+  // Appended last and omit-when-absent: no key means this machine serves no tricks read, which a client reads as no tricks.
+  if (opts.tricks !== undefined) wire.tricks = opts.tricks;
   return wire;
+}
+
+/** A member's file-mention number as the lead publishes it: the lower of the member's and the lead's own, or none. */
+export function memberMentionVersion(announced: number | null): number | undefined {
+  return announced === null ? undefined : Math.min(announced, MENTION_VERSION);
+}
+
+/** A member's suggested-prompts number as the lead publishes it: the lower of the member's and the lead's own, or none. */
+export function memberSuggestions(announced: number | null): number | undefined {
+  return announced === null ? undefined : Math.min(announced, SUGGESTIONS_VERSION);
+}
+
+/** A member's `launchPlace` as the lead publishes it: the lower of the member's and the lead's own, or none. */
+export function memberLaunchPlace(announced: number | null): number | undefined {
+  return announced === null ? undefined : Math.min(announced, LAUNCH_PLACE_VERSION);
 }
 
 /**
@@ -1387,11 +1484,22 @@ export interface UpdateActionDeps {
   /** Whether the updater's lock is held by a process that is still alive (spec 04's lock). */
   lockHeld: () => boolean;
   /**
+   * Another instance of this install holding the per-install lock, as the sentence the phone shows
+   * (`installLockSentence`), or null. Absent on a bridge with no such reader.
+   */
+  lockHolder?: () => string | null;
+  /**
    * Start `collie update`, detached from this process. Never awaits the update itself. It may await
    * the LAUNCH decision (the bridge asks the service manager, patiently, before it picks a tier), and
    * it may refuse with a code of its own (`refusal`) when no tier is safe (`updateLaunchRefusal`).
    */
   start: (a: { major: boolean; runId: string }) => UpdateStartResult | Promise<UpdateStartResult>;
+  /**
+   * How long the start's answer waits for the record of the run it began (`awaitStartedRun`), in ms.
+   * Absent: no wait, one read after the start. A heal ("nothing to take", the bridge restarted onto the
+   * files) writes its record at once, and the answer then names it (R4).
+   */
+  startedRunWaitMs?: number;
   /**
    * Mint an opaque run id (M16/04). A seam because the source of randomness is index.ts's, exactly
    * as the two spawns above are — and because a test must be able to pin the id it asserts on.
@@ -1438,7 +1546,7 @@ export function startServer(opts: {
    * The local door (ADR 0181): the instance's name for the door's health read, and where the bridge hands
    * the door its handler once the routes exist. Absent: no door is wired (a test's server, `COLLIE_DOOR=off`).
    */
-  door?: { readonly instance: string | null; ready(handler: DoorHandler): void };
+  door?: { readonly instance: string; ready(handler: DoorHandler): void };
   registry: SessionRegistry;
   push: Push;
   snooze: Snooze;
@@ -1469,6 +1577,19 @@ export function startServer(opts: {
   version: string;
   audit: AuditLog;
   activity: ActivityLedger;
+  /**
+   * Collie's own order of the rows (ADR 0202, `order.json`). Absent (a test harness): no `order` in
+   * `/api/config` and no `POST /api/order`, as on a 1.31 bridge. index.ts always passes it, and gives each
+   * session's state engine the same store to apply.
+   */
+  order?: OrderStore;
+  /**
+   * A person's choice of a pane's parent (ADR 0205, `pane-parents.json`). Absent (a test harness): no
+   * `POST /api/pane/<id>/parent` (`relation.unavailable`), and `paneRelation` is `1` in `/api/config` and the
+   * crew hello, as on a 1.32 bridge before ADR 0205. index.ts always passes it, and gives each session's state
+   * engine the same store to read.
+   */
+  parents?: PaneParentStore;
   /** Resolved once at startup in index.ts, before anything is wired. Solo is `SOLO_RUNTIME`. */
   crew: CrewRuntime;
   /**
@@ -2275,7 +2396,7 @@ export function startServer(opts: {
       // The title is the one string here a program in the pane writes, so it is masked like the
       // mirror (bridge/redact.ts) before it reaches the phone and the phone's cache.
       const titled = cfg.redact ? maskTerminalTitle(p) : p;
-      const withTimes = a ? { ...titled, ...paneActivityFields(a) } : titled;
+      const withTimes = withPaneActivity(titled, a);
       const key = p.agentSession?.value;
       const reading = key === undefined ? undefined : cache?.get(key);
       const read = reading === undefined ? withTimes : { ...withTimes, cache: reading };
@@ -2359,12 +2480,16 @@ export function startServer(opts: {
       // key and is not revoked. The phone draws its Stop button from this word, never from a harness name.
       // Only a `true` rides; absent reads as "no Stop here".
       const stoppable = surface !== undefined && from.driver === undefined && from.surface?.canStopOf(wire.paneId) === true ? { ...surfaced, canStop: true as const } : surfaced;
+      // ADR 0203: a pane read under a profile that names a file mention carries its form, so a client offers
+      // files from the harness's own word, never from a harness name. Absent reads as "offer no files here".
+      const mentionBlock = surface !== undefined && from.driver === undefined ? (from.surface?.mentionOf(wire.paneId) ?? null) : null;
+      const mentioned = mentionBlock === null ? stoppable : { ...stoppable, mention: mentionWire(mentionBlock) };
       // A hook-held permission (M56 spec 12) carries its note: the tool, the input shown, the state.
       // The input is a command line, so it takes the mirror's mask like the ask's labels do. A program
       // pane (M56 spec 14) takes its asks from its driver, so it never carries a hold.
       const note = surface === undefined || from.driver !== undefined ? null : (from.hold?.(wire.paneId) ?? null);
       // The option labels are screen text too. The hash stays: the hold card's tap carries it.
-      const withHold = note === null ? stoppable : { ...stoppable, hold: cfg.redact ? { ...note, input: redactText(note.input), options: note.options.map(redactText) } : note };
+      const withHold = note === null ? mentioned : { ...mentioned, hold: cfg.redact ? { ...note, input: redactText(note.input), options: note.options.map(redactText) } : note };
       if (from.send === undefined && from.driver === undefined) return withHold;
       // The pane's held sends (M56 spec 15), only when there is one; the text takes the mirror's mask.
       // A held send is the send queue's, a hold is a permission's (spec 12): both may stand at once.
@@ -2416,17 +2541,27 @@ export function startServer(opts: {
       tabs,
       // A label is display-only: `name` stays the identity the phone sends back as `?session=`.
       // A pane that stopped on an error counts as needing you until it is seen, the phone's own rule.
-      sessions: withSessionLabels(
-        registry.list((session, pane) => {
-          const a = activity.get(session, pane.paneId);
-          return a !== undefined && a.activeAt > a.seenAt;
-        }),
-        sessionLabels.labelOf,
+      // In the person's own order (ADR 0202), when they moved one; else primary first, then by name.
+      sessions: orderedGroups(
+        withSessionLabels(
+          registry.list((session, pane) => {
+            const a = activity.get(session, pane.paneId);
+            return a !== undefined && (a.activeAt > a.seenAt || (a.bellAt ?? 0) > a.seenAt);
+          }),
+          sessionLabels.labelOf,
+        ),
+        opts.order?.groups(),
       ),
       notifications: { snoozedUntil: snooze.until() },
       update: updateStatusWithPeers(),
       ts: Date.now(),
     };
+    // Parents and children (ADR 0204): the one resolver over every pane of this answer, so a tag that
+    // names a parent in another session of a widened body joins it too. Each engine already resolved its
+    // own session; this is the same rule over the wider answer, and a no-op on a herd with no claim.
+    const [relAgents, relShells] = resolveRelations([body.agents, body.shellPanes]);
+    body.agents = relAgents ?? body.agents;
+    body.shellPanes = relShells ?? body.shellPanes;
     // Only report device state when the feature is on, so an off deployment sends nothing new.
     if (device !== null) body.device = device;
     // Only while the mux is down for a cause the phone words (a refused token), like `device`.
@@ -2506,6 +2641,91 @@ export function startServer(opts: {
    * spellings of "the primary session, or 404" would be two chances to disagree about what `?session=`
    * means, and §5 says a peer resolves it with today's exact semantics.
    */
+  /**
+   * THE RECEIPTS OF A MOVE (ADR 0202, X3: once per request id). A move names a `requestId`; the first answer
+   * is kept for ten minutes and answers a retry with the same id and the same request without moving again.
+   * The same id with another request is `409 order.id_reused`. One list per caller (the token's id, the
+   * paired device's id, else the device name; an owner token's call also passes the owner client's own store first, bridge/owner-client.ts). In
+   * memory: a restart forgets them, and a retry after it moves to the same place again, which changes nothing.
+   */
+  // The one predicate: this machine announces `order` (in `/api/config` and in the crew hello) exactly when the route can serve it.
+  const orderServed = opts.order !== undefined;
+  const orderAnswer = (result: OrderResult): Response => json(result.body, null, result.status);
+  const orderReceipts = new DoorKeyReceipts(Date.now, KEY_RECEIPT_MAX, () => orderAnswer(orderRefusal("order.id_reused")));
+  // One lane for every move of this bridge: one at a time, each over the order the moves before it left.
+  const orderLane = new OrderLane();
+  // The list a caller's receipts live in: the token's id for a client token, the pairing's id for a paired device, else the
+  // device name the audit line records. Two callers never share a list, so two clients that count their request ids from 1
+  // never meet `409 order.id_reused` for each other's ids.
+  const orderCallerKey = (req: Request, device: string | null): string => {
+    const client = clientOf(req, pairingGate);
+    if (client !== null) return `order:ct:${client.id}`;
+    const paired = pairedDeviceId(req, pairingGate);
+    if (paired !== null) return `order:dev:${paired}`;
+    return `order:device:${device ?? ""}`;
+  };
+  const orderRoute = async (rt: SessionRuntime, req: Request, url: URL, caller: RouteCaller): Promise<Response> => {
+    const store = opts.order;
+    // A bridge built without a store (a test harness) has no order: its own code, and `/api/config` and the crew hello omit `order`.
+    if (store === undefined) return orderAnswer(orderRefusal("order.unavailable"));
+    const raw = await req.text();
+    const parsed = parseOrderBody(parseJson(raw));
+    if ("status" in parsed) return orderAnswer(parsed);
+    const device = caller.device();
+    return orderReceipts.once({ uid: orderCallerKey(req, device), paneId: rt.name, id: parsed.requestId, body: `${url.search}\n${raw}` }, async () => {
+      const result = await orderMove(parsed, {
+        session: rt.name,
+        rows: () => rt.engine.current(),
+        groups: () => orderedGroups(registry.list(() => false), store.groups()).map((one) => one.name),
+        mux: rt.herdr,
+        store,
+        lane: orderLane,
+        poke: () => rt.engine.pokeNow(),
+        placeNow: () => rt.engine.applyOrderNow(),
+        audit: (detail) => caller.audit.record({ action: "order.move", session: rt.name, device, detail: { ...detail } }),
+      });
+      return orderAnswer(result);
+    });
+  };
+
+  /**
+   * A PERSON'S PARENT CHOICE (ADR 0205, bridge/pane-parent-route.ts), once per request id like a move: the first
+   * 2xx answer is kept for ten minutes per caller (the same caller key as a move, in its own list), and the same
+   * id with another request is `409 relation.id_reused`. One lane for every choice of this bridge.
+   */
+  // The one predicate: this machine announces `paneRelation: 2` exactly when the route can serve it.
+  const parentsServed = opts.parents !== undefined;
+  const parentAnswer = (result: ParentResult): Response => json(result.body, null, result.status);
+  const parentReceipts = new DoorKeyReceipts(Date.now, KEY_RECEIPT_MAX, () => parentAnswer(parentRefusal("relation.id_reused")));
+  const parentLane = new ParentLane();
+  const parentRoute = async (rt: SessionRuntime, paneId: string, req: Request, url: URL, auditLog: AuditLog, device: string | null): Promise<Response> => {
+    const store = opts.parents;
+    if (store === undefined) return parentAnswer(parentRefusal("relation.unavailable"));
+    const raw = await req.text();
+    const parsed = parseParentBody(parseJson(raw));
+    if ("status" in parsed) return parentAnswer(parsed);
+    // The caller's own list, as a move's, under its own name: a move and a parent choice never share an id space.
+    const uid = `parent:${orderCallerKey(req, device)}`;
+    return parentReceipts.once({ uid, paneId: `${rt.name}\u0000${paneId}`, id: parsed.requestId, body: `${url.pathname}${url.search}\n${raw}` }, async () => {
+      const result = await setParent(paneId, parsed, {
+        session: rt.name,
+        rows: () => rt.engine.current(),
+        elsewhere: (id) =>
+          registry.all().some((other) => {
+            if (other.name === rt.name) return false;
+            const now = other.engine.current();
+            return [...now.agents, ...now.shellPanes].some((p) => p.paneId === id);
+          }),
+        store,
+        lane: parentLane,
+        applyNow: () => rt.engine.applyRelationsNow(),
+        poke: () => rt.engine.pokeNow(),
+        audit: (detail) => auditLog.record({ action: "pane.parent", session: rt.name, device, paneId: detail.paneId, detail: { parent: detail.parent, outcome: detail.outcome, stored: detail.stored } }),
+      });
+      return parentAnswer(result);
+    });
+  };
+
   const localRuntime = (session: string | undefined, acceptEncoding: string | null): SessionRuntime | Response =>
     registry.get(session) ??
     jsonError(apiError("session.unknown", { session: session ?? "" }), 404, acceptEncoding);
@@ -2966,6 +3186,15 @@ export function startServer(opts: {
         accounts: opts.accounts,
       });
     }
+    // ── The order of the rows (ADR 0202): move a group, a space, a tab or a pane in its list ──
+    if (pathname === "/api/order" && req.method === "POST") {
+      const denied = caller.gate("write");
+      if (denied) return denied;
+      const rt = await caller.resolve();
+      if (rt instanceof Response) return rt;
+      return orderRoute(rt, req, url, caller);
+    }
+
     // ── Tab actions: rename (set its label) / close (kill it + every pane in it) ──
     const tabMatch = pathname.match(TAB_ACTION_ROUTE);
     if (tabMatch && req.method === "POST") {
@@ -3057,7 +3286,12 @@ export function startServer(opts: {
       // peer's own ledger — which is what makes "seen" one shared fact (.adr/0003) rather than two
       // machines' guesses, and why the `x-collie-seen` header is forwarded verbatim.
       const routed = isRead ? req.method === "GET" : req.method === "POST" || (action === "pins" && req.method === "DELETE");
-      if (routed && marksPaneSeen(req, action)) activity.noteSeen(session, paneId);
+      // A read marks a pane seen, except one a person marked unseen by hand: only a write clears that mark
+      // (activity.ts `noteLooked`, ADR 0201), so a client that reads its focused pane on every poll keeps it.
+      if (routed && marksPaneSeen(req, action)) {
+        if (isRead) activity.noteLooked(session, paneId);
+        else activity.noteSeen(session, paneId);
+      }
       // A pane request means a phone is looking at this collie — the second of the two routes that
       // stamp attention (state-engine.ts § noteAttention). It is stamped HERE rather than at the
       // browser's dispatch so that a pane the lead FORWARDED to a peer counts on the peer, where
@@ -3151,6 +3385,21 @@ export function startServer(opts: {
       if (action === "rename" && req.method === "POST") return renamePane(herdr, rt.engine, paneId, req, audit_, device, session);
       if (action === "focus" && req.method === "POST") return focusPane(herdr, rt.engine, paneId, req, audit_, device, session);
       if (action === "seen" && req.method === "POST") return seenPane(activity, rt.engine, paneId, req, audit_, device, session);
+      // The text of a program's copy (ADR 0206): a write-gated device only, cleaned and masked as the screen is.
+      if (action === "clipboard" && req.method === "POST") {
+        let body: JsonValue | undefined;
+        try {
+          // SAFETY: `Request.json()` output IS a JsonValue by construction; `clipboardAnswer` checks the one field.
+          body = (await req.json()) as JsonValue;
+        } catch {
+          body = undefined;
+        }
+        const answer = clipboardAnswer({ signals: rt.signals, audit: audit_, redact: cfg.redact }, { paneId, session, device, body });
+        if (answer.status === 403) return text(answer.refusal, answer.status);
+        return json(answer.body, req.headers.get("accept-encoding"), answer.status);
+      }
+      // A person puts this session under another one, or out again (ADR 0205): the gate of a move, ids only.
+      if (action === "parent" && req.method === "POST") return parentRoute(rt, paneId, req, url, audit_, device);
       // An answer to an ask, by id, from a person's tap (ADR 0100). The receipt is written before
       // the answer leaves; on a crew it lives on the member that owns the pane.
       if (action === "answer" && req.method === "POST") {
@@ -3302,6 +3551,10 @@ export function startServer(opts: {
     sessions: () => registry.cards(),
     // M56 spec 09: the Surface reader version, on a build that computes a Surface.
     surfaceVersion: cfg.sendProtocol || cfg.surfaceShadow ? SURFACE_VERSION : undefined,
+    // ADR 0202: the same predicate as `/api/config`'s `order`.
+    orderServed,
+    // ADR 0205: the same predicate as `/api/config`'s `paneRelation: 2`.
+    parentsServed,
     dispatch: async (req, url, from, client) => {
       const session = url.searchParams.get("session") ?? undefined;
       const device = crewDeviceOf(req);
@@ -3924,14 +4177,22 @@ export function startServer(opts: {
         // titles are already masked, and the mask leaves a masked title as it is.
         // The merge does not carry a member's `hillRev` yet: the hill is not merged across the crew (M96),
         // and a member refuses posts (`not_on_lead`). The revision below is this bridge's own store.
-        const merged = crewLead ? crewLead.merge(body, plan) : body;
+        // The raw relation claims ride the crew wire only (ADR 0204): stripped here, after the merge resolved them.
+        const merged = withoutRelationClaims(crewLead ? crewLead.merge(body, plan) : body);
         const out = crewLead && cfg.redact ? maskSnapshotTitles(merged) : merged;
         // The bridge's own local key gets the CLI's fields and no screen or message text (bridge/local-key.ts).
         if (isLocalRequest(req, pairingGate) || clientLocalView(req, pathname, pairingGate)) {
           return withBuildHeader(json(localSnapshotView(parseJsonObject(JSON.stringify(out)) ?? {}), req.headers.get("accept-encoding")), await buildId());
         }
+        // The pane fields no client reads at any level (bridge/api/pane-reach.ts, ADR 0206) go out only to a request
+        // that is POSITIVELY a paired device: the label the pairing gate names for its token (`pairedLabel`, the
+        // same function the device-level routes credit by). Every other caller, a client token at `read` or above,
+        // the local door, a caller nobody can name, gets the body less those fields.
         // The agent views' revision rides beside the hill's (or its off switch), this bridge's own, lead-local as the hill.
-        return withBuildHeader(json(withTrickViewsRev(withHill(out, hill), views?.rev()), req.headers.get("accept-encoding")), await buildId());
+        const full = withTrickViewsRev(withHill(out, hill), views?.rev());
+        const deviceOnly = pairedLabel(req, pairingGate) !== null;
+        const shown = deviceOnly ? full : clientSnapshotBody(parseJsonObject(JSON.stringify(full)) ?? {});
+        return withBuildHeader(json(shown, req.headers.get("accept-encoding")), await buildId());
       }
 
       // ── Surface shadow mode's debug route (M56 spec 04) ──────────────────
@@ -3963,8 +4224,33 @@ export function startServer(opts: {
         const forCli = isLocalRequest(req, pairingGate);
         const reply = await tricks.reply(parseSince(url.searchParams.get("since")), { bound: asksBound(url.searchParams), forCli });
         // The local key gets each trick's row and the PATH, and no part, About or rule (bridge/local-key.ts).
-        if (forCli || clientLocalView(req, pathname, pairingGate)) return json(localTricksView(parseJsonObject(JSON.stringify(reply)) ?? {}), req.headers.get("accept-encoding"));
+        if (forCli) return json(localTricksView(parseJsonObject(JSON.stringify(reply)) ?? {}), req.headers.get("accept-encoding"));
+        // A client token, at every level, gets the same rows without the error line, which is program text.
+        if (clientLocalView(req, pathname, pairingGate)) return json(clientTricksView(parseJsonObject(JSON.stringify(reply)) ?? {}), req.headers.get("accept-encoding"));
         return json(reply, req.headers.get("accept-encoding"));
+      }
+      // A client's read of the parts (bridge/tricks/read.ts): a token at `read` and above (the rights table), a
+      // paired device too. This machine's only: `?host=` is refused, never forwarded. No refusal names a trick,
+      // a part or the token, and the one log line (a failed read) names none. A look counts only when the client says so.
+      if (pathname === TRICKS_PARTS_ROUTE && req.method === "GET") {
+        const denied = guard(req, cfg, TRICKS_ROUTE_RIGHTS.clientRead, pairingGate);
+        if (denied) return denied;
+        const parsed = parseTrickReadQuery(url.searchParams);
+        if (!parsed.ok) return trickReadRefusal(parsed.refusal.code, parsed.refusal.code === "trick.bad_query" ? parsed.refusal.field : undefined);
+        const read = clientTricksRead(opts.tricks);
+        if (read === undefined) return trickReadRefusal("trick.unavailable");
+        let answer: ReturnType<typeof trickReadAnswer>;
+        try {
+          answer = trickReadAnswer(await read(), parsed.query, Date.now());
+        } catch {
+          // A read or a copy that failed is a 500 with its code, never an `ok` answer of nothing. The line
+          // names no trick, part or token.
+          console.warn("[tricks] a client's tricks read failed");
+          return trickReadRefusal("trick.read_failed");
+        }
+        // A look only for a read that came back whole: a failed read counts none.
+        if (parsed.query.looks) opts.tricks?.noteWatched();
+        return json(answer, req.headers.get("accept-encoding"));
       }
       // The official list: the read is gated like the list, the add and the update like the switch,
       // since they bring code onto the machine. Only a paired phone with the write right gets past the
@@ -4680,6 +4966,23 @@ export function startServer(opts: {
             // switch is on, so the lead's value is what decides what reaches this phone, and the
             // member's own is not something the lead has been told.
             redact: scoped === undefined || scoped.kind === "local" ? cfg.redact : undefined,
+            // M110: the `place` grammar the launch route of THIS host reads. A member's is what its last hello
+            // announced, capped at this lead's own (the lead parses the body before it forwards, so it never
+            // offers a shape it cannot read), and omitted when it announced none.
+            launchPlace: scoped?.kind === "peer" ? memberLaunchPlace(crewLead?.launchPlaceFor(scoped.link.memberId) ?? null) : LAUNCH_PLACE_VERSION,
+            // ADR 0200: the suggested-prompts number of THIS host, by the rule the line above follows.
+            suggestions: scoped?.kind === "peer" ? memberSuggestions(crewLead?.suggestionsFor(scoped.link.memberId) ?? null) : SUGGESTIONS_VERSION,
+            // ADR 0203: the file-mention number of THIS host, by the same rule.
+            mention: scoped?.kind === "peer" ? memberMentionVersion(crewLead?.mentionFor(scoped.link.memberId) ?? null) : MENTION_VERSION,
+            // ADR 0201: the seen route's number of THIS host, per host exactly as `launchPlace` is.
+            paneSeen: scoped?.kind === "peer" ? memberPaneSeen(crewLead?.paneSeenFor(scoped.link.memberId) ?? null) : PANE_SEEN_VERSION,
+            // ADR 0202: the order route's number of THIS host, per host the same way. None without a store.
+            order: scoped?.kind === "peer" ? memberOrder(crewLead?.orderFor(scoped.link.memberId) ?? null) : orderServed ? ORDER_VERSION : undefined,
+            // ADR 0204: the relation contract's number of THIS host, per host the same way.
+            paneRelation: scoped?.kind === "peer" ? memberPaneRelation(crewLead?.paneRelationFor(scoped.link.memberId) ?? null) : paneRelationServed(parentsServed),
+            // The tricks read of THIS machine (bridge/tricks/read.ts): never for a member, whose tricks are not read
+            // through the lead, and never through the local door, which does not serve the read.
+            tricks: scoped?.kind !== "peer" && doorCallerOf(req) === null && clientTricksRead(opts.tricks) !== undefined ? TRICKS_API_VERSION : undefined,
           }),
           req.headers.get("accept-encoding"),
         );
@@ -5058,6 +5361,7 @@ export function startServer(opts: {
           majorAvailable: status.majorAvailable,
           run: status.run ?? null,
           lockHeld: action.lockHeld(),
+          lockHolder: action.lockHolder?.() ?? null,
           preflight: report,
           // The one gate a green preflight cannot express: a package manager owns this folder, so there is
           // nothing here Collie may replace (ADR 0035).
@@ -5121,8 +5425,14 @@ export function startServer(opts: {
         // it is the LAST run's, and the new run writes its own a beat later. `runId` is how the phone
         // tells the two apart: it names the run this confirm began (2026-09-26, the 1.13.3 update that
         // showed "Update finished" at 0:00 with the old versions).
+        // The run this confirm began, when its record is already there (a heal writes one at once, R4):
+        // the answer names it, so the screen follows that run. Else the record `status` read before.
+        const begun = await awaitStartedRun(() => updateMonitor.status().run ?? null, runId, {
+          waitMs: action.startedRunWaitMs ?? 0,
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        });
         return json(
-          { ok: true, to: verdict.to, major: verdict.major, run: status.run ?? null, runId },
+          { ok: true, to: verdict.to, major: verdict.major, run: begun ?? status.run ?? null, runId },
           req.headers.get("accept-encoding"),
           202,
         );
@@ -5159,6 +5469,7 @@ export function startServer(opts: {
         const verdict = rollbackVerdict(parsed, {
           run: status.run ?? null,
           lockHeld: action.lockHeld(),
+          lockHolder: action.lockHolder?.() ?? null,
           preflight: report,
           installKind: status.installKind,
           crewRunOpen: opts.crewLead?.updateRunOpen() ?? false,
@@ -5225,6 +5536,7 @@ export function startServer(opts: {
         const verdict = backVerdict(parsed, {
           run: status.run ?? null,
           lockHeld: action.lockHeld(),
+          lockHolder: action.lockHolder?.() ?? null,
           preflight: report,
           installKind: status.installKind,
           crewRunOpen: opts.crewLead?.updateRunOpen() ?? false,
@@ -5804,7 +6116,7 @@ export function startServer(opts: {
       if (denied) return denied;
       const body: DoorHealthBody = {
         ...healthBody(opts.version, crew.mode, opts.surfaceTotals?.() ?? null),
-        instance: opts.door?.instance ?? null,
+        instance: opts.door?.instance ?? DEFAULT_INSTANCE,
         port: cfg.port,
         bind: cfg.host,
         pid: process.pid,
@@ -6037,7 +6349,19 @@ export async function readPane(
     const purpose: MuxReadPurpose = url.searchParams.get(PANE_READ_PURPOSE_PARAM) === "older" ? "older" : "poll";
     const wantLogical = url.searchParams.get(PANE_READ_LOGICAL_PARAM) === "1";
     const read = await herdr.readGrid(paneId, recentRead(lines, hint, purpose));
-    if (!read.ok) return text(`${herdr.mux} read failed: ${read.detail}`, 502);
+    if (!read.ok) {
+      // A pane with no screen (a durable agent's conversation) is not a failed read: the request asks
+      // for a thing this pane does not have. A client reads the 409 and its code, and the 502 stays
+      // for a read that failed.
+      if (read.reason === "unsupported") {
+        return json(
+          { ok: false, ...apiError("pane.no_screen", { capability: "paneGrid" }) } satisfies ActionResponse,
+          req.headers.get("accept-encoding"),
+          409,
+        );
+      }
+      return text(`${herdr.mux} read failed: ${read.detail}`, 502);
+    }
     // A URL the pane's column edge cut in two is the one thing the mirror cannot repair on its own,
     // and the repair needs the same rows with soft wraps undone. Ask for them when the grid shows
     // such a URL, or when a narrow client explicitly opted in (`?logical=1`) — this is a second
@@ -6962,7 +7286,22 @@ export async function paneFiles(
   if (root === null) return json({ ...subject, available: false, reason: "no-folder" } satisfies PaneFilesResponse, accept);
   const answer = await serveFiles({ root, home, privateFolders }, filesQuery(url));
   if (answer === UNKNOWN_PATH) return unknownPath();
-  return json({ ...subject, ...maskFileBody(answer, redact) } satisfies PaneFilesResponse, accept);
+  // ADR 0203: a folder listing says where the pane's own folder sits under the root, so a client starts a
+  // file list there without working out the path. Asked of the disk only when the strings disagree.
+  const listed = answer.available && "entries" in answer ? { ...answer, cwdDir: await paneCwdDir(root, pane.cwd) } : answer;
+  return json({ ...subject, ...maskFileBody(listed, redact) } satisfies PaneFilesResponse, accept);
+}
+
+/**
+ * The pane's folder under its Files root (ADR 0203), `""` at the root, or null when it is outside. The string
+ * rule first ({@link cwdUnderRoot}); two spellings of one folder that differ by a symlink are asked of the disk,
+ * as {@link paneWorkspaceRoot} does before it discards a root.
+ */
+async function paneCwdDir(root: string, cwd: string): Promise<string | null> {
+  const plain = cwdUnderRoot(root, cwd);
+  if (plain !== null) return plain;
+  const [realCwd, realRoot] = await Promise.all([realpath(cwd).catch(() => null), realpath(root).catch(() => null)]);
+  return realCwd === null || realRoot === null ? null : cwdUnderRoot(realRoot, realCwd);
 }
 
 /** GET /api/workspace/:id/files — the same, asked by workspace; no pane, so no fallback (ADR 0083). */
@@ -8174,6 +8513,69 @@ export async function retellPane(
   );
 }
 
+/** Attach ledger activity timestamps and optional `manualUnseen` flag at serialise time. */
+export function withPaneActivity(pane: AgentView, entry: PaneActivity | undefined): AgentView {
+  if (!entry) return pane;
+  const next: AgentView = { ...pane, lastActiveAt: entry.activeAt, lastSeenAt: entry.seenAt };
+  // The newest bell no attached terminal had in front (ADR 0206); newer than `lastSeenAt` reads unseen.
+  if (entry.bellAt !== undefined) next.lastBellAt = entry.bellAt;
+  if (entry.unreadAt !== undefined && entry.activeAt > entry.seenAt) next.manualUnseen = true;
+  return next;
+}
+
+/**
+ * The answer of `POST /api/pane/:id/seen` (ADR 0201): the state the pane has now, and whether this call
+ * changed it. `requestId` is echoed when the caller named one. The route SETS A VALUE: a repeat leaves the
+ * same state, so it needs no once-per-id store and a client token's call may omit the id (bridge/owner-client.ts
+ * leaves it out of ONCE_PATHS on purpose).
+ */
+export interface SeenAnswer {
+  ok: true;
+  seen: boolean;
+  changed: boolean;
+  requestId?: string;
+}
+
+/** A refusal of the seen route: the real status of {@link SEEN_STATUS} and the body `{ ok: false, code, error }`. */
+function seenRefusal(code: SeenStatusCode, acceptEncoding: string | null): Response {
+  return json({ ok: false, ...apiError(code) } satisfies ActionResponse, acceptEncoding, SEEN_STATUS[code]);
+}
+
+export async function seenPane(
+  activity: Pick<ActivityLedger, "setSeen">,
+  engine: Pick<StateEngine, "current" | "pokeNow">,
+  paneId: string,
+  req: Request,
+  audit: Pick<AuditLog, "record">,
+  device: string | null,
+  session: string,
+): Promise<Response> {
+  const ae = req.headers.get("accept-encoding");
+  let body: JsonValue;
+  try {
+    // SAFETY: `Request.json()` output IS a JsonValue by construction; `seen` is checked below.
+    body = (await req.json()) as JsonValue;
+  } catch {
+    return seenRefusal("seen.bad_body", ae);
+  }
+  const fields = asJsonRecord(body) ?? {};
+  if (typeof fields.seen !== "boolean") return seenRefusal("seen.bad_body", ae);
+  const now = engine.current();
+  const pane = realAgentPanes(now.agents).find((p) => p.paneId === paneId);
+  // A shell or a trick's page is a row of this machine that never has a seen mark: a code of its own, so a
+  // client stops offering the mark there instead of reading the list again for a session that is gone.
+  const known = pane !== undefined || [...now.agents, ...now.shellPanes].some((p) => p.paneId === paneId);
+  if (!known) return seenRefusal("seen.not_found", ae);
+  if (pane === undefined || pane.kind === "shell") return seenRefusal("seen.not_agent", ae);
+  if (pane.status !== "done" && pane.status !== "idle") return seenRefusal("seen.not_settled", ae);
+  const changed = activity.setSeen(session, paneId, fields.seen);
+  audit.record({ action: "pane.seen", paneId, session, device, detail: { seen: fields.seen } });
+  engine.pokeNow();
+  const requestId = typeof fields.requestId === "string" && REQUEST_ID.test(fields.requestId) ? fields.requestId : undefined;
+  const answer: SeenAnswer = requestId === undefined ? { ok: true, seen: fields.seen, changed } : { ok: true, seen: fields.seen, changed, requestId };
+  return json(answer, ae);
+}
+
 // Set or clear a pane's label. Structural metadata op — strictly less powerful than the text/keys
 // injection the bridge already allows, so it stays within the existing remote-shell threat model.
 // The body's `label` must be a string or null; a blank string clears (so a user can wipe a label by
@@ -8211,50 +8613,6 @@ export async function renamePane(
   const tabRenamed = label !== null && (await renameSoleTab(herdr, engine, paneId, label));
   audit.record({ action: "pane.rename", paneId, session, device, detail: { label, tabRenamed } });
   await settleTopology(herdr, engine);
-  return json({ ok: true } satisfies ActionResponse, ae);
-}
-
-/** Wire timestamps derived from a pane's activity entry, tagging manual unseen marks without changing natural ones. */
-export function paneActivityFields(
-  a: PaneActivity | undefined,
-): Pick<AgentView, "lastActiveAt" | "lastSeenAt" | "manualUnseen"> {
-  if (!a) return {};
-  return a.unreadAt !== undefined && a.activeAt > a.seenAt
-    ? { lastActiveAt: a.activeAt, lastSeenAt: a.seenAt, manualUnseen: true }
-    : { lastActiveAt: a.activeAt, lastSeenAt: a.seenAt };
-}
-
-export async function seenPane(
-  activity: Pick<ActivityLedger, "setSeen">,
-  engine: Pick<StateEngine, "current" | "pokeNow">,
-  paneId: string,
-  req: Request,
-  audit: Pick<AuditLog, "record">,
-  device: string | null,
-  session: string,
-): Promise<Response> {
-  const ae = req.headers.get("accept-encoding");
-  let body: JsonValue;
-  try {
-    // SAFETY: `Request.json()` output IS a JsonValue by construction; `seen` is checked below.
-    body = (await req.json()) as JsonValue;
-  } catch {
-    return text("bad body", 400);
-  }
-  const fields = asJsonRecord(body) ?? {};
-  if (typeof fields.seen !== "boolean") return text("bad seen", 400);
-  const pane = engine.current().agents.find((p) => p.paneId === paneId);
-  if (!pane || pane.kind === "shell") return text("pane not found", 404);
-  if (
-    pane.parentPaneId !== undefined ||
-    pane.unpaned === true ||
-    (pane.status !== "done" && pane.status !== "idle")
-  ) {
-    return text("pane is not settled", 409);
-  }
-  activity.setSeen(session, paneId, fields.seen);
-  audit.record({ action: "pane.seen", paneId, session, device, detail: { seen: fields.seen } });
-  engine.pokeNow();
   return json({ ok: true } satisfies ActionResponse, ae);
 }
 
@@ -8604,16 +8962,40 @@ type CreateMade =
  * becomes `unknown` and stays: "not seen in 4 s" is a time-out, and the create may land after it). A throw
  * settles the receipt too: `unknown` once the multiplexer was asked, forgotten before.
  */
-async function createRecorded(job: {
+/**
+ * What a create asks for: a tab or a space, which a lost answer is looked up by (bridge/create-confirm.ts), or a
+ * pane beside a pane, which is NEVER looked up (M110, ADR 0193). The type keeps a split away from the look:
+ * `lookForCreated` takes a {@link CreateWanted}, and that union has no pane.
+ */
+type RecordedWanted = CreateWanted | { readonly kind: "pane" };
+
+/** One create, as {@link createRecorded} runs it. */
+interface CreateJob {
   herdr: Pick<MuxAdapter, "snapshot">;
   receipts: LaunchReceiptSurface;
   requestId: string | undefined;
-  wanted: CreateWanted;
-  failed: "workspace.create_failed" | "tab.create_failed";
+  wanted: RecordedWanted;
+  failed: "workspace.create_failed" | "tab.create_failed" | "pane.create_failed";
   clock: LookClock;
   call: () => Promise<MuxOutcome<MuxCreatedPane>>;
-}): Promise<CreateMade> {
-  const { receipts, requestId } = job;
+}
+
+/**
+ * The answer to a create the multiplexer refused. A split names its anchor, so its refusals say what they mean
+ * (M110): an anchor closed between the check and the split is `launch.pane_unknown`, a split the adapter does
+ * not have is `launch.place_unsupported`, and anything else is `pane.create_failed` with the multiplexer's own
+ * sentence. A tab and a space answer `failed` with that sentence, as they always did.
+ */
+function refusedCreate(job: Pick<CreateJob, "wanted" | "failed">, outcome: MuxRefusalOutcome): LaunchAnswer {
+  if (job.wanted.kind === "pane" && outcome.reason === "gone") return { ok: false, ...apiError("launch.pane_unknown") };
+  if (job.wanted.kind === "pane" && outcome.reason === "unsupported") {
+    return { ok: false, ...apiError("launch.place_unsupported", { reason: "no_capability", capability: outcome.capability }) };
+  }
+  return { ok: false, ...apiError(job.failed, { reason: outcome.detail }) };
+}
+
+async function createRecorded(job: CreateJob): Promise<CreateMade> {
+  const { receipts, requestId, wanted } = job;
   let written = false;
   let asked = false;
   let handedOn = false;
@@ -8622,7 +9004,8 @@ async function createRecorded(job: {
       await receipts.record({ requestId, at: Date.now(), state: "pending" });
       written = true;
     }
-    const known = await snapshotBefore(job.herdr, job.clock);
+    // A split is never looked up, so it reads no "before": `before` is the look's input, and a pane has none.
+    const before = wanted.kind === "pane" ? { look: false as const } : { look: true as const, wanted, known: await snapshotBefore(job.herdr, job.clock) };
     asked = true;
     const outcome = await job.call();
     if (outcome.ok) {
@@ -8630,8 +9013,18 @@ async function createRecorded(job: {
       return { ok: true, pane: outcome.value, looked: null };
     }
     if (outcome.reason === "unconfirmed") {
-      // Without a "before" nothing can be told apart from what was already there: the look is not run.
-      const look = known === null ? ({ kind: "unread" } as const) : await lookForCreated(job.herdr, known, job.wanted, job.clock);
+      if (!before.look) {
+        // A SPLIT IS NEVER ADOPTED BY A LOOK (ADR 0193). No look in the snapshot, nothing typed: the answer is
+        // unknown at once, and the receipt keeps the id from ever splitting again. A tab or a space is found
+        // again by its folder or its label; a pane has neither, and "the one new pane in that tab" may be one
+        // another caller or the person at the desk made a moment ago. A line typed into it would run in their pane.
+        if (requestId !== undefined) await receipts.record({ requestId, at: Date.now(), state: "unknown" });
+        handedOn = true;
+        return { ok: false, answer: unknownCreate(outcome.detail) };
+      }
+      // A tab or a space. Without a "before" (`null`: the snapshot could not be read) nothing can be told apart
+      // from what was already there, so the look is not run.
+      const look = before.known === null ? ({ kind: "unread" } as const) : await lookForCreated(job.herdr, before.known, before.wanted, job.clock);
       if (look.kind === "found") {
         handedOn = true;
         return { ok: true, pane: look.pane, looked: { agent: look.agent } };
@@ -8644,7 +9037,7 @@ async function createRecorded(job: {
     }
     if (requestId !== undefined) await receipts.forget(requestId);
     handedOn = true;
-    return { ok: false, answer: { ok: false, ...apiError(job.failed, { reason: outcome.detail }) } };
+    return { ok: false, answer: refusedCreate(job, outcome) };
   } finally {
     // A throw (an adapter that did not answer, a disk that did not write) must not leave `pending` behind.
     if (written && !handedOn && requestId !== undefined) {
@@ -8681,17 +9074,18 @@ async function withinDeadline(run: Promise<LaunchAnswer>, clock: LookClock): Pro
 }
 
 /** The create that made a pane, settled: the pending receipt becomes the pane it names. */
-async function settleCreate(receipts: LaunchReceiptSurface, requestId: string | undefined, created: MuxCreatedPane, workspaceLabel: string): Promise<void> {
+async function settleCreate(
+  receipts: LaunchReceiptSurface,
+  requestId: string | undefined,
+  created: MuxCreatedPane,
+  workspaceLabel: string,
+  placed?: LaunchPlace,
+): Promise<void> {
   if (requestId === undefined) return;
-  await receipts.record({
-    requestId,
-    at: Date.now(),
-    workspaceId: created.spaceId,
-    workspaceLabel,
-    paneId: created.paneId,
-    tabId: created.tabId,
-    cwd: created.cwd,
-  });
+  const receipt: LaunchReceipt = { requestId, at: Date.now(), workspaceId: created.spaceId, workspaceLabel, paneId: created.paneId, tabId: created.tabId, cwd: created.cwd };
+  // Assigned, never spread: a tab's or a space's own route stores no placement and its receipt is as before.
+  if (placed !== undefined) receipt.placed = placed;
+  await receipts.record(receipt);
 }
 
 /** A create nobody could confirm: it says so and carries the multiplexer's own sentence. */
@@ -8699,12 +9093,17 @@ function unknownCreate(detail: string): LaunchAnswer {
   return { ok: false, code: "write_outcome_unknown", error: detail };
 }
 
-/** A launch or create answer as a response: `write_outcome_unknown` is the 504 the crew link already uses. */
+/**
+ * A launch or create answer as a response. A refusal whose code is in {@link LAUNCH_STATUS} takes that status
+ * (`write_outcome_unknown` is the crew link's 504 body); every other refusal of a create is a 200 with
+ * `ok: false`, as it always was (`tab.create_failed`, `workspace.create_failed`).
+ */
 function launchJson(answer: LaunchAnswer, acceptEncoding: string | null): Response {
   if (!answer.ok && "code" in answer && answer.code === "write_outcome_unknown") {
-    return forwardError("write_outcome_unknown", answer.error, 504);
+    return forwardError("write_outcome_unknown", answer.error, launchStatus("write_outcome_unknown"));
   }
-  return json(answer, acceptEncoding);
+  const status = answer.ok ? undefined : launchStatusOf(answer.code);
+  return json(answer, acceptEncoding, status);
 }
 
 // ── Worktrees ────────────────────────────────────────────────────────────────
@@ -9894,9 +10293,21 @@ export async function launch(
   const ae = req.headers.get("accept-encoding");
   const receipts = deps.receipts ?? memoryLaunchReceipts();
 
+  // Where the start lands (M110, ADR 0193): ONE parser turns `place` and the legacy `paneId` into ONE
+  // placement, and nothing below reads either field again. A `place` it cannot read is refused first, before
+  // any other field is looked at, so a later build's `place` never reaches a create as something else.
+  const placed = parsePlacement(fields);
+  if (!placed.ok) return startRefusal("launch.bad_place", { problem: placed.problem }, ae);
+  const placement = placed.placement;
+  // A start with `place` names a request id, whoever calls (M110 round 2): the receipt is what keeps a lost
+  // split from being made twice, and a caller with no id would split again on its retry.
+  if (placed.fromPlace && fields.requestId === undefined) return startRefusal("launch.bad_place", { problem: "no_request_id" }, ae);
+
   // A starter (ADR 0102) has its own receipt and never touches the multiplexer's create calls, so it
-  // is handed over before the launch's own receipt and kinds are read.
+  // is handed over before the launch's own receipt and kinds are read. A starter has no terminal, so a `place`
+  // that needs one (a tab or a pane) is refused: a fact about the start, before any fact about the moment.
   if (isStarterBody(fields)) {
+    if (placed.fromPlace && placement.kind !== "space") return startRefusal("launch.place_unsupported", { reason: "no_terminal" }, ae);
     return launchStarter(fields, {
       mux: herdr,
       receipts: deps.starterReceipts ?? memoryStarterReceipts(),
@@ -9926,8 +10337,7 @@ export async function launch(
   if (picked instanceof Response) return picked;
 
   // The client never sends a command line, except as a one-off `run`, which met its gates above. It
-  // may send the pane it wants the launch to open BESIDE, and the folder the sheet's Where field names.
-  const besidePaneId = typeof fields.paneId === "string" ? fields.paneId.trim() : "";
+  // may send where the launch opens (`placement`, parsed above), and the folder the sheet's Where field names.
   const asked = askedFolder(fields.cwd, deps.home ?? homedir());
   if (asked === false) return json({ ok: false, ...apiError("launch.bad_folder") } satisfies CreateResponse, ae, 400);
   // A folder the person named must be a directory on THIS machine's disk (on a crew the member runs
@@ -9942,19 +10352,10 @@ export async function launch(
 
   // Resolved here, once, so both the create call and the audit line agree on what actually ran —
   // and so a tab beside an unknown pane 404s before the multiplexer is touched at all, exactly like
-  // an unlisted command does.
-  let besidePane: AgentView | undefined;
-  if (besidePaneId !== "") {
-    const { agents, shellPanes } = engine.current();
-    besidePane = [...agents, ...shellPanes].find((p) => p.paneId === besidePaneId);
-    if (!besidePane) {
-      return json(
-        { ok: false, ...apiError("launch.pane_unknown") } satisfies CreateResponse,
-        ae,
-        404,
-      );
-    }
-  }
+  // an unlisted command does. A split also needs the multiplexer to declare `splitPane`, checked here too.
+  const target = placementTarget(placement, engine, herdr, ae);
+  if (target instanceof Response) return target;
+  const anchorPane = target.kind === "space" ? undefined : target.anchor;
   const row = picked.row;
   // A sign-in start names no folder of the person's and runs in Collie's own empty one, never home or a
   // neighbour's (M101). An explicit `cwd`, and a row's pinned folder, still win.
@@ -9966,7 +10367,7 @@ export async function launch(
     );
     if (!made) return json({ ok: false, ...apiError("launch.folder_missing", { folder: signInDir }) } satisfies CreateResponse, ae, 400);
   }
-  const resolvedCwd = signInDir !== undefined ? (row?.cwd ?? asked ?? signInDir) : (row?.cwd ?? asked ?? besidePane?.cwd ?? deps.sessionFolder ?? homedir());
+  const resolvedCwd = signInDir !== undefined ? (row?.cwd ?? asked ?? signInDir) : (row?.cwd ?? asked ?? anchorPane?.cwd ?? deps.sessionFolder ?? homedir());
 
   // Checked again with no await between it and `track`, so two requests with one id that both got
   // past the check above cannot both start a launch.
@@ -9978,7 +10379,7 @@ export async function launch(
     row,
     kind: picked.kind,
     cwd: resolvedCwd,
-    besidePane,
+    target,
     requestId,
     audit,
     device,
@@ -10004,7 +10405,7 @@ export async function launch(
     // cannot be written does not undo a run that happened.
     // A line that seems to carry a secret ran, and is not kept (bridge/recent-runs.ts).
     if (deps.recentRuns !== undefined && !looksSecret(row.command)) {
-      const where = asked ?? besidePane?.cwd ?? null;
+      const where = asked ?? anchorPane?.cwd ?? null;
       try {
         const recorded = await deps.recentRuns.record({ line: row.command, cwd: where, at: Date.now(), noPrompts: picked.noPrompts === true });
         if (recorded === "unwritable") console.warn("[launch] the one-off run is not in the history: commands-recent.json cannot be written");
@@ -10016,7 +10417,7 @@ export async function launch(
     // Enter sent. The skip rules read the line as the phone sent it, before the run's own trim, so a
     // leading space keeps it out here too. The store never throws and logs no line.
     if (deps.sent !== undefined) {
-      await deps.sent.record(typeof fields.run === "string" ? fields.run : row.command, asked ?? besidePane?.cwd ?? null, "run");
+      await deps.sent.record(typeof fields.run === "string" ? fields.run : row.command, asked ?? anchorPane?.cwd ?? null, "run");
     }
   };
   const answer = await withinDeadline(
@@ -10268,12 +10669,50 @@ export function freeSpaceName(name: string, spaces: readonly { label: string }[]
   return `${name}-${n}`;
 }
 
+/**
+ * A placement resolved against this machine's snapshot (M110): the pane it names is there, and a split is
+ * declared. `anchor` is the pane a tab opens beside or a split divides.
+ */
+type LaunchTarget =
+  | { readonly kind: "space" }
+  | { readonly kind: "tab"; readonly spaceId: string; readonly anchor: AgentView }
+  | { readonly kind: "pane"; readonly anchor: AgentView; readonly direction: SplitDirection };
+
+/**
+ * The checks of a placement before anything is touched, a fact about the machine before a fact about the
+ * moment: a split needs the multiplexer's `splitPane` (`launch.place_unsupported`, `no_capability`), then the
+ * anchor pane is in this session's snapshot (`launch.pane_unknown`). Statuses from {@link LAUNCH_STATUS}.
+ */
+function placementTarget(placement: Placement, engine: StateEngine, herdr: Pick<MuxAdapter, "capabilities">, acceptEncoding: string | null): LaunchTarget | Response {
+  if (placement.kind === "space") return { kind: "space" };
+  if (placement.kind === "pane" && !supportsCapability(herdr.capabilities, "splitPane")) {
+    return startRefusal("launch.place_unsupported", { reason: "no_capability", capability: "splitPane" }, acceptEncoding);
+  }
+  const { agents, shellPanes } = engine.current();
+  const anchor = [...agents, ...shellPanes].find((p) => p.paneId === placement.anchorPaneId);
+  if (anchor === undefined) return startRefusal("launch.pane_unknown", undefined, acceptEncoding);
+  if (placement.kind === "tab") return { kind: "tab", spaceId: anchor.workspaceId, anchor };
+  return { kind: "pane", anchor, direction: placement.direction };
+}
+
+/** A start refused before anything is touched, with the one status {@link LAUNCH_STATUS} gives its code. */
+function startRefusal(code: Exclude<LaunchStatusCode, "write_outcome_unknown">, detail: ApiErrorDetail | undefined, acceptEncoding: string | null): Response {
+  return json({ ok: false, ...apiError(code, detail) } satisfies CreateResponse, acceptEncoding, launchStatus(code));
+}
+
+/** What an answer's `placed` says was done: the placement, in the wire form of `place` (M110 round 2). */
+function placedOf(target: LaunchTarget): LaunchPlace {
+  if (target.kind === "space") return { kind: "space" };
+  if (target.kind === "tab") return { kind: "tab", anchorPaneId: target.anchor.paneId };
+  return { kind: "pane", anchorPaneId: target.anchor.paneId, direction: target.direction };
+}
+
 /** The half of a launch that touches the multiplexer, run at most once per `requestId`. */
 interface RunLaunchJob {
   row: Launcher | undefined;
   kind: PickedLaunch["kind"];
   cwd: string;
-  besidePane: AgentView | undefined;
+  target: LaunchTarget;
   requestId: string | undefined;
   audit: AuditLog;
   device: string | null;
@@ -10291,7 +10730,7 @@ interface RunLaunchJob {
 
 async function runLaunch(herdr: MuxAdapter, engine: StateEngine, job: RunLaunchJob
 ): Promise<LaunchAnswer> {
-  const { row, besidePane, cwd } = job;
+  const { row, target, cwd } = job;
   const label = row?.label;
   // A row or an agent started in a NEW space names the space after its folder, the way Herdr names a
   // space opened by hand, and puts its own name on the tab, as the tab path already does. Named after
@@ -10300,19 +10739,25 @@ async function runLaunch(herdr: MuxAdapter, engine: StateEngine, job: RunLaunchJ
   // The name must also be free: tmux refuses a second session of the same name, so a second launch
   // from one folder would fail there, and on Herdr two equal names cannot be told apart.
   const folder = basename(cwd);
-  const folderNamed = !besidePane && row !== undefined && job.kind !== "run" && folder !== "";
-  // The receipt goes down `pending` before the create and settles after it (M100 spec 04); a create that
-  // timed out is looked up in the snapshot, never read as a failure.
+  const folderNamed = target.kind === "space" && row !== undefined && job.kind !== "run" && folder !== "";
+  // The receipt goes down `pending` before the create and settles after it (M100 spec 04); a create of a tab
+  // or a space that timed out is looked up in the snapshot, never read as a failure. A split is never looked
+  // up (createRecorded).
   const spaceLabel = folderNamed ? freeSpaceName(folder, engine.current().workspaces) : label;
-  const made = await createRecorded({
-    herdr,
-    receipts: job.receipts,
-    requestId: job.requestId,
-    wanted: besidePane ? { kind: "tab", spaceId: besidePane.workspaceId, cwd, label } : { kind: "space", cwd, label: spaceLabel },
-    failed: "workspace.create_failed",
-    clock: job.wait,
-    call: () => (besidePane ? herdr.createTab({ spaceId: besidePane.workspaceId, label, cwd }) : herdr.createSpace({ cwd, label: spaceLabel })),
-  });
+  // ONE switch at the create step, on the placement. A split names no label: it never names a tab or a space.
+  let create: Pick<CreateJob, "wanted" | "failed" | "call">;
+  switch (target.kind) {
+    case "space":
+      create = { wanted: { kind: "space", cwd, label: spaceLabel }, failed: "workspace.create_failed", call: () => herdr.createSpace({ cwd, label: spaceLabel }) };
+      break;
+    case "tab":
+      create = { wanted: { kind: "tab", spaceId: target.spaceId, cwd, label }, failed: "workspace.create_failed", call: () => herdr.createTab({ spaceId: target.spaceId, label, cwd }) };
+      break;
+    case "pane":
+      create = { wanted: { kind: "pane" }, failed: "pane.create_failed", call: () => herdr.splitPane({ paneId: target.anchor.paneId, direction: target.direction, cwd }) };
+      break;
+  }
+  const made = await createRecorded({ herdr, receipts: job.receipts, requestId: job.requestId, clock: job.wait, ...create });
   if (!made.ok) return made.answer;
   return guardPending(job.receipts, job.requestId, () => finishLaunch(herdr, engine, job, made));
 }
@@ -10324,9 +10769,11 @@ async function finishLaunch(
   job: RunLaunchJob,
   made: Extract<CreateMade, { ok: true }>,
 ): Promise<LaunchAnswer> {
-  const { row, besidePane, cwd } = job;
+  const { row, target, cwd } = job;
   const folder = basename(cwd);
-  const folderNamed = !besidePane && row !== undefined && job.kind !== "run" && folder !== "";
+  // Only a new space is named after its folder: a tab keeps the row's label it was created with, and a split
+  // never renames the tab it lands in (M110).
+  const folderNamed = target.kind === "space" && row !== undefined && job.kind !== "run" && folder !== "";
   const label = row?.label;
   const created = made.pane;
   if (folderNamed && label !== undefined && supportsCapability(herdr.capabilities, "renameTab")) {
@@ -10387,12 +10834,21 @@ async function finishLaunch(
   // and a history line may hold a secret they typed. Pane input is never kept whole either (a reply is
   // a bounded preview, Type mode keeps no character at all), so a run records its command word and its
   // length, never the line (ADR 0095).
-  const where = besidePane ? "tab" : "workspace";
+  //
+  // A split's line is `pane.create`, `pane.launch` or `pane.run` (a run comes only from a paired device: a token
+  // never runs a line, bridge/owner-client.ts). It carries the placement, the side and the anchor, all ids and
+  // enums, kept under `COLLIE_AUDIT_CONTENT=none` (audit.ts METADATA_KEYS), and no text a line did not hold.
+  const where = target.kind === "space" ? "workspace" : target.kind;
   let detail: AuditDetail;
   if (row === undefined) detail = { cwd, requestId: job.requestId };
   else if (job.kind === "run") detail = { program: row.label, length: [...row.command].length, cwd, requestId: job.requestId };
   else detail = { command: row.command, label: row.label, cwd, requestId: job.requestId, harness: job.kind === "harness" ? row.command : undefined, source: job.source };
-  if (besidePane) detail.besidePaneId = besidePane.paneId;
+  if (target.kind === "tab") detail.besidePaneId = target.anchor.paneId;
+  if (target.kind === "pane") {
+    detail.placement = "pane";
+    detail.direction = target.direction;
+    detail.anchorPaneId = target.anchor.paneId;
+  }
   job.audit.record({
     action: row === undefined ? `${where}.create` : job.kind === "run" ? `${where}.run` : `${where}.launch`,
     paneId: created.paneId,
@@ -10401,12 +10857,14 @@ async function finishLaunch(
     detail,
   });
   await settleTopology(herdr, engine);
-  // The tab path's create call doesn't answer with the space's own label (mirrors createTab above):
-  // the snapshot already knows it, and that lookup is cheaper than a round trip.
-  const workspaceLabel = besidePane
-    ? (engine.current().workspaces.find((w) => w.workspaceId === created.spaceId)?.label ?? created.spaceLabel)
-    : created.spaceLabel;
-  await settleCreate(job.receipts, job.requestId, created, workspaceLabel);
+  // The tab path's create call doesn't answer with the space's own label (mirrors createTab above), and
+  // neither does a split: the snapshot already knows it, and that lookup is cheaper than a round trip.
+  const workspaceLabel =
+    target.kind === "space"
+      ? created.spaceLabel
+      : (engine.current().workspaces.find((w) => w.workspaceId === created.spaceId)?.label ?? created.spaceLabel);
+  const placed = placedOf(target);
+  await settleCreate(job.receipts, job.requestId, created, workspaceLabel, placed);
   return {
     ok: true,
     pane: {
@@ -10416,6 +10874,7 @@ async function finishLaunch(
       tabId: created.tabId,
       cwd: created.cwd,
     },
+    placed,
   };
 }
 
@@ -11403,6 +11862,22 @@ function json<TBody>(data: TBody, acceptEncoding: string | null, status = 200): 
  * the Files view's `404 { error: "unknown-path" }` (ADR 0083), whose `error` IS the machine word, as
  * Changes' `reason: "unknown-path"` is, and which the web tells apart from an older member's 404 by it.
  */
+/** A refusal of a client's tricks read: `{ok: false, error, code}` with its own status, never cached. */
+/**
+ * The client's tricks read of this machine, or undefined where it is not served: no read on the surface, or
+ * the surface says this machine serves none (the Windows gate; a crew member, a deputy or a deposed lead,
+ * which schedule no tricks). The capability in `/api/config` and the route ask this one function, so the two
+ * never differ.
+ */
+function clientTricksRead(tricks: TricksSurface | undefined): (() => Promise<ClientTricksSource>) | undefined {
+  if (tricks?.clientRead === undefined || tricks.servesClientRead?.() !== true) return undefined;
+  return tricks.clientRead.bind(tricks);
+}
+
+function trickReadRefusal(code: TrickReadRefusal, field?: TrickReadField): Response {
+  return secure(new Response(JSON.stringify(trickReadRefusalBody(code, field)), { status: TRICK_READ_REFUSALS[code].status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } }));
+}
+
 function jsonError(
   body: ApiErrorBody | { error: string },
   status: number,
@@ -13083,7 +13558,8 @@ export interface HealthBody {
  * with the unit's main pid, against a process that squats the socket), and the caller as the bridge saw it.
  */
 export interface DoorHealthBody extends HealthBody {
-  readonly instance: string | null;
+  /** The instance's full name (`collie`, `collie-next`), never null (ADR 0194). */
+  readonly instance: string;
   readonly port: number;
   readonly bind: string;
   readonly pid: number;

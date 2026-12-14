@@ -112,7 +112,7 @@ describe("useNotificationSweep", () => {
     expect(getNotifications).toHaveBeenCalledTimes(2);
   });
 
-  it("sweeps when a pane settles as manualUnseen: true (manual unseen does not hold alerts)", async () => {
+  it("sweeps on mount when the pane is already marked manualUnseen", async () => {
     const manual: AgentView = {
       ...pane("w1:p1", "done"),
       lastActiveAt: 200,
@@ -121,5 +121,18 @@ describe("useNotificationSweep", () => {
     };
     renderHook(() => useNotificationSweep(home([manual])));
     await waitFor(() => expect(stale.close).toHaveBeenCalledOnce());
+  });
+
+  it("re-sweeps and closes the notification when an unseen pane becomes manualUnseen", async () => {
+    const natural = { ...pane("w1:p1", "done"), lastActiveAt: 200, lastSeenAt: 100 };
+    const { rerender } = renderHook(({ data }) => useNotificationSweep(data), {
+      initialProps: { data: home([natural]) },
+    });
+    await waitFor(() => expect(getNotifications).toHaveBeenCalledTimes(1));
+    expect(stale.close).not.toHaveBeenCalled();
+
+    rerender({ data: home([{ ...natural, manualUnseen: true }]) });
+    await waitFor(() => expect(stale.close).toHaveBeenCalledOnce());
+    expect(getNotifications).toHaveBeenCalledTimes(2);
   });
 });

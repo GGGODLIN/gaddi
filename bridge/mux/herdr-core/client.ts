@@ -103,7 +103,7 @@ export interface WireTerminal {
   readonly title: string;
   readonly status: WireStatus | null;
   readonly foreground: WireForeground | null;
-  /** Starter terminal address (`t1` or `machine/t1`), or `""` when none was recorded. */
+  /** The starter terminal's address (`t1` or `machine/t1`), or `""` when the core recorded none. */
   readonly parent?: string;
 }
 

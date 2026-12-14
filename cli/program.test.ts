@@ -25,6 +25,10 @@ import {
   run,
   usageLine,
 } from "./program.ts";
+import { isolateTestProcess } from "./test-isolation.ts";
+
+// A scratch HOME and no Herdr for every test here (round 9 point 2, cli/test-isolation.ts).
+isolateTestProcess();
 
 // The dispatch surface is a contract with the plugin manifest and with anyone's muscle memory from
 // `collie-ctl.sh`, so the verb table and the 0/1/2 exit codes are pinned here rather than left to
@@ -74,7 +78,9 @@ const CREW_VERBS = ["join", "leave", "crew", "pack", "promote", "reconnect"];
 
 // The diagnostic verbs (M7/02). No shell ancestor either, and they sit between the two groups above
 // because that is where they are declared — the usage line's order is the table's order.
-const DIAGNOSTIC_VERBS = ["doctor"];
+// `console` (M116 spec 03) sits right after `doctor`: a screen over the same reads, and world-touching
+// here for the same reason (a real context, the pane socket). cli/console.test.ts drives it against fakes.
+const DIAGNOSTIC_VERBS = ["doctor", "console"];
 
 // The PATH-name verbs (ADR 0021). No shell ancestor either, and declared right after the
 // diagnostics — they answer "where does the binary live", not "is the service healthy".
@@ -152,6 +158,7 @@ describe("the verb table", () => {
       ...WALKY_VERBS,
       ...HILL_VERBS,
       ...DOOR_VERBS,
+      "_install-lock",
       ...API_VERBS,
       ...THEME_VERBS,
       ...CREW_VERBS,
@@ -173,6 +180,8 @@ describe("the verb table", () => {
       "hill",
       // The local door's self-check child: the bridge spawns it against its own socket (bridge/door/probe.ts).
       "_door-probe",
+      // A crew push's take and release of the member's install lock (cli/install-lock.ts).
+      "_install-lock",
       // The `crew` alias. Dispatchable, but never named in the usage line (ADR 0038).
       "pack",
     ]);
@@ -227,9 +236,11 @@ describe("dispatch", () => {
     const command: Command = {
       name,
       summary: `spy on ${name}`,
+      instanceFlag: "lane",
       subcommands: sub?.map((s) => ({
         name: s,
         summary: `spy on ${name} ${s}`,
+        instanceFlag: "lane" as const,
         run: (args) => {
           seen.push([s, ...args]);
           return EXIT.OK;
@@ -448,9 +459,22 @@ describe("dispatch", () => {
     ]);
   });
 
+  test("--plain among the words of a message reaches the verb as a word (M116 spec 02)", async () => {
+    const { command, seen } = spy("walky", ["send"]);
+    expect(await go(["walky", "send", "a/1", "tell", "him", "to", "pass", "--plain"], [command])).toBe(EXIT.OK);
+    expect(await go(["--plain", "walky", "send", "a/1", "hi"], [command])).toBe(EXIT.OK);
+    expect(await go(["walky", "send", "a/1", "hi", "--", "--plain"], [command])).toBe(EXIT.OK);
+    expect(seen).toEqual([
+      ["send", "a/1", "tell", "him", "to", "pass", "--plain"],
+      ["send", "a/1", "hi"],
+      // Commander drops the `--` before the verb sees its words; the word after it stays.
+      ["send", "a/1", "hi", "--plain"],
+    ]);
+  });
+
   test("a verb's exit code is the run's exit code — every family, unaltered", async () => {
     for (const code of [EXIT.OK, EXIT.FAIL, EXIT.USAGE, EXIT.STATE, EXIT.REFUSED, EXIT.UNREACHABLE]) {
-      const command: Command = { name: "x", summary: "returns a code", run: () => code };
+      const command: Command = { name: "x", summary: "returns a code", instanceFlag: "lane", run: () => code };
       expect(await go(["x"], [command])).toBe(code);
     }
   });
@@ -690,6 +714,8 @@ describe("exit codes", () => {
       ...DOOR_VERBS,
       // `sessions` dials this host's own running bridge for its snapshot. cli/sessions.test.ts drives it against a fake fetch.
       ...SESSIONS_VERBS,
+      // `_install-lock` writes this host's real install lock. cli/update-round6.test.ts drives it against fakes and a scratch HOME.
+      "_install-lock",
     ];
     // `skill` and `docs` print text compiled into this binary. They read nothing, resolve no state
     // dir and touch no machine, so the suite may run them for real. `theme` reads only the files it
@@ -709,6 +735,7 @@ describe("exit codes", () => {
     const boom: Command = {
       name: "boom",
       summary: "explodes",
+      instanceFlag: "lane",
       run() {
         throw new Error("kaboom");
       },

@@ -94,6 +94,10 @@ export const SEND_REASONS = [
   // refused (2026-11-17): a sign-in code (`secret`) where S0 reads no sign-in field the reader knows (the
   // field closed, or the pane has no profile). Before any key: the code never reaches the agent's box.
   "no_secret_field",
+  // refused (ADR 0199): the multiplexer reports the pane's agent `blocked` (it waits on the person) on a
+  // send Collie cannot prove on the screen (the manual Send, a Submit or Discard on the rows hash).
+  // Before any key; the key pad is the one offer, and it is never held.
+  "agent_blocked",
 ] as const;
 export type SendReason = (typeof SEND_REASONS)[number];
 
@@ -278,7 +282,8 @@ export interface SendReceipt {
   readonly word?: SendWord;
   /**
    * Set on an `unknown` whose text went out with its submit key, on a harness whose profile names a
-   * prompt event (`edges.events` maps one to `prompt`): until this time, epoch ms, the agent's own
+   * prompt event (`edges.events` maps one to `prompt`), on a pane whose live hook source sent a prompt
+   * or a start edge (ADR 0197; a harness whose prompt hook is not installed gets none): until this time, epoch ms, the agent's own
    * prompt event with the same text hash settles the receipt as `effective` (M102 spec 13). The window
    * is the open receipt's own (`receiptWindowMs` in edges.ts: 30 s, or 10 minutes for a send queued
    * behind a turn). Dropped when the event settles it; past the time, the receipt stays `unknown`.
@@ -301,6 +306,12 @@ export interface SendReceipt {
    * time. The person presses Enter on the key pad. Absent otherwise.
    */
   readonly textAlreadyTyped?: true;
+  /**
+   * Set on a blind send (no profile) whose screen showed an agent's input box or footer that a dead agent
+   * left, and that went in as a shell send because the multiplexer's live foreground read named the pane's
+   * shell (2026-12-04). The class of the process only, never its name, argv or path. Absent otherwise.
+   */
+  readonly foreground?: "shell";
   /**
    * Set on a send a program session took (M56 spec 14): the request id the program acknowledged.
    * The driver passes the request id to the program unchanged, so it equals `requestId`. Absent on

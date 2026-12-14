@@ -1,5 +1,7 @@
+import { paneRowKey } from "@/lib/hosts";
 import { byPlaceInTab, workspaceGroupKey } from "@/lib/pane-groups";
 import { paneName } from "@/lib/pane-name";
+import { parentRowKey } from "@/lib/pane-tree";
 import type { AgentView } from "@/lib/types";
 
 /**
@@ -23,12 +25,16 @@ export function panesOfTab(
   // same across sessions. `workspaceGroupKey` is (host, session, workspace), the dashboard's identity.
   const tab = workspaceGroupKey(agent);
   const inTab = (p: AgentView) => p.tabId === agent.tabId && workspaceGroupKey(p) === tab;
-  const byId = new Map([...agents, ...shellPanes].filter(inTab).map((p) => [p.paneId, p]));
+  const byKey = new Map([...agents, ...shellPanes].filter(inTab).map((p) => [paneRowKey(p), p]));
+  // Parent references can cross hosts and sessions even when their pane ids match a pane in this tab.
   const ancestors = new Set<string>();
-  for (let cur = agent.parentPaneId; cur !== undefined && !ancestors.has(cur); cur = byId.get(cur)?.parentPaneId) {
-    ancestors.add(cur);
+  for (let key = parentRowKey(agent); key !== null && !ancestors.has(key);) {
+    const parent = byKey.get(key);
+    if (parent === undefined) break;
+    ancestors.add(key);
+    key = parentRowKey(parent);
   }
-  const here = (p: AgentView) => inTab(p) && (!p.unpaned || p.paneId === agent.paneId || ancestors.has(p.paneId));
+  const here = (p: AgentView) => inTab(p) && (!p.unpaned || p.paneId === agent.paneId || ancestors.has(paneRowKey(p)));
   return [...agents.filter(here).toSorted(byPlaceInTab), ...shellPanes.filter(here).toSorted(byPlaceInTab)];
 }
 

@@ -39,7 +39,8 @@ const doorLog: string[] = [];
 
 const PANE_BASE = { workspaceId: "w1", workspaceLabel: "w1", workspaceNumber: 1, tabId: "w1:t1", agent: "claude", kind: "agent", focused: false, cwd: "/tmp" } as const;
 const AGENT_PANE = { ...PANE_BASE, paneId: "w1:p1", status: "blocked" } satisfies Partial<AgentView>;
-const SHELL_PANE = { ...PANE_BASE, paneId: "w1:p2", status: "idle" } satisfies Partial<AgentView>;
+// It holds a program's copy (ADR 0206): a device-only field, which the door never gets.
+const SHELL_PANE = { ...PANE_BASE, paneId: "w1:p2", status: "idle", clipboard: { id: "copy-1", bytes: 3, at: 1 } } satisfies Partial<AgentView>;
 
 const pressed: string[][] = [];
 const parts = (): SessionParts => ({
@@ -85,7 +86,7 @@ describe.skipIf(process.platform !== "linux")("the local door on the real front 
     };
     const server = startServer({
       cfg,
-      door: { instance: "lab", ready: (h) => (handler = h) },
+      door: { instance: "collie-lab", ready: (h) => (handler = h) },
       registry: new SessionRegistry({ configRoot: stateDir, primarySocketPath: join(stateDir, "herdr.sock"), factory: parts, multiSession: false }),
       push: new Push(cfg),
       snooze: new Snooze(cfg),
@@ -134,7 +135,7 @@ describe.skipIf(process.platform !== "linux")("the local door on the real front 
     const res = await onDoor("/api/health", { headers: { "collie-caller": "lab-client" } });
     expect(res.status).toBe(200);
     const body = parseJsonObject(await res.text()) ?? {};
-    expect(body.instance).toBe("lab");
+    expect(body.instance).toBe("collie-lab");
     expect(body.pid).toBe(process.pid);
     expect(asJsonObject(body.caller)).toEqual({ label: "lab-client", pid: process.pid });
     expect(body.mode).toBe("solo");
@@ -150,9 +151,19 @@ describe.skipIf(process.platform !== "linux")("the local door on the real front 
     expect(tcp.status).toBe(403);
   });
 
+  test("the list through the door carries no device-only pane field: no copy mark (ADR 0206)", async () => {
+    const res = await onDoor("/api/snapshot", { headers: { "collie-caller": "lab-client" } });
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    expect(text).toContain("w1:p2");
+    expect(text).not.toContain("clipboard");
+    expect(text).not.toContain("copy-1");
+  });
+
   test("a route outside the allow-list answers 404 on the door, local-key routes and static files included", async () => {
     for (const [method, path] of [
       ["GET", "/api/tricks"],
+      ["GET", "/api/tricks/parts"],
       ["GET", "/api/telemetry"],
       ["GET", "/api/update/check"],
       ["GET", "/api/devices"],
