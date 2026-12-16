@@ -315,14 +315,16 @@ export function joinNames(names: readonly string[]): string {
   return t("updateScreen.list.many", { head: names.slice(0, -1).join(", "), last: names.at(-1) ?? "" });
 }
 
-// A staged checkout records its versions by folder name (`v2.17.3`), and `compareSemver` reads a
+// A staged checkout records its versions by folder name (`v1.31.1`), and `compareSemver` reads a
 // leading `v` as 0.0.0, which would tick "This phone" before the new bundle loads.
+const TAGGED_SEMVER = /^v\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
 function stripLeadingV(version: string): string {
-  return version.replace(/^v(?=\d)/, "");
+  return TAGGED_SEMVER.test(version) ? version.slice(1) : version;
 }
 
 function bareTarget(version: string | null | undefined): string | null {
-  return version == null ? null : stripLeadingV(version);
+  return version === null || version === undefined ? null : stripLeadingV(version);
 }
 
 /** This bundle is at or above the target. A dev build's `-dev` stamp is not a prerelease. */

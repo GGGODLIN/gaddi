@@ -85,6 +85,13 @@ export interface MuxAdapterFactory {
    */
   readonly foregroundLagMs?: number;
   /**
+   * The adapter's `foregroundProcesses` is a LIVE read of the whole foreground group (Herdr's
+   * `pane.process_info`), never a snapshot. Opt in: only an adapter that proves this sets it. It lets a
+   * shell in the foreground lift the blind road's refusal of a dead agent's box (bridge/surface/protocol.ts,
+   * {@link readsForegroundLive}). Absent: not live, whatever `foregroundLagMs` says.
+   */
+  readonly foregroundLive?: true;
+  /**
    * How this adapter names the multiplexer an endpoint addresses, in ITS own words — a tmux server,
    * a zellij session, a Herdr socket. One short phrase, for {@link describeMux}.
    *
@@ -182,6 +189,16 @@ export function buildMuxRegistry(
   factories: readonly MuxAdapterFactory[] = MUX_ADAPTERS,
 ): Record<string, MuxAdapterFactory> {
   return Object.fromEntries(factories.map((factory) => [factory.mux, factory]));
+}
+
+/**
+ * Whether the multiplexer `mux` reads a pane's foreground live: only a factory that opts in with
+ * `foregroundLive: true` (Herdr). Only a live read may prove a shell for the blind road's Enter
+ * (bridge/surface/protocol.ts); a factory added later is not live until it says so. A name nothing is
+ * registered under reads as not live. Whether the multiplexer has a read at all is the adapter's.
+ */
+export function readsForegroundLive(registry: Record<string, MuxAdapterFactory>, mux: string | undefined): boolean {
+  return factoryFor(registry, mux)?.foregroundLive === true;
 }
 
 /**

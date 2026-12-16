@@ -281,7 +281,8 @@ the same handlers. There is no second handler set, no second semantic, and no He
 | `POST` | `/crew/v1/pane/:id/close` | `POST …/close` (`:282`) | forwarded |
 | `POST` | `/crew/v1/pane/:id/rename` | `POST …/rename` (`:283`) | forwarded |
 | `POST` | `/crew/v1/pane/:id/focus` | `POST …/focus` | forwarded — additive-optional (§7.1). Shows the pane on **the peer machine's** terminal; a lead that predates it never calls it, and a peer that predates it answers 404 to a lead that does |
-| `POST` | `/crew/v1/pane/:id/seen` | `POST …/seen` | forwarded — additive-optional (§7.1). Sets or clears **the peer machine's** shared seen mark (`{ seen: boolean }`, ADR 0003) in its own `activity.json` without moving `activeAt`; a WRITE refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12), audited `pane.seen` on both sides. A peer that predates it answers 404, which the phone reports as a failed update |
+| `POST` | `/crew/v1/pane/:id/seen` | `POST …/seen` | forwarded — additive-optional (§7.1). Sets or clears **the peer machine's** shared seen mark (`{ seen: boolean }`, ADR 0003) in its own `activity.json` without moving `activeAt`; a WRITE refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12), audited `pane.seen` on both sides. A peer that predates it answers 404 and announces no `paneSeen` in its `hello`, so a client hides the row from `/api/config?host=` instead of from a failed tap; the answer is `{ ok, seen, changed }` and a refusal has the codes `seen.*` |
+| `POST` | `/crew/v1/pane/:id/parent` | `POST …/parent` | forwarded, additive-optional (§7.1), added 2026-12-03 (ADR 0205). A person puts a pane of **the peer machine** under another pane of the same session and space, or makes it a root (`{ requestId, parent: <pane id> \| null }`), kept in that member's own `pane-parents.json` and never in its multiplexer, and answers a receipt `{ requestId, outcome, stored, relation? }`. A WRITE: refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12), audited `pane.parent` on both sides. The receipt lives on the member, once per request id for ten minutes. The member's own status and `{ ok: false, code, error }` (`relation.*`) pass back unchanged. A member whose `hello` says `paneRelation` below `2` is refused by the lead before any dial with `409 relation.member_too_old`. |
 | `POST` | `/crew/v1/pane/:id/answer` | `POST …/answer` | forwarded, additive-optional (§7.1), added 2026-10-12 (ADR 0100). A person's tap answers one open ask of a pane that carries asks as data, by `requestId`, `askId` and `revision`. A WRITE: refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12). The answer receipt lives on **the member that owns the pane**, so a retry with the same request id replays there; the lead keeps no copy. A lead that predates it never calls it, and a peer that predates it answers 404, which the phone reads as "this answer did not land", never as taken |
 | `POST` | `/crew/v1/pane/:id/send\|abort` | `POST …/send`, `POST …/abort` | forwarded, additive-optional (§7.1), added 2026-10-12 (ADR 0101). A send or a stop on a pane that takes guarded controls, by `requestId` and exactly one of `turnId` and `askId`: the turn the phone last showed, or an open ask. A stale name is refused with 409 and the current `turnId` and `askIds`, before anything reaches the durable agent. A WRITE: refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12). The control receipt lives on **the member that owns the pane**, so a retry with the same request id replays there; the lead keeps no copy. A lead that predates them never calls them, and a peer that predates them answers 404, which the phone reads as stale, never as done |
 | `POST` | `/crew/v1/pane/:id/clear` | `POST …/clear` | forwarded, additive-optional (§7.1), added 2026-10-24 (ADR 0116, the Clear paragraph). A Clear of the harness's input box on a pane with a screen, by `requestId` alone; the member that owns the pane reads the Surface, presses the profile's clear key as a person's tap, reads back, and answers `{ requestId, outcome: "cleared" \| "refused", reason? }`. A WRITE, dialled once on the forwarded-write budget: a timeout is `write_outcome_unknown`, never a second dial. The receipt lives on **the member that owns the pane**, so a retry with the same request id replays there. A lead that predates it never calls it, and a peer that predates it answers a bare 404, which the phone reads as `unsupported_build`, never as cleared |
@@ -292,9 +293,11 @@ the same handlers. There is no second handler set, no second semantic, and no He
 | `DELETE` | `/crew/v1/pane/:id/pins?pin=<id>` | `DELETE …/pins?pin=<id>` | forwarded, additive-optional (§7.1), added 2026-11-06 (M90). Drops one pin from that member's file and answers `204`, also when the pin was already gone. A WRITE, gated and refused as the POST is; the member records `pin.remove`, the lead `pins`. A peer that predates it answers 404 |
 | `DELETE` | `/crew/v1/pane/:id/held?request=<id>` | `DELETE …/held?request=<id>` | forwarded, additive-optional (§7.1), added 2026-11-07 (issue 740). The Cancel or Dismiss on a queued row of a pane on that member, whose hold queue keeps the row: the same answer as the member's own `DELETE /api/send/<id>?pane=<id>`. A held request ends `cancelled` and an ended row is dismissed, both `200` `{ result }`; a request going out now is `409` `{ result: "refused", reason, receipt? }`; a row the pane does not hold is `404`. A WRITE, gated and refused as the pins `DELETE` is; the member records `send-cancel` and the lead records `send-cancel` for the forward, neither with text. Only a `DELETE` ends a row: any other method at `…/held` is answered `405` and audited on neither side. A peer that predates it answers 404, which the phone reads as a row already gone |
 | `POST` | `/crew/v1/pane/:id/arrived` | `POST …/arrived` | forwarded, additive-optional (§7.1), added 2026-11-16 (M102 spec 01). The person's "It arrived" on a send of a pane on that member whose receipt ended `unknown`, with the body `{ requestId }`: the member's store keeps the receipt and writes `word: "arrived"` beside its outcome, which stays `unknown`. `200` `{ word: "arrived" }`; an id the pane does not hold, or one of another pane, is `404`; a receipt that did not end `unknown`, or is already marked, is `409`. A WRITE, gated and refused as the pins `POST` is; the member records `send-arrived` and the lead records `send-arrived` for the forward, neither with text. A peer that predates it answers 404. The commit's `override: true` rides the `…/reply` body beside `rowsHash` (additive-optional): the member keeps it only on a request that names the phone's own request id, and a member that predates it ignores it |
+| `POST` | `/crew/v1/pane/:id/clipboard` | `POST …/clipboard` | forwarded, additive-optional (§7.1), added 2026-12-04 (ADR 0206). The text of a copy a program in a pane of **the peer machine** made (OSC 52), by the copy's id from the pane's `clipboard` mark: `{ id }` answers `200 { text, lines, masked? }` (`lines` the number of lines of `text`, `masked: true` only when the secret mask changed it; the two fields added 2026-12-04, the counsel round of ADR 0206), an id that is not the pane's newest live copy `404 { error: "clipboard.gone" }`, a body with no id `400`. The member holds the copy in memory for ten minutes and cleans it as its screen text. A WRITE-gated read: refused by the member's own device gate like every pane write (§12), and the lead masks the `text` again as it masks a forwarded screen (§9.1), counts `lines` again over the text it sends, and keeps `masked: true` when the member set it. A member's `{ text }` alone, the shape of a build before the counting, reads the same way. A body with any other key, a `lines` that is no number or a `masked` that is not `true` is refused. The member audits `pane.clipboard` with the copy's id and size, never its text. A peer that predates it answers 404, which the phone reads as "gone" |
 | `POST` | `/crew/v1/pane/:id/walky` | none: the lead's own call, beside `GET /api/pane/:id/walky` (`WALKY_PANE_ROUTE`) | forwarded, additive-optional (§7.1), added 2026-10-17 (M62). A walky talky message the LEAD routes to the member that owns the pane, `:id` the pane id or `all` for every agent pane there, with the lead's attestation in the body (§21). A WRITE on the write budget, refused before it is attempted when the member is not taking writes (§10.3). Never a phone's: the browser path answers only the GET on this path, and the member answers the POST only from its lead, through walky's own handler and never through the reply handler. It is not behind the member's device gate, because no phone stands behind it and the attestation is what admits it. Audited `walky.deliver` on both sides (§12). A peer that predates it answers 404, which the lead writes as `refused: older member` in the receipt |
 | `POST` | `/crew/v1/tab` | `POST /api/tab` (`:218`) | forwarded |
 | `POST` | `/crew/v1/tab/:id/rename\|close` | `TAB_ACTION_ROUTE` (`:102`, matched `:234`) | forwarded |
+| `POST` | `/crew/v1/order` | `POST /api/order` | forwarded, additive-optional (§7.1), added 2026-12-02 (ADR 0202). Moves a group, a space, a tab or a pane of **the peer machine** in front of another row of the same list (`{ requestId, level, id, before }`), in its multiplexer where it can and in its own `order.json` elsewhere, and answers a receipt `{ requestId, outcome, via, order }`. A WRITE: refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12), audited `order.move` on both sides. The receipt lives on the member, once per request id for ten minutes. A member that does not announce `order` in its `hello` is refused by the lead before any dial with `409 order.member_too_old`. |
 | `POST` | `/crew/v1/space/:id/rename` | `POST /api/space/:id/rename` (`SPACE_ACTION_ROUTE`) | forwarded, additive-optional (§7.1), added 2026-10-13 (M53 spec 05). Renames a space on a durable agent that declares `renameSpace`; a member that predates it answers 404. |
 | `GET` | `/crew/v1/durable/conversations` | `GET /api/durable/conversations` (`DURABLE_CONVERSATIONS_ROUTE`) | proxied byte-for-byte, additive-optional (§7.1), added 2026-10-13 (M53 spec 11). The conversation list of the durable agent **the member runs**, open and closed, with the phone's `after` and `limit` riding through. A READ: attempted against a stale member, read budget, audited on neither side. A member whose adapter has no durable agent history answers `{ available: false, reason: "unsupported" }`, and a peer that predates it answers 404, which the phone shows as a list it could not load |
 | `GET` | `/crew/v1/durable/conversation/:id/items` | `GET /api/durable/conversation/:id/items` (`DURABLE_CONVERSATION_ROUTE`) | proxied, additive-optional (§7.1), added 2026-10-13 (M53 spec 11). One conversation's items, read from the member's durable agent and never from its log, as History `entries`. A READ like the row above, and the lead masks it again as a History answer (§9.1) |
@@ -304,7 +307,7 @@ the same handlers. There is no second handler set, no second semantic, and no He
 | `POST` | `/crew/v1/worktree` | `POST /api/worktree` | forwarded, additive-optional (§7.1), added 2026-11-02 (ADR 0126 point 6). A new branch in a new folder on **the member**, made with its git and opened as a space by its multiplexer, with the launch fields of `workspace`. The body, `requestId` included, rides through unchanged, and since ADR 0127 it may carry the lead's `row` exactly as `launch` does (same rule, same `X-Collie-Lead-Row: 1` header the lead adds when it set `row`, same `launch.row_not_from_lead` refusal without it), so a retry with the same id lands on the member's own receipt and is still one create. A WRITE on its own budget (85 s, `WORKTREE_WRITE_BUDGET_MS`), dialled once: a timeout is `write_outcome_unknown`. Refused before it is attempted when the member is not taking writes (§10.3) and by the member's own device gate (§12); audited `worktree.create` on both sides. A member that cannot open a space or has no git answers with its own refusal, which passes through unchanged. A peer that predates it answers 404 |
 | `GET` | `/crew/v1/worktree/folder` | `GET /api/worktree/folder` | forwarded, additive-optional (§7.1), added 2026-11-13 (ADR 0093 note). The member's own "Worktree folder" setting: the stored string, its real path or the rule it breaks, and the folder the default falls back to. One value per machine, so the lead never answers for a member. A READ: attempted against a stale member, read budget, audited on neither side. A peer that predates it answers 404 |
 | `POST` | `/crew/v1/worktree/folder/set` | `POST /api/worktree/folder/set` | forwarded, additive-optional (§7.1), added 2026-11-13 (ADR 0093 note). Saves or clears (`{ "dir": string \| null }`) the member's setting after the member runs the folder rule on it. A WRITE: audited on both sides as `worktree.folder` with the act and never the path. A peer that predates it answers 404 |
-| `POST` | `/crew/v1/launch` | `POST /api/launch` | forwarded — additive-optional (§7.1). Runs an allowlisted `launchers.toml` row **on the peer**, from that peer's own rows; a lead that predates it never calls it, and a peer that predates it answers 404 to a lead that does. Since ADR 0127 (M82) the body may also carry `row` (`command`, `label`, `cwd?`, `harness?`, `noPrompts`), additive-optional (§7.1): the lead sets it when the `command` is one of the lead's own merged rows, and the peer runs that row when its own list has no match (its own match wins and `row` is then ignored). A peer admits `row` only when BOTH hold: the call came over this link from its lead, AND it carries the request header `X-Collie-Lead-Row: 1` (§6, additive-optional, added 2026-11-03, M82 spec 07). The lead adds that header itself, after the forwarded-header allowlist and beside `X-Crew-Device`, and only on a forward where it set `row`; a phone's own header of that name is never forwarded. A body `row` without the header is refused, `launch.row_not_from_lead` (400), whoever calls: a phone-direct body, and the body a lead before 0127 forwards unchanged with the phone's own `row` in it. A peer that predates 0127 ignores `row` and answers `launch.not_allowlisted`, which the lead passes on. Since 1.19.0 (ADR 0091) the body may instead name `harness` (an id from that peer's own `harnesses` list) or `shell: true`, plus `cwd` and `requestId`, all optional and additive: the receipt lives on the peer that made the pane. Since 1.19.0 (ADR 0095) the body may instead name `run`, a one-off line the peer checks against its own `[phone] run` switch and character rule and types into a fresh shell; the answer may carry `noPrompts`, and a run that worked joins that peer's own `commands-recent.json`. A peer that predates them answers 400 to a body without `command`, which the phone never sends to it, because that peer's launchers answer carries no `harnesses` |
+| `POST` | `/crew/v1/launch` | `POST /api/launch` | forwarded — additive-optional (§7.1). Runs an allowlisted `launchers.toml` row **on the peer**, from that peer's own rows; a lead that predates it never calls it, and a peer that predates it answers 404 to a lead that does. Since ADR 0127 (M82) the body may also carry `row` (`command`, `label`, `cwd?`, `harness?`, `noPrompts`), additive-optional (§7.1): the lead sets it when the `command` is one of the lead's own merged rows, and the peer runs that row when its own list has no match (its own match wins and `row` is then ignored). A peer admits `row` only when BOTH hold: the call came over this link from its lead, AND it carries the request header `X-Collie-Lead-Row: 1` (§6, additive-optional, added 2026-11-03, M82 spec 07). The lead adds that header itself, after the forwarded-header allowlist and beside `X-Crew-Device`, and only on a forward where it set `row`; a phone's own header of that name is never forwarded. A body `row` without the header is refused, `launch.row_not_from_lead` (400), whoever calls: a phone-direct body, and the body a lead before 0127 forwards unchanged with the phone's own `row` in it. A peer that predates 0127 ignores `row` and answers `launch.not_allowlisted`, which the lead passes on. Since 1.19.0 (ADR 0091) the body may instead name `harness` (an id from that peer's own `harnesses` list) or `shell: true`, plus `cwd` and `requestId`, all optional and additive: the receipt lives on the peer that made the pane. Since 1.19.0 (ADR 0095) the body may instead name `run`, a one-off line the peer checks against its own `[phone] run` switch and character rule and types into a fresh shell; the answer may carry `noPrompts`, and a run that worked joins that peer's own `commands-recent.json`. A peer that predates them answers 400 to a body without `command`, which the phone never sends to it, because that peer's launchers answer carries no `harnesses` |  Since 2026-12-01 (M110) the body may carry `place` instead of the phone's `paneId` (a body with both is `400 launch.bad_place`), additive-optional with the `hello` field `launchPlace` (§5). The lead reads `place` with the member's own parser before any call and refuses, in this order, with the statuses of the member's own table (`LAUNCH_STATUS`): a `place` it cannot read, `400 launch.bad_place` (`detail.problem`); a body with `place` and no `requestId`, `400 launch.bad_place` with `problem: "no_request_id"`; a member whose current link has not answered a `hello` yet, the lead's `503 host_unreachable`; a member whose last `hello` carried no `launchPlace` of at least the version the body needs, `409 launch.member_too_old` with the flat `detail: { needs, has }` (two integers) and no machine name; a `pane` placement on a member whose last `mux` block does not hold `splitPane` as `true` (read fail closed, so a block from a build that predates the capability refuses it; with no `session` parameter the block read is the member's primary), `409 launch.place_unsupported` with `detail: { reason: "no_capability", capability: "splitPane" }`. The anchor is the member's to check. Each refusal writes the lead's own audit line (`action: "launch"`, `forwarded: "old_member"` or `"refused"`), and the same gate holds on the client path below. A body with no `place` is forwarded exactly as before. The member checks again on arrival, and its own refusals pass back unchanged |
 | `GET` | `/crew/v1/launchers` | `GET /api/launchers` | forwarded — additive-optional (§7.1), same pairing as above. This is a READ crossing the link rather than a second copy of `config`'s `launchers` field, which is why that field was retired from `/api/config` in the same change. Since ADR 0127 (M82) the lead merges its own rows into the `items` it answers for a member (each marked `from: "lead"`; `launchers` stays the member's own rows, `adding` becomes the lead's), and evaluates each lead row where it would run (`not_found`, and `no_folder` for a pinned `cwd` the member lacks); the member's own row wins on the same `command`. Since 1.19.0 (ADR 0091) the answer may carry `harnesses: [{ id, label, found }]`, the agents that peer starts and whether each binary is on its login PATH; additive-optional, and its absence is how the phone tells an older peer apart. Since 1.19.0 (ADR 0094) it may also carry `adding` (that peer's `[phone]` switches, its `launchers.toml` path, its recipe table and the added rows it holds back), and each row may carry `source`, `id`, `kind`, `harness`, `noPrompts`, `addedBy`, `addedAt` and `addedAs`, all additive-optional. Since 1.19.0 (ADR 0095) it may also carry `recentRuns` (that peer's one-off command history) and `adding.run` (its `[phone] run` switch), additive-optional. Since ADR 0127 the lead may add `cwd=<path>`, once per pinned `cwd` of its own rows (at most 50, a folder under the lead's home written `~/...`), and the answer then carries `folders: { <path as asked>: boolean }`, whether each is a folder on that peer with `~` read as its home; answered to a crew caller only. Additive-optional: a lead that predates it sends no `cwd`, and a peer that predates it answers no `folders`, which the lead reads as no folder check. A forwarded query keeps a repeated key as every value, in order |
 | `POST` | `/crew/v1/launchers/added` | none: answered on the lead | Not forwarded since ADR 0127 (M82, 2026-11-03), whatever `?host=` says: the lead answers a phone's add from its own store, so the row lands in the lead's own `launchers-added.json` and joins the crew's rows. Before 0127 (since 1.19.0, ADR 0094) it was a forwarded WRITE on that member's own store. A member keeps the rows it already holds and lists them as its own. A member now answers 404 to a lead of an older build that still forwards it, |
 | `POST` | `/crew/v1/launchers/added/remove` | none: answered on the lead | Not forwarded since ADR 0127 (M82): removes one added row from the lead's store. A row a member's own store already holds is removed on that member itself, not through the lead. A member answers 404 to a lead of an older build that still forwards it |
@@ -492,6 +495,60 @@ answering build:
   that member before any call (`409 owner.member_too_old`) and forwards everything else as before. A value
   that is not a positive whole number reads as absent. The lead replaces it on every successful hello, as it
   does `surfaceVersion`. A new key in `X-Collie-Lead-Client` needs a new number.
+
+- `launchPlace` is **OPTIONAL**, added 2026-12-01 (M110): one positive integer, the version of the `place`
+  grammar this member's `POST /api/launch` reads (`LAUNCH_PLACE_VERSION`, `1`: a space, a tab beside a
+  pane, a pane split right or down beside a pane). Sent by every build that serves
+  the 1:1 routes. **Absent means "an older build"** (§7.1): the lead then refuses a `launch` whose body
+  holds `place` before any call (`409 launch.member_too_old`), because an older member would read a wanted
+  split as a new tab or a new space. A value that is not a positive whole number reads as absent. The lead
+  replaces it on every successful hello, as it does `clientForward`. **Every later addition inside `place`
+  (a key, a kind, a direction) raises the number**, so a lead never sends a body a member cannot read. The
+  crew protocol's own version does not move for it. A member whose current link has not answered a `hello`
+  yet is not read as an older build: the lead answers its own `503 host_unreachable` ("try again"), and
+  `/api/config?host=` publishes the member's number capped at the lead's own, or no key.
+
+- `suggestions` is **OPTIONAL**, added 2026-12-02 (ADR 0200): one positive integer, the version of the
+  suggested-prompts list this member sends on its panes (`SUGGESTIONS_VERSION`, `1`: a pane's `suggestions`
+  is a list of at most three `{ text, source }`, gated on the agent's status). Sent by every build that
+  serves the 1:1 routes. **Absent means "an older build"** (§7.1): that member sends no list, and the lead
+  publishes no `suggestions` for it in `/api/config?host=`. A value that is not a positive whole number
+  reads as absent. The lead replaces it on every successful hello, as it does `launchPlace`. The crew
+  protocol's own version does not move for it.
+
+- `mention` is **OPTIONAL**, added 2026-12-02 (ADR 0203): one positive integer, the version of the file
+  mention this member serves (`MENTION_VERSION`, `1`: a pane may carry `mention`, and the pane Files listing
+  carries `cwdDir`). Sent by every build that serves the 1:1 routes. **Absent means "an older build"** (§7.1):
+  that member sends neither, and the lead publishes no `mention` for it in `/api/config?host=`. A value that is
+  not a positive whole number reads as absent. The lead replaces it on every successful hello, as it does
+  `suggestions`. The crew protocol's own version does not move for it.
+
+- `paneSeen` is **OPTIONAL**, added 2026-12-02 (ADR 0201): one positive integer, the version of the seen
+  route this member serves (`PANE_SEEN_VERSION`, `1`: `POST /api/pane/:id/seen`, answering
+  `{ok, seen, changed, requestId?}` and the refusals `seen.bad_body` 400, `seen.not_found` 404,
+  `seen.not_settled` 409). Sent by every build that serves the 1:1 routes. **Absent means "an older build"**
+  (§7.1): the lead publishes no `paneSeen` for it on `/api/config?host=`, so a phone hides its Mark seen
+  row. A request that reaches such a member anyway answers its `404`. A value that is not a positive whole
+  number reads as absent. The lead replaces it on every successful hello and publishes the member's number
+  capped at its own. The crew protocol's own version does not move for it.
+
+- `order` is **OPTIONAL**, added 2026-12-02 (ADR 0202): one positive integer, the version of the order route
+  this member serves (`ORDER_VERSION`, `1`: `POST /api/order`, and its rows answered in that order, with
+  `workspaceNumber` the position after the order). Sent by every build that serves the 1:1 routes AND can serve the
+  order route, one predicate (a machine with no order store, a test harness, announces none, as its `/api/config`
+  omits `order`, and answers `404 order.unavailable` to a move). **Absent means "an older build"** (§7.1): the lead publishes no `order` for it on `/api/config?host=`, so a client
+  offers no move there, and the lead refuses a move to it before any dial (`409 order.member_too_old`). A
+  value that is not a positive whole number reads as absent. The lead replaces it on every successful hello
+  and publishes the member's number capped at its own. The crew protocol's own version does not move for it.
+
+- `paneRelation` is **OPTIONAL**, added 2026-12-02 (ADR 0204): one positive integer, the version of the
+  relation contract this member serves (`PANE_RELATION_VERSION`, `1`: its snapshot rows carry the raw
+  `relationClaim` and their resolved `relation` and `quietWhenDone`, §7.1). `2` (ADR 0205, 2026-12-03): the
+  member also serves `POST /crew/v1/pane/:id/parent` and its claims may carry `person`; a member with no
+  store for that choice says `1`. Sent by every build that serves the 1:1 routes. **Absent means "an older build"**: the lead publishes no `paneRelation` for it on
+  `/api/config?host=`, and its rows draw flat. A value that is not a positive whole number reads as absent.
+  The lead replaces it on every successful hello and publishes the member's number capped at its own. The
+  crew protocol's own version does not move for it.
 
 `hello` gains nothing else. It is what an *admitted* member uses to confirm a link, so it must not
 become a place to learn something an unadmitted caller wants; a version is admissible there for the
@@ -843,6 +900,116 @@ updated machines, so build skew is the steady state (§7), and this section is t
   this section requires: an older phone or an older peer shows an ask of a kind it does not know as not
   answerable, and nothing in `bridge/crew/merge.ts` changes, for the reason the `cache` bullet gives.
   `CREW_PROTOCOL_VERSION` stays `2`, no new route, no new verb and no new header.
+
+
+- **A pane gained an optional `suggestions`** (added 2026-10-14, issue #433; reworked 2026-12-02, ADR 0200).
+  It lists, in order, up to three `{ text, source }` the pane's agent suggests as its next prompt. `source`
+  is `tag` (a text the agent published as a Herdr pane token on the machine the pane lives on) or `ghost`
+  (the grey suggestion the harness draws in its own empty input box, read from the screen that machine
+  already reads). The member sends the list only while the agent is `idle` or `done`. Additive-optional with
+  the closed reading this section requires: **absent means no suggestions, and the phone draws no chips**,
+  exactly as before the field. The first 2026-10-14 build sent a plain list of strings; a lead of this
+  build reads only a list of objects, so it drops that older form whole, and an older lead passes either
+  form through untouched. The text is program-written, so a lead reads each member's list again
+  (`bridge/crew/merge.ts` `untagPane`, the one rule of `bridge/suggestions.ts`): only an array counts, an
+  entry needs a known `source` and a text that survives the cleaning, the same text counts once, at most
+  three stay, and a list on a pane whose status is not `idle` or `done` is dropped. A lead under
+  `COLLIE_REDACT` drops each suggestion the secret mask would change from every pane, its own and its
+  members', and keeps the rest; an older lead does not know the field, so it passes a newer member's
+  `suggestions` through as the member sent them, even when it redacts. `CREW_PROTOCOL_VERSION` stays `2`,
+  no new route, no new verb and no new header. The list is never in the `see` view of a token, and a lead's
+  `/api/config?host=<member>` publishes the member's `suggestions` number (the `hello` field below), capped
+  at the lead's own.
+
+- **A pane gained an optional `mention`** (added 2026-12-02, ADR 0203): `{ lead, quote }`, how the pane's
+  harness reads a reference to a file in its folder, copied by the member from the matched input profile
+  (`lead` the sign before the path, `quote` `"double"` or `null`). Additive-optional with the closed reading
+  this section requires: **absent means the phone offers no files for the pane**, exactly as before the field.
+  The form lands in a person's draft, so a lead reads it again (`bridge/crew/merge.ts` `untagPane`,
+  `bridge/mention.ts` `memberMention`): only a `lead` of 1 to 8 characters with no white space, quote or control
+  character and a `quote` of `"double"` or `null` stay; anything else drops the field. It is harness metadata,
+  not program text and no file name, so no mask touches it, and it is never in the `see` view of a token. A
+  member's pane Files listing (`GET /api/pane/:id/files`, forwarded as today) gains `cwdDir`, the pane's folder
+  under the listing's root; an older member sends none. `CREW_PROTOCOL_VERSION` stays `2`, no new route, no new
+  verb and no new header. A lead's `/api/config?host=<member>` publishes the member's `mention` number (the
+  `hello` field above), capped at the lead's own.
+
+- **A pane gained four optional pane-signal fields** (added 2026-12-04, ADR 0206). What a program in the pane told its
+  terminal, as the member's own store made it (`bridge/pane-signals-store.ts`): `paneProgress` (`{ state, value? }`,
+  a state word of `set`, `indeterminate`, `pause` or `error` and a whole percent), `ports` (`[{ port, url? }]`, a
+  `url` only for a bind the member's tailnet reaches, which the lead reads as a mark and nothing more),
+  `lastBellAt` (epoch ms of the newest bell no attached terminal had in front, from the member's own activity
+  ledger, so the bell's unseen mark is one shared fact like `lastSeenAt`), and `clipboard` (`{ id, bytes, at,
+  tooLarge? }`, that the member holds a copy, never its text). The lead reads each again in its own store's shape
+  (`bridge/pane-signals-wire.ts`, called by `untagPane`): a known state word and a whole percent, at most 64 whole
+  port numbers, a finite positive time, and a
+  copy id of at most 64 URL-safe characters with a whole size; anything else drops the field. **The lead keeps
+  no link text a member wrote**: a port that carries a `url` gets a link the lead builds itself,
+  `http://<host>:<port>`, where `<host>` is the DNS name in the trust store's address for that member, the host
+  the lead dials; an address that is an IP literal or `localhost` gives no link. Since the counsel round
+  (2026-12-04) the dial host can be a proxy on another machine, so the lead reads the host of the member's `url`
+  only to compare: the `url` must be exactly `http://<name>:<port>` for that row's port, and `<name>` must equal the
+  dial host, or the dial host must be its first label (a short name); otherwise the port has no link. A member
+  sends a `url` only with a name it proved to be its own (it resolves to the member's own addresses). An older
+  member sends the `url` of its first configured name; where that is not the dial host its ports show with no
+  link. **An older lead gets neither
+  `clipboard` nor a port `url`**: a lead from before the fields copies a member's unknown pane fields through to
+  its phone and its client tokens, so the member sends the two only when the sweep's `X-Crew-Lead-Reads` header
+  says `paneSignals=1` or more (the header is described below), and otherwise strips `clipboard` and each port's
+  `url`, keeping progress, the bell time and the port numbers. The text of a copy
+  crosses only through `POST /crew/v1/pane/:id/clipboard` (the table above), masked again by the lead. A
+  member's program **notification** is not carried in this version: the member's sink is muted in peer mode
+  (`herdPushGate`), so only a program on the lead's own machine can ask for a push. Additive-optional with the
+  closed reading this section requires: **absent means none**, exactly as before the fields. An older member sends
+  none. `CREW_PROTOCOL_VERSION` stays `2`, no new verb and no new header.
+
+- **A pane gained an optional `relationClaim`, and the lead resolves it** (added 2026-12-02, ADR 0204,
+  from pull requests 860 and 781). It is what the member's sources say about the pane's parent, BEFORE
+  anybody judged it: `{ tag?, muxParent?, ageMs }`. `tag` is a program's claim on its pane,
+  `{ id?, parent?, role? }`: two opaque node ids of at most 64 characters from `[A-Za-z0-9_-]` and a role
+  word of at most 24 (letters, digits, space, `-`, `_`, `.`), read off the member's own multiplexer
+  (Herdr's `collie_*` pane tokens), so no Herdr word crosses the link. `muxParent` is the pane id of the
+  pane that started this one as the member's multiplexer recorded it (the Herdr core's `parent`), a pane
+  of the same machine and session. `ageMs` is how long the member has seen the pane: a duration, never a
+  clock reading, so §10.2's rule that a peer's clock is never read holds.
+
+  The member also sends its own resolved `relation` and `quietWhenDone`; **a lead of this build never
+  believes them**: `untagPane` drops both, reads the claim again field
+  by field by its own grammar (`memberRelationClaim`), resolves the member alone (so its push for the
+  member's panes reads its own `quietWhenDone`, `bridge/crew/notify.ts`), and resolves the whole crew
+  again in `mergeSnapshot`, where a tag on one machine may name a parent on another. The answer a client
+  reads carries `relation: { parent: { paneId, host?, session? }, source, role? }`, whose parent is a row
+  of that answer, and never the raw claim. `host` and `session` name the parent where they differ from the
+  child's own; a parent on another machine names both, always, also when the request widened only one
+  machine and the parent's row carries no `session` (the lead names the session that machine's rows live
+  in, 2026-12-02). Nothing on the member's wire changes for it. `unpaned` (a child terminal in its ancestor's tab with no split
+  pane of its own) is kept only as `true`.
+
+  Additive-optional with the closed reading this section requires: **absent means no claim**, and the
+  rows draw flat, exactly as before the field. A member's `hello` carries `paneRelation` (§5) and the
+  lead publishes it per host on `/api/config?host=`. An older member omits all of it; an older lead gets
+  no field of it: the member sends `relationClaim`, `relation` and `quietWhenDone` only when the sweep's
+  `X-Crew-Lead-Reads` request header says `paneRelation=1` or more, and strips all three otherwise.
+  `X-Crew-Lead-Reads` is the lead's own capability numbers, sent on every `snapshot` sweep whatever its
+  build (a dev build too): `name=number` pairs joined by `, `, a name of letters and digits that starts with
+  a letter, a number of 1 to 4 digits (`bridge/crew/lead-reads.ts`). The parse reads pair by pair: a
+  malformed pair (a name or a number over its cap) is skipped alone and the other pairs count, a name that
+  appears twice is absent, pairs beyond the 64th are ignored, and a name this build does not read is ignored.
+  A name not read is a feature not sent. An older member ignores the header; an
+  older lead sends none and gets clean rows. `CREW_PROTOCOL_VERSION` stays `2`, no new route and no new
+  verb; the one new header is this request header.
+
+- **A claim gained an optional `person`** (added 2026-12-03, ADR 0205): a person's own choice of the pane's
+  parent, kept by the member in its `pane-parents.json`: exactly `{ parent: <pane id> }` (a pane of the same
+  machine, session and space; the id by the `muxParent` rule) or `{ root: true }` (a root whatever its tag
+  says). The lead reads it again by its own grammar (`memberPersonClaim`): any other shape is dropped alone
+  and the claim's other sources still count, and a claim that holds only `person` is a claim. It ranks below
+  `muxParent` and above `tag`, and a parent it names that is not in the answer, or stands in another space, is
+  no edge with no tag fallback. Additive-optional with the closed reading: an older lead's parser does not
+  read the key, so it drops it, a claim that held only `person` is no claim there, and the older lead draws what
+  it drew before. It rides inside `relationClaim`, so the `X-Crew-Lead-Reads` rule above covers it with no new
+  rule: a member sends it only to a lead that says `paneRelation=1` or more. That header now says
+  `paneRelation=2` from a lead of this build; a member still reads `1` or more. `CREW_PROTOCOL_VERSION` stays `2`.
 
 - **An addition a lead has no reader for is INERT, not merely tolerated — measured, not assumed**
   (2026-09-08, §16's version-skew leg). This section's promise used to rest on a unit test with a
@@ -1617,17 +1784,12 @@ prevents (`web/src/lib/api.ts:201-203`).
   which is what every older member sends and what a session with no pins sends. The lead keeps the
   field only in that form and drops anything else. It only shows: the list and the unpin are the
   member's `pane/:id/pins` route.
-- **A pane may carry `manualUnseen: true`** (additive-optional, §7.1, added 2026-11-15): the
-  member's unseen state came from a manual "Mark as unseen" tap rather than an observed status
-  transition. Only `true` means manual; absent (and anything else dropped by `untagPane`) reads as a
-  natural transition when `lastActiveAt > lastSeenAt`. A lead or phone that predates the field
-  ignores it cleanly (`CREW_PROTOCOL_VERSION` stays `2`).
-- **A pane may carry `parentPaneId?: string` and `unpaned?: true`** (additive-optional, §7.1, added
-  2026-11-12, [ADR 9014](./.adr/9014-a-child-terminal-reports-completion-to-its-parent.md)):
-  `parentPaneId` names the pane's live local parent on the same machine and session (absent when
-  none is live), and `unpaned: true` marks an unlabelled child terminal sharing its ancestor's tab
-  without a split pane of its own. Both pass through the merge unchanged (`CREW_PROTOCOL_VERSION`
-  stays `2`), and a lead or phone that predates them ignores them cleanly.
+- **A pane may carry `unpaned?: true`** (additive-optional, §7.1, added 2026-11-12,
+  [ADR 9014](./.adr/9014-a-child-terminal-reports-completion-to-its-parent.md)). It marks an unlabelled
+  child terminal sharing its ancestor's tab without a split pane of its own. The fork's older
+  `parentPaneId` named the pane's live local parent. This build publishes the resolved `relation`
+  and `quietWhenDone` fields described in ADR 0204. Its resolver does not use `parentPaneId` from older
+  members. `CREW_PROTOCOL_VERSION` stays `2`.
 - **A pane may carry `account`** (additive-optional, §7.1, added 2026-11-15, M101): the added account
   the pane's agent runs under on the member that owns it, `{ id, label }`, the member's own id and
   label. Absent means the Default account or no account known, which is what every older member
@@ -1655,6 +1817,12 @@ prevents (`web/src/lib/api.ts:201-203`).
   its own. One gap is accepted: a lead that predates the field does not mask it, so a member with redact
   off reaches that lead's phone with the text in clear, as program-set titles did one release behind.
   `CREW_PROTOCOL_VERSION` stays `2`.
+- **A pane may carry `manualUnseen: true`** (additive-optional, §7.1, added 2026-11-15, ADR 0003):
+  true when the pane's unseen state came from a manual **Mark as unseen** (`POST /api/pane/:id/seen`)
+  rather than an observed turn completion. A member that predates the field omits it. The lead keeps
+  only `true`; without it, `lastActiveAt > lastSeenAt` still means the pane became unseen on its own.
+  A manual mark shows in lists without adding to the app icon badge or notification sweep.
+  A lead or phone that predates the field ignores it. `CREW_PROTOCOL_VERSION` stays `2`.
 - **A session may carry `label`** (additive-optional, §7.1, added 2026-10-19): the display label
   the member's own operator wrote in its `spaces.toml`. It is display-only: `name` stays the
   session's identity on the link and in every address. The lead keeps it only as a string and runs

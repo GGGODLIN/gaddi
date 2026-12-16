@@ -3,7 +3,7 @@ import { Icon } from "@/components/icons/icon";
 
 import { ActionsRow, type GeneralAction } from "@/components/actions-row";
 import { HostChip } from "@/components/host-chip";
-import { MODEL_TAG_ROOM, ModelTag, modelTagShows } from "@/components/model-tag";
+import { drawnModel, drawnUsage, MODEL_TAG_ROOM, ModelTag, modelTagShows } from "@/components/model-tag";
 import { RawMirror } from "@/components/raw-mirror";
 import { SessionStream } from "@/components/session-stream";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,7 @@ import { paneGitHead } from "@/lib/git-head";
 import { CrossfadeText } from "@/components/ui/crossfade-text";
 import { paneRowKey } from "@/lib/hosts";
 import { paneName } from "@/lib/pane-name";
+import { useTabNameFirst } from "@/lib/tab-name-first";
 import { paneScopeKey, type Scope } from "@/lib/scope";
 import { isUnseen, shownStatus } from "@/lib/triage";
 import type { AgentView } from "@/lib/types";
@@ -126,6 +127,7 @@ export function ColumnControls({
  */
 export function ColumnHeader({ pane, controls, onFocus }: { pane: AgentView; controls: ReactNode; onFocus: () => void }) {
   useLocale();
+  useTabNameFirst();
   const head = paneGitHead(pane);
   return (
     // 54px and the firm edge, like the focused column's docked header (app-header.tsx): the space bar's page band
@@ -223,7 +225,7 @@ export function PaneColumnBody({
       {/* `border-transparent`: the header above closes this seam with its own rule (DESIGN.md §4, "A boundary
           is drawn once"); the 1px stays so the body starts where it did. */}
       <div data-slot="column-body" className="relative min-h-0 min-w-0 flex-1 border-t border-transparent">
-        <TailRoomContext.Provider value={modelTagShows({ model: pane.model, usage: pane.usage }) ? MODEL_TAG_ROOM : 0}>
+        <TailRoomContext.Provider value={modelTagShows({ model: drawnModel(pane.model, dash.prefs.usageRow), usage: drawnUsage(pane.usage, dash.prefs.usageRow) }) ? MODEL_TAG_ROOM : 0}>
         {chat ? (
           <SessionStream
             feed={feed}

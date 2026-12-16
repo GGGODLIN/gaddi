@@ -96,4 +96,10 @@ describe("updateScreenView: a staged checkout's v-prefixed run", () => {
     expect(view.phase).toBe("members");
     expect(view.rows.find((r) => r.key === "peer:workshop")?.status).toBe("active");
   });
+
+  it("leaves a non-semver label starting with v untouched", () => {
+    const view = read({ claim: null, run: run("staging", { from: "v1preview", to: "vnext" }) });
+    expect(view.from).toBe("v1preview");
+    expect(view.target).toBe("vnext");
+  });
 });

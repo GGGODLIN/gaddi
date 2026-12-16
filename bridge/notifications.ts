@@ -338,9 +338,10 @@ export class NotificationCoordinator<H = unknown> {
     // stay a resolve. Known limit: an agent the operator interrupts also goes `working → idle` and
     // will push. Not `isNewWork`: that one includes `blocked → idle`.
     const to: AgentStatus = from === "working" && rawTo === "idle" ? "done" : rawTo;
-    // A child with a live parent reports to its parent, so its own completion never pushes; a prior
-    // blocked alert on it still resolves here, and its blocked transitions still push (ADR 9014).
-    if ((agent.parentPaneId !== undefined && to === "done") || !this.isNotifiable(to)) {
+    // A child the multiplexer recorded reports its finish to its parent (`quietWhenDone`, ADR 0204): its
+    // own `done` never pushes, and a blocked alert it still had resolves here. Its `blocked` still pushes,
+    // and a tag never sets the flag.
+    if ((agent.quietWhenDone === true && to === "done") || !this.isNotifiable(to)) {
       // Resolved to a non-notifiable (or preference-disabled) state: drop a still-pending alert,
       // retract a delivered one.
       this.resolve(id);

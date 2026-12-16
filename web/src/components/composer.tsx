@@ -120,7 +120,7 @@ import { textToKeySequence } from "@/lib/key-queue";
 import { isLead, paneScopeKey, scopeKey, type Scope } from "@/lib/scope";
 import { closeTrouble, noteSend, openReport, streakIds, useTroubleOffer } from "@/lib/report/store";
 import { takeBeltIntent } from "@/lib/belt-intent";
-import type { PaneJob, PaneSubagent, PaneTodo, PinRow } from "@/lib/types";
+import type { PaneJob, PaneMention, PaneSubagent, PaneTodo, PinRow } from "@/lib/types";
 import { AgentsSheet, subagentName } from "@/components/agents-sheet";
 import { JobsSheet } from "@/components/jobs-sheet";
 import { PinsSheet } from "@/components/pins-sheet";
@@ -236,6 +236,13 @@ export interface ComposerHandle {
    * goes onto the Put back notice instead, as `keepLine`'s does. Nothing sends it by itself.
    */
   takeIn: (text: string) => void;
+  /**
+   * Put `text` in the draft and focus the input, with the caret at the end: the agent's suggested prompts
+   * (ADR 0200). An empty draft becomes `text`; any other draft gets it appended after one space, so what the
+   * person had begun is kept. The rule every client follows (docs/api.md). It never sends, and it disarms
+   * "Type into terminal" rather than typing through it.
+   */
+  insertDraft: (text: string) => void;
 }
 
 /** A tap in an agent view: the screen's rev and the control path the bridge reads, and the words it names (display only). */
@@ -323,8 +330,19 @@ interface ComposerProps {
   isShell: boolean;
   /** The pane's folder, absolute. Sent (M61) lists "This folder" with it; absent, it offers the machine only. */
   cwd?: string | undefined;
-  /** The pane's folder relative to the Files root (ADR 0083), when known on the pane view. */
+  /** The pane's folder relative to the Files root (ADR 0150), when known on the pane view. */
   filesDir?: string | null | undefined;
+  /**
+   * The pane's harness form of a file reference, off the pane row (ADR 0203). The `@` strip offers files only
+   * with it, and a tap writes the path in that form. Absent: no strip, whatever is typed.
+   */
+  mention?: PaneMention | undefined;
+  /**
+   * Called with true while the strip over the box shows a typed token's chips (files for `@`, commands for `/`
+   * or `$`), and with false when it closes (ADR 0203: the strip belongs to the token under the caret, and the
+   * suggested-prompt chips stand down while it shows).
+   */
+  onTokenStrip?: ((open: boolean) => void) | undefined;
   /* NO `status` AND NO `stale` HERE ANY MORE. The composer took the pane's state as a prop for one
      reason: the status band above the controls row drew it as a word. That band is gone (see the
      long note at the row below), the word went with it rather than moving, and the state is the
@@ -761,7 +779,7 @@ function lockWordsFor(slot: SendSlot, unreachableWords: string): string | null {
 }
 
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(
-  { paneId, instance, surface, starting = false, unreachableNote, scope, stopOffered = false, agent, canSteer, returnedDraft = false, isShell, cwd, filesDir, gone, readOnly, composing, onAnswerDialog, dialogCard = false, text, terminalDraft, rawTerminalDraft, prefs, display, onSent, onOpenMessages, walkyLinked = false, onDeliverNow, held: heldRows, chatEntries, pullHandle, actionsPill, draftNoticeSlot, expandArea, changesPill, zoomPill, stale, hand = "right", layout = "field", aboveBelt, beltMarks, floatingHint, screen, todos, subagents, jobs, pins, agentView, onViewRequest, unreadState = null, onScreenUnread, onAnswerUnseen, onCannotTell, onCannotTellRing, cannotTellInView, heldScreen, olderMember },
+  { paneId, instance, surface, starting = false, unreachableNote, scope, stopOffered = false, agent, canSteer, returnedDraft = false, isShell, cwd, filesDir, mention, onTokenStrip, gone, readOnly, composing, onAnswerDialog, dialogCard = false, text, terminalDraft, rawTerminalDraft, prefs, display, onSent, onOpenMessages, walkyLinked = false, onDeliverNow, held: heldRows, chatEntries, pullHandle, actionsPill, draftNoticeSlot, expandArea, changesPill, zoomPill, stale, hand = "right", layout = "field", aboveBelt, beltMarks, floatingHint, screen, todos, subagents, jobs, pins, agentView, onViewRequest, unreadState = null, onScreenUnread, onAnswerUnseen, onCannotTell, onCannotTellRing, cannotTellInView, heldScreen, olderMember },
   ref,
 ) {
   const revalidator = useRevalidator();
@@ -1036,7 +1054,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     resetAtCaretRef.current();
     setPutBackList(loadPutBack(scope, paneId));
     setHeldBackFull(false);
-    caretRef.current = null;
+    resetAtCaretRef.current();
     setPreviewDismissed(false); // it was about the pane we just left
     noticeNoEchoRef.current(null); // it described the pane we just left
   }, [scope, scopeId, paneId]);
@@ -1706,6 +1724,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const lineCanStartRef = useRef<() => boolean>(() => false);
   const keepLineRef = useRef<(line: string) => void>(() => undefined);
   const takeInRef = useRef<(text: string) => void>(() => undefined);
+  const insertDraftRef = useRef<(text: string) => void>(() => undefined);
   useImperativeHandle(
     ref,
     () => ({
@@ -1726,6 +1745,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       lineCanStart: () => lineCanStartRef.current(),
       keepLine: (line) => keepLineRef.current(line),
       takeIn: (taken) => takeInRef.current(taken),
+      insertDraft: (draft) => insertDraftRef.current(draft),
     }),
     [startMessage],
   );
@@ -2416,6 +2436,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     return refusal === null;
   };
   keepLineRef.current = (line) => giveBack({ draft: line, chips: [], pane: paneId, scope, line });
+  // The suggestion chips' tap (ADR 0200): the slash-command rule, read from this render so the draft is saved
+  // under the CURRENT pane, as the other handle members are.
+  insertDraftRef.current = insertCommand;
   takeInRef.current = (taken) => {
     // A code field, a prompt that does not echo, or an Undo window: no box to merge into. The notice keeps it.
     if (noEchoRef.current !== null || secretFieldRef.current || clearedDraftRef.current !== null) {
@@ -3874,18 +3897,28 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   }, [expandWanted, expandShown]);
   const expandedOpen = expanded && !direct.active && !locked && !startHeld && expandArea !== undefined && expandArea !== null;
   const atCaret = atCaretState.paneKey === reportKey ? atCaretState.caret : null;
+  // ADR 0203: only a pane whose harness form of a file reference the bridge named; absent offers nothing.
   const canSuggestFiles =
-    boxFocused && !isShell && !locked && !startHeld && !confirmingSend && !direct.active && !dialogCard && !expandedOpen;
+    mention !== undefined && boxFocused && !isShell && !locked && !startHeld && !secretField && !confirmingSend && !direct.active && !dialogCard && !expandedOpen;
   const activeAt = useMemo(
     () => (canSuggestFiles ? findAtToken(input, atCaret) : null),
     [canSuggestFiles, input, atCaret],
   );
-  const fileSuggest = useFileSuggestions({ activeAt, paneId, scope, cwd, filesDir });
+  const fileSuggest = useFileSuggestions({ activeAt, paneId, scope, cwd, filesDir, mention });
   const holdFileStripOpen =
     drillingToken?.paneKey === reportKey &&
     activeAt !== null &&
     drillingToken.start === activeAt.start &&
     fileSuggest.loading;
+  // The strip over the box shows a typed token's chips: the same rule the branches below draw it by (ADR 0203).
+  const fileStripOpen = activeAt !== null && (fileSuggest.suggestions.length > 0 || holdFileStripOpen);
+  const tokenStripOpen = !isShell && (activeAt !== null ? fileStripOpen : commandSuggestions.length > 0);
+  const onTokenStripRef = useRef(onTokenStrip);
+  onTokenStripRef.current = onTokenStrip;
+  useEffect(() => {
+    onTokenStripRef.current?.(tokenStripOpen);
+  }, [tokenStripOpen]);
+  useEffect(() => () => onTokenStripRef.current?.(false), []);
   function selectFileSuggestion(file: FileSuggestion) {
     if (activeAt === null || startHeld) return;
     direct.deactivateSilently();
@@ -4685,7 +4718,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
             A shell pane offers lines sent before (M61), only while the box has focus and the Settings
             switch is on; not with "Type into terminal" armed (the box is not where the words go), a
             dialog card up, a locked composer or a chip in the box. An agent pane offers folders and
-            files from the pane's folder for an active `@` token (#757, ADR 0083), else its own
+            files from the pane's folder for an active `@` token (#757, ADR 0150), else its own
             commands for a typed `/` or `$` token (#475), whatever that switch says; a tap fills and
             never sends. */}
         {isShell ? (
@@ -4700,7 +4733,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           )
         ) : activeAt !== null ? (
           <SuggestionStrip
-            open={fileSuggest.suggestions.length > 0 || holdFileStripOpen}
+            open={fileStripOpen}
             typed={input}
             containerRef={suggestionStripRef}
             onBlur={onSuggestionStripBlur}

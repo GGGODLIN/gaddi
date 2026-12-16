@@ -46,6 +46,7 @@ export function isLocalAddress(address: string): boolean {
 const AGENT_BY_APP = new Map<string, string>([
   ["claude-code", "claude"],
   ["cursor-agent", "cursor"],
+  ["kiro-cli", "kiro"],
 ]);
 
 // Checked at load: every name above must be one the contract accepts.
@@ -156,16 +157,12 @@ interface TabDraft {
 }
 
 type MutableMuxPane = { -readonly [K in keyof MuxPane]: MuxPane[K] };
-type MutableMuxSpace = { -readonly [K in keyof MuxSpace]: MuxSpace[K] };
 
 /**
- * Direct live local parent when the ancestor chain is cycle-free; `undefined` otherwise so exited,
- * remote, missing and cyclic links never strand a child out of top-level lists.
+ * The direct live local parent of a terminal when its ancestor chain has no cycle; `undefined`
+ * otherwise, so an exited, remote, missing or cyclic link never strands a child out of the lists.
  */
-function acyclicParent(
-  terminal: WireTerminal,
-  byAddress: ReadonlyMap<string, WireTerminal>,
-): WireTerminal | undefined {
+function acyclicParent(terminal: WireTerminal, byAddress: ReadonlyMap<string, WireTerminal>): WireTerminal | undefined {
   const parentId = terminal.parent ?? "";
   if (!isLocalAddress(parentId) || parentId === terminal.address) return undefined;
   const direct = byAddress.get(parentId);
@@ -181,18 +178,18 @@ function acyclicParent(
   return direct;
 }
 
-/** Nearest live ancestor that carries `herdr.space` and `herdr.tab` labels, for unpaned sub-agents. */
-function inheritedLabels(
-  parent: WireTerminal,
-  byAddress: ReadonlyMap<string, WireTerminal>,
-): { readonly spaceId: string; readonly tabId: string } | null {
-  for (let cur: WireTerminal | undefined = parent; cur !== undefined; cur = cur.parent ? byAddress.get(cur.parent) : undefined) {
+/** The nearest live ancestor that carries the space and tab labels, for an unpaned child. Cycle-free: the caller checked. */
+function inheritedLabels(parent: WireTerminal, byAddress: ReadonlyMap<string, WireTerminal>): { readonly spaceId: string; readonly tabId: string } | null {
+  const seen = new Set<string>();
+  for (let cur: WireTerminal | undefined = parent; cur !== undefined && !seen.has(cur.address); cur = cur.parent ? byAddress.get(cur.parent) : undefined) {
+    seen.add(cur.address);
     const spaceId = cur.labels[SPACE_LABEL] ?? "";
     const tabId = cur.labels[TAB_LABEL] ?? "";
     if (spaceId !== "" && tabId !== "") return { spaceId, tabId };
   }
   return null;
 }
+type MutableMuxSpace = { -readonly [K in keyof MuxSpace]: MuxSpace[K] };
 
 /**
  * The snapshot for these terminals and this layout document.
@@ -225,6 +222,9 @@ export function toSnapshot(terminals: readonly WireTerminal[], layout: WireLayou
     let spaceId = terminal.labels[SPACE_LABEL] ?? "";
     let tabId = terminal.labels[TAB_LABEL] ?? "";
     if (spaceId === "" || tabId === "") {
+      // A child terminal with no labels of its own (`hc run --bg --parent`) sits in its nearest labelled
+      // live ancestor's space and tab, with no split pane of its own; any other unlabelled terminal goes
+      // to the implicit space.
       const liveParent = acyclicParent(terminal, byAddress);
       if (liveParent !== undefined) unpanedIds.add(terminal.address);
       const inherited = liveParent === undefined ? null : inheritedLabels(liveParent, byAddress);
@@ -259,6 +259,7 @@ export function toSnapshot(terminals: readonly WireTerminal[], layout: WireLayou
     // A tab is shown by its place among the tabs that hold a terminal here, as herdr-app numbers them.
     const shown = space.tabs.filter((tab) => tab.terminals.length > 0);
     if (shown.length === 0) continue;
+    // A space and a tab take their words from a terminal that owns a pane, not from an unpaned child.
     const first = shown[0]?.terminals.find((t) => !unpanedIds.has(t.address)) ?? shown[0]?.terminals[0];
     const spaceNumber = outSpaces.length + 1;
     const label =
@@ -297,7 +298,9 @@ interface PanePlace {
   readonly tabLabel: string;
   /** The bridge's home, which the core's `~` stands for: the bridge runs on its core's machine. */
   readonly home: string;
+  /** Every live local terminal by address, for the parent the core recorded. */
   readonly byAddress: ReadonlyMap<string, WireTerminal>;
+  /** The terminal sits in an ancestor's tab with no split pane of its own. */
   readonly unpaned: boolean;
 }
 
@@ -351,8 +354,10 @@ function toPane(terminal: WireTerminal, place: PanePlace): MuxPane {
   if (title !== undefined && title !== "") pane.terminalTitle = title;
   // A raw process fact for presentation only, never the agent (MuxPane.foregroundCommand).
   if (terminal.foreground !== null && terminal.foreground.name !== "") pane.foregroundCommand = terminal.foreground.name;
+  // The core's own record of the terminal that started this one (ADR 0204): a claim the resolver turns
+  // into a `mux` relation. Only a live local parent with no cycle.
   const parent = acyclicParent(terminal, place.byAddress);
-  if (parent !== undefined) pane.parentPaneId = parent.address;
+  if (parent !== undefined) pane.muxParent = parent.address;
   if (place.unpaned) pane.unpaned = true;
   return pane;
 }

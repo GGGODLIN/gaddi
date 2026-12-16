@@ -37,6 +37,7 @@ const NO_TOUCH: readonly string[] = [
 const KEPT = {
   ".env.example": "COLLIE_TAILSCALE_HOSTS example uses the CGNAT range 100.64/10, not a real address",
   "bridge/pair-audit.ts": "comment names the CGNAT range 100.64/10",
+  "bridge/pane-signals-store.ts": "comment quotes the .env.example COLLIE_TAILSCALE_HOSTS example, the CGNAT range 100.64/10",
   "bridge/port-probe.test.ts": "test names the CGNAT range 100.64/10",
   "bridge/port-probe.ts": "comment names the CGNAT range 100.64/10",
   "bridge/stt/whistle-model.ts": "the private-range table holds the CGNAT block 100.64/10 (code, behaviour)",

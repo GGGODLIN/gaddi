@@ -313,7 +313,9 @@ describe("spacesInOrder with nested sub-agents", () => {
       cwd: "/home/you/webapp",
       focused: false,
     };
-    return parentPaneId === undefined ? base : { ...base, parentPaneId, unpaned: true };
+    return parentPaneId === undefined
+      ? base
+      : { ...base, relation: { parent: { paneId: parentPaneId }, source: "mux" }, unpaned: true };
   };
 
   it("orders panes depth-first per workspace to agree with ThreadSidebar (ADR 0121)", () => {

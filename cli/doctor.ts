@@ -17,9 +17,11 @@ import {
   resolveHookCommand,
   type HookTarget,
 } from "./hooks.ts";
+import { CODEX_DAEMON_RULE, NATIVE_FLAG, NATIVE_MARKER_VERSION, readNativeState, type NativeReading } from "./codex-native.ts";
 import { BY_HAND, skillReport } from "./skill-install.ts";
 import { oldMorphSkillCopies, oldMorphSteps } from "./old-morph-skill.ts";
 import { HOST, type Host } from "../bridge/host.ts";
+import { doubledNameNote } from "../bridge/instance-name.ts";
 import { beaconReader } from "../bridge/beacon-io.ts";
 import { readBeacons, type BeaconSweepDeps } from "../bridge/beacon/reader.ts";
 import { hasStartTimeProbe } from "../bridge/beacon/liveness.ts";
@@ -64,7 +66,7 @@ import {
   telemetryState,
 } from "../bridge/telemetry.ts";
 import { asJsonBoolean, asJsonObject, asJsonString, parseJson } from "../web/src/lib/json.ts";
-import { identityHeader, readOwnSnapshot } from "./snapshot-read.ts";
+import { identityHeader, readOwnSnapshot, restartVerdictOf } from "./snapshot-read.ts";
 import { collieVersionBare, type CliContext } from "./context.ts";
 import { CrewOpsStore } from "../bridge/crew/ops-store.ts";
 import { crewDelta, deltaLines } from "./crew-delta.ts";
@@ -101,7 +103,7 @@ import { packageCommand } from "./package-command.ts";
 import { linkPath, type LinkReader, realLinkFs, resolveLinkTarget } from "./link.ts";
 import { classifyExe, exePathOf, type ExeEvidence } from "../bridge/exe-replaced.ts";
 import { queryTask, TASK_QUERY_PATIENT_MS, taskOwner, windowsPathKey } from "./task-scheduler.ts";
-import { agentLabel, collieBinary, unitName } from "./unit.ts";
+import { collieBinary, scheduledTaskName, unitName } from "./unit.ts";
 import { pidFilePath } from "./lifecycle.ts";
 import { DEFAULT_COLUMNS, type Ui } from "./render.ts";
 import { layoutFindings } from "./doctor-layout.ts";
@@ -257,6 +259,10 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
   // The emitter's two findings ride together: the second one's wording depends on whether an install
   // was found, and reading the settings files twice would be two answers to one question.
   const hookEntries = installedEntries(deps);
+  // Codex's own hooks (`hooks install codex --native`), read once: their row, and whether ANY emitter
+  // is installed, which the beacon and session rows ask (the bridge's own probe counts both too).
+  const codexNative = readNativeState({ files: deps.files, fs: deps.link, ctx: deps.ctx }, resolveHookCommand(deps.ctx, deps.link).binary);
+  const anyHooks = hookEntries.length > 0 || codexNativeInstalled(codexNative);
   // The third thing that rides with them: whether the configured multiplexer names its own agents.
   // An unknown mux name reads as `true` here — `mux` is already an error about exactly that, and a
   // second red line derived from the same typo teaches an operator to skim.
@@ -326,7 +332,8 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
     beaconHooks(deps, hookEntries, declaration?.supports.agentDetection ?? true, sessionsFromHooks),
     ...statusLineWrap(deps, hookEntries.length > 0),
     ...askReminderHook(deps, hookEntries),
-    await beacons(deps, hookEntries.length > 0),
+    codexHooks(deps, codexNative, declaration?.supports.agentDetection ?? true, sessionsFromHooks),
+    await beacons(deps, anyHooks),
     skillWalkyTalky(deps),
     // The local door (ADR 0181): on, off, or on but closed and why. No row before anyone switched it or a
     // bridge of this build ran.
@@ -357,7 +364,7 @@ export async function cmdDoctor(deps: DoctorDeps, args: readonly string[]): Prom
       files: deps.files,
       snapshot: ownRead,
       host: deps.host,
-      ...sessionRefDeps(declaration, chosen, sessionsFromHooks, hookEntries.length > 0),
+      ...sessionRefDeps(declaration, chosen, sessionsFromHooks, anyHooks),
     })),
     // Whether the prompt-cache chip is telling the truth: every TTL's date, and the one variable
     // `doctor` can read that the bridge deliberately cannot (ADR 0041). Its own module for the same
@@ -518,7 +525,7 @@ async function render(
 ): Promise<void> {
   const heading = `collie doctor — ${collieVersionBare(deps.ctx.root, (p) => deps.files.read(p))} · mode ${mode}`;
   // The first line, before the heading, so a person with two lanes sees which one this run read.
-  const instance = instanceLine(deps.ctx);
+  const instance = [instanceLine(deps.ctx), doubledNote(deps)].filter((line) => line !== null).join("\n");
   const crewNote = ["crew: none — this collie is not in a crew.", soloCrewHint(deps.host, deps.ctx.env)];
   // One findings list, two renderings. The terminal gets the columns laid out and the statuses
   // coloured; everything else gets exactly the lines below, which are what `--json`'s human twin has
@@ -535,7 +542,7 @@ async function render(
     return;
   }
   const columns = deps.columns ?? DEFAULT_COLUMNS;
-  deps.io.out(instance);
+  for (const line of instance.split("\n")) deps.io.out(line);
   deps.io.out(heading);
   deps.io.out("");
   deps.io.out("local:");
@@ -555,7 +562,8 @@ async function render(
 
 /** The `collie` finding, with the instance and state directory this run read. */
 interface IdentityFinding extends Finding {
-  readonly instance: string | null;
+  /** The full name (`collie`, `collie-next`), never null (ADR 0194). */
+  readonly instance: string;
   readonly stateDir: string;
 }
 
@@ -571,9 +579,19 @@ function identity(deps: DoctorDeps): IdentityFinding {
   return { ...ok("collie", `v${version} · ${platform}`), instance: deps.ctx.instance, stateDir: deps.ctx.stateDir };
 }
 
-/** The first line of the human report: the instance (`COLLIE_INSTANCE`, or the default) and the state directory read. */
+/** The first line of the human report: the instance's full name and the state directory read. */
 function instanceLine(ctx: CliContext): string {
-  return `instance: ${ctx.instance ?? "default"} · state ${ctx.stateDir}`;
+  return `instance: ${ctx.instance} · state ${ctx.stateDir}`;
+}
+
+/**
+ * The plain note for an install 1.31.0 ran under a doubled name (ADR 0194, `doubledNameNote`): it
+ * keeps that name, so the note gives no line to edit.
+ */
+function doubledNote(deps: DoctorDeps): string | null {
+  const { ctx } = deps;
+  const configRoot = join(ctx.home, ".config", "herdr", "plugins", "config");
+  return doubledNameNote(ctx.env.COLLIE_INSTANCE, { configRoot, injectedDir: ctx.configDir, home: ctx.home, fileExists: (p) => deps.files.exists(p) });
 }
 
 /**
@@ -1319,34 +1337,6 @@ function once<T>(run: () => Promise<T>): () => Promise<T> {
   return () => (pending ??= run());
 }
 
-/**
- * The running bridge's own answer to "am I still executing the collie on disk?", read off its
- * snapshot: `update.restartNeeded`, and the restart command it spells for its install kind.
- *
- * `null` when the read carried no such verdict — a refusal, a silence, or a body from a bridge old
- * enough not to report one — and the caller falls back to reading the process from outside.
- */
-function bridgeRestartVerdict(read: SnapshotRead): { restartNeeded: boolean; restartCommand: string | null } | null {
-  if (read.kind !== "body") return null;
-  let parsed: RestartWire;
-  try {
-    // SAFETY: the shape `bridge/server.ts` serialises for `/api/snapshot`, of which only the two
-    // `update` fields this check reads are declared, both optional. A body that disagrees yields no
-    // verdict below and the process is read from outside instead — never a pass.
-    parsed = JSON.parse(read.text.trim() === "" ? "{}" : read.text) as RestartWire;
-  } catch {
-    return null;
-  }
-  const restartNeeded = parsed.update?.restartNeeded;
-  if (restartNeeded !== true && restartNeeded !== false) return null;
-  return { restartNeeded, restartCommand: parsed.update?.restartCommand ?? null };
-}
-
-/** The two fields of `UpdateStatus` (bridge/types.ts) this verb reads off the snapshot wire. */
-interface RestartWire {
-  update?: { restartNeeded?: boolean; restartCommand?: string } | null;
-}
-
 /** Why the bridge's own verdict was not available, for the sentence that falls back to the process. */
 function ownAnswerSentence(read: SnapshotRead): string {
   switch (read.kind) {
@@ -1418,7 +1408,7 @@ function restartPending(
       "`collie restart` after any build if in doubt; `collie logs` dates the running process",
     );
   }
-  const own = bridgeRestartVerdict(read);
+  const own = restartVerdictOf(read);
   if (own !== null) {
     const binary = collieBinary(deps.ctx.root, deps.host);
     if (own.restartNeeded) {
@@ -1623,8 +1613,9 @@ function sessionRefDeps(
     return hooksInstalled
       ? { noSessionRefs: undefined, noSessionRefsRemedy: undefined, sessionsFromHooks: true }
       : {
-          noSessionRefs: "the hooks are not installed, and a hook is what adds a Claude pane's session",
-          noSessionRefsRemedy: "`collie hooks install claude`, then relaunch the Claude in the pane",
+          noSessionRefs: "the hooks are not installed, and a hook is what adds a Claude or Codex pane's session",
+          noSessionRefsRemedy:
+            `\`collie hooks install claude\` for Claude, \`collie hooks install codex --native\` for Codex (${CODEX_DAEMON_RULE}), then relaunch the agent in the pane`,
           sessionsFromHooks: false,
         };
   }
@@ -1767,7 +1758,7 @@ export function secretsPrivate(deps: Pick<DoctorDeps, "ctx" | "host" | "ownerOnl
  */
 export function windowsTask(deps: Pick<DoctorDeps, "ctx" | "exec" | "host" | "link">): Finding {
   const check = "windows-task";
-  const name = agentLabel(deps.ctx.instance);
+  const name = scheduledTaskName(deps.ctx.instance);
   const lookup = queryTask(deps.exec, name, deps.host, TASK_QUERY_PATIENT_MS);
   // Not "no task is registered": the query did not answer, so Collie does not know (#762).
   if (lookup.kind === "unknown") {
@@ -2018,6 +2009,60 @@ function beaconHooks(
     `v${String(HOOK_MARKER_VERSION)} in ${String(perFile.size)} settings file${perFile.size === 1 ? "" : "s"},` +
       ` running \`${hookBinaryOf(entries[0]?.command ?? "") ?? would.binary}\`${spare}${holds}`,
   );
+}
+
+/** Whether the native Codex hooks are in the file at all, current or not: an emitter is installed. */
+function codexNativeInstalled(reading: NativeReading): boolean {
+  const kind = reading.state.kind;
+  return kind === "installed" || kind === "behind" || kind === "partial" || kind === "duplicate";
+}
+
+/**
+ * `beacon-hooks-codex` — are Codex's own hooks (`collie hooks install codex --native`) in its
+ * `hooks.json`, complete, and running a binary that is still there?
+ *
+ * The verdict is `readNativeState`'s, the one `hooks status` prints, so the two never disagree. A
+ * missing install is tiered by the multiplexer, as `beacon-hooks-claude` tiers it: where only a hook
+ * can name a Codex pane or its session (tmux, zellij, herdr-core) the row is skipped and names the
+ * install; under Herdr, which names both itself, the hooks add edges only and the row is ok.
+ */
+function codexHooks(deps: DoctorDeps, reading: NativeReading, muxReportsAgents: boolean, hooksGiveSessions: boolean): Finding {
+  const check = "beacon-hooks-codex";
+  const { path, state } = reading;
+  const name = muxSettings(deps).name;
+  const install = `\`collie hooks install codex ${NATIVE_FLAG}\` and trust the hooks when Codex shows "Hooks need review"; ${CODEX_DAEMON_RULE}`;
+  const rerun = `\`collie hooks install codex ${NATIVE_FLAG}\``;
+  switch (state.kind) {
+    case "absent":
+    case "not-installed":
+      if (!muxReportsAgents || hooksGiveSessions) {
+        const gives = muxReportsAgents ? "a Codex pane's session, which gives it Chat and History" : "a Codex pane and its session";
+        return skipped(check, `${name} cannot name ${gives} on its own; Collie's native Codex hooks do. Hooks installed: no`, install);
+      }
+      return ok(check, `not needed — ${name} names Codex panes and their sessions itself; native hooks installed: no`);
+    case "symlink":
+      return warn(check, `${path} is a symlink, so the install will not write it`, `replace it with the real file, then ${rerun}`);
+    case "unreadable":
+      return warn(check, `${path} is there and cannot be read, so the install will not merge into it`, `give your user read access to it, then ${rerun}`);
+    case "invalid":
+      return warn(check, `${path} is not valid JSON, so Codex cannot read its hooks and the install will not merge into it`, `fix it or move it aside, then ${rerun}`);
+    case "duplicate":
+      return warn(check, `${path} has two Collie entries on ${state.event}`, `remove one by hand, then ${rerun}`);
+    case "partial":
+      return warn(check, `${path} carries only some of the native hooks; ${state.missing.join(", ")} missing`, `${rerun} to complete it`);
+    case "behind":
+    case "installed": {
+      // The path first: a hook that points at nothing never runs, whatever its version.
+      if (!deps.files.exists(state.binary)) {
+        return warn(check, `the native hooks run \`${state.binary}\`, which is not there any more, so they fire and do nothing`, `\`collie link\` here, then ${rerun} to re-pin them`);
+      }
+      if (state.kind === "behind" && state.version !== NATIVE_MARKER_VERSION) {
+        return warn(check, `installed at v${String(state.version)}, and this build writes v${String(NATIVE_MARKER_VERSION)}`, `${rerun} — it replaces only Collie's own entries`);
+      }
+      const daemon = hooksGiveSessions ? `; on ${name}, ${CODEX_DAEMON_RULE}` : "";
+      return ok(check, `installed in ${path}, running \`${state.binary}\`; Codex runs them once you trust them${daemon}`);
+    }
+  }
 }
 
 /**
