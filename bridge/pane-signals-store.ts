@@ -20,6 +20,7 @@
 // notification listener, whose callers are the clipboard route and bridge/pane-notify.ts.
 
 import { randomBytes } from "node:crypto";
+import { isIP } from "node:net";
 
 import type { MuxListenPort, MuxPortList, PaneClipboardMark, PanePort, PaneProgressReport, PaneSignal, PaneSignalKind } from "./mux/pane-signals.ts";
 
@@ -75,34 +76,82 @@ export interface Tailnet {
 /** No tailnet: every port is listed, none gets a link. */
 export const NO_TAILNET: Tailnet = { addresses: new Set() };
 
-const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const HOST_NAME = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/i;
+const IPV6_ZONE = /^[a-z0-9._-]+$/i;
+
+/**
+ * Normalize a literal IPv4 or IPv6 address to canonical form: validate via `isIP`, strip a valid IPv6
+ * zone id (`%utun4`), canonicalize IPv6 compression (`::01` → `::1`), and unwrap any IPv4-mapped IPv6
+ * (`::ffff:100.x.y.z`, `0:0:0:0:0:ffff:6465:203` → `100.x.y.z`). Returns null for invalid inputs.
+ */
+function normalizeIpLiteral(address: string): string | null {
+  const trimmed = address.trim().toLowerCase();
+  if (trimmed === "") return null;
+  const pct = trimmed.indexOf("%");
+  let base = trimmed;
+  let family: number;
+  if (pct >= 0) {
+    const zone = trimmed.slice(pct + 1);
+    if (!IPV6_ZONE.test(zone)) return null;
+    base = trimmed.slice(0, pct);
+    family = isIP(base);
+    if (family !== 6) return null;
+  } else {
+    family = isIP(base);
+    if (family === 0) return null;
+  }
+  if (family === 4) return base;
+  let canonical: string;
+  try {
+    canonical = new URL(`http://[${base}]`).hostname.slice(1, -1);
+  } catch {
+    return null;
+  }
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(canonical);
+  if (mapped !== null) {
+    const hi = Number.parseInt(mapped[1]!, 16);
+    const lo = Number.parseInt(mapped[2]!, 16);
+    return `${String((hi >> 8) & 0xff)}.${String(hi & 0xff)}.${String((lo >> 8) & 0xff)}.${String(lo & 0xff)}`;
+  }
+  return canonical;
+}
+
+/** Whether a canonical IP literal is loopback (`127.0.0.0/8` or `::1`; all mapped/expanded forms already unwrap). */
+function isLoopbackIp(plain: string): boolean {
+  return plain === "::1" || plain.startsWith("127.");
+}
 
 /**
  * The tailnet facts from `cfg.tailscaleHosts` (`host.tailnet.ts.net,100.64.0.1,[fd7a::1]`, each perhaps with a
- * `:port`). The first entry that is a dotted DNS name is the name; IP literals are the addresses.
+ * `:port`). The first entry that is a dotted DNS name is the name; non-loopback IP literals are the addresses.
  */
 export function tailnetOf(hosts: readonly string[]): Tailnet {
   let name: string | undefined;
   const addresses = new Set<string>();
   for (const raw of hosts) {
     const host = raw.trim();
-    const bracketed = /^\[([0-9a-f:.]+)\](?::\d+)?$/i.exec(host);
+    const bracketed = /^\[([^\]]+)\](?::\d+)?$/.exec(host);
     if (bracketed !== null) {
-      addresses.add(bracketed[1]!.toLowerCase());
+      const ip = normalizeIpLiteral(bracketed[1]!);
+      if (ip !== null && !isLoopbackIp(ip)) addresses.add(ip);
       continue;
     }
     const bare = host.replace(/:\d+$/, "");
-    if (IPV4.test(bare)) addresses.add(bare);
-    else if (bare.includes(":")) addresses.add(host.toLowerCase());
-    else if (name === undefined && HOST_NAME.test(bare)) name = bare.toLowerCase();
+    const ip = bare.includes(":") ? normalizeIpLiteral(host) : normalizeIpLiteral(bare);
+    if (ip !== null) {
+      if (!isLoopbackIp(ip)) addresses.add(ip);
+      continue;
+    }
+    const dns = bare.replace(/\.$/, "");
+    if (name === undefined && HOST_NAME.test(dns) && !/^[\d.]+$/.test(dns)) name = dns.toLowerCase();
   }
   return name === undefined ? { addresses } : { name, addresses };
 }
 
 /** Whether a bind on `address` answers on the tailnet: every interface, or one of this machine's tailnet addresses. */
 function reachable(address: string, tailnet: Tailnet): boolean {
-  const plain = address.toLowerCase();
+  const plain = normalizeIpLiteral(address);
+  if (plain === null || isLoopbackIp(plain)) return false;
   return plain === "0.0.0.0" || plain === "::" || tailnet.addresses.has(plain);
 }
 
