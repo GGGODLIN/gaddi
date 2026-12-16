@@ -7,12 +7,10 @@ import { FOCUS_RING } from "@/components/ui/button";
 import { HEADER_PILL_TAP_TARGET } from "@/components/ui/tap-target";
 import { useNav } from "@/hooks/use-nav";
 import { BottomSheet } from "@/components/ui/sheet";
-import { ListGroup } from "@/components/ui/list-group";
-import { StatusDot } from "@/components/status-badge";
 import { homePath } from "@/lib/nav";
 import { sessionDisplayName } from "@/lib/hosts";
 import type { Scope } from "@/lib/scope";
-import { statusLabel, type SessionSummary } from "@/lib/types";
+import type { SessionSummary } from "@/lib/types";
 import { t, tn } from "@/lib/i18n";
 import { useLocale } from "@/hooks/use-locale";
 import { useLongPress } from "@/hooks/use-long-press";
@@ -40,36 +38,6 @@ interface SessionSwitcherProps {
   onMoved?: () => void;
 }
 
-type SessionState = "blocked" | "working" | "idle" | "unknown";
-
-const SESSION_RANK = {
-  blocked: 0,
-  working: 1,
-  idle: 2,
-  unknown: 3,
-} satisfies Record<SessionState, number>;
-
-function sessionState(session: SessionSummary): SessionState {
-  if (!session.reachable) return "unknown";
-  if (session.blocked > 0) return "blocked";
-  if (session.working > 0) return "working";
-  return "idle";
-}
-
-function sessionStateLabel(session: SessionSummary): string {
-  const state = sessionState(session);
-  return state === "unknown" ? t("connection.session.unreachable") : statusLabel(state);
-}
-
-function orderedSessions(sessions: readonly SessionSummary[]): SessionSummary[] {
-  return sessions.toSorted(
-    (a, b) =>
-      SESSION_RANK[sessionState(a)] - SESSION_RANK[sessionState(b)] ||
-      Number(b.isPrimary) - Number(a.isPrimary) ||
-      a.name.localeCompare(b.name),
-  );
-}
-
 // Compact session switcher for the header's right cluster. Backward compatible by construction: the
 // trigger renders ONLY when there's a real choice — more than one reachable session, or you're
 // already on a non-primary one (so you can always get back). A single-session install shows nothing.
@@ -79,7 +47,6 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
   useLocale();
   const current = scope.session;
   const [open, setOpen] = useState(false);
-  const [sessionOrder, setSessionOrder] = useState<string[]>([]);
   const nav = useNav();
   // MOVE A GROUP (ADR 0202): a hold on a row opens its Move entries, and a hold then a drag moves it in the list.
   const order = useOrder(scope.host);
@@ -103,31 +70,15 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
 
   // The name to show on the trigger: "All sessions" when widened, else the current session — or the
   // primary when on it, by its operator label when it has one (spaces.toml), else its registry name.
-  const currentSession = viewAll
-    ? orderedSessions(sessions)[0]
-    : sessions.find((session) => current === undefined ? session.isPrimary : session.name === current);
+  const currentSession =
+    current === undefined ? sessions.find((s) => s.isPrimary) : sessions.find((s) => s.name === current);
   const currentName = viewAll
     ? t("connection.session.all")
     : currentSession !== undefined
       ? sessionDisplayName(currentSession)
       : (current ?? "default");
-  const currentState = currentSession ? sessionState(currentSession) : "unknown";
-  const currentStateText = currentSession
-    ? sessionStateLabel(currentSession)
-    : t("connection.session.unreachable");
-  const listedSessions =
-    sessionOrder.length === 0
-      ? orderedSessions(sessions)
-      : sessionOrder
-          .map((name) => sessions.find((session) => session.name === name))
-          .filter((session): session is SessionSummary => session !== undefined);
   const isActive = (s: SessionSummary): boolean =>
     viewAll ? false : current === undefined ? s.isPrimary : s.name === current;
-
-  function showSessions(): void {
-    setSessionOrder(orderedSessions(sessions).map((session) => session.name));
-    setOpen(true);
-  }
 
   function select(s: SessionSummary): void {
     setOpen(false);
@@ -157,7 +108,7 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
     <>
       <button
         type="button"
-        onClick={showSessions}
+        onClick={() => setOpen(true)}
         aria-label={
           viewAll
             ? t("connection.session.allAria")
@@ -175,9 +126,7 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
           HEADER_PILL_TAP_TARGET,
         )}
       >
-        <span className="flex size-3.5 shrink-0 items-center justify-center">
-          <StatusDot status={currentState} label={currentStateText} />
-        </span>
+        <Icon name="session" className="size-3.5 shrink-0" />
         <span className="min-w-0 max-w-[7rem] truncate">{currentName}</span>
       </button>
 
@@ -186,7 +135,7 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
           backdrop-blur before) would make it the containing block and clip the sheet to the header band. */}
       {createPortal(
         <BottomSheet open={open} onClose={() => setOpen(false)} title={t("connection.session.title")}>
-          <ListGroup as="ul" {...reorder} className="overflow-hidden">
+          <ul {...reorder} className="flex flex-col gap-1">
             {/* FIRST, above the sessions rather than among them. A session name answers "which one";
                 this answers "do I have to choose at all", and putting it in the list would make
                 "All sessions" look like a session called that. The Check and the inset rail are the
@@ -197,7 +146,7 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
                 onClick={widen}
                 aria-current={viewAll ? "true" : undefined}
                 className={cn(
-                  "flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors",
+                  "flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors",
                   viewAll
                     ? "shadow-[var(--edge-accent)_var(--primary),var(--edge-shadow)]"
                     : "hover:bg-accent active:bg-accent",
@@ -215,10 +164,8 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
                 {viewAll && <Icon name="selected" className="size-4 shrink-0 text-primary" />}
               </button>
             </li>
-            {listedSessions.map((s) => {
+            {sessions.map((s) => {
               const active = isActive(s);
-              const state = sessionState(s);
-              const stateText = sessionStateLabel(s);
               // The label is display-only; the row still selects by `s.name`.
               const shown = sessionDisplayName(s);
               return (
@@ -229,16 +176,21 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
                     onClick={() => select(s)}
                     aria-current={active ? "true" : undefined}
                     className={cn(
-                      "flex w-full items-center gap-2.5 px-3 py-2.5 text-left transition-colors",
+                      "flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors",
+                      // "Current" is a 2px inset cut in --primary, not a fill. The fill it replaces
+                      // was bg-accent inside a bg-background sheet: 1.17:1 light, 1.31:1 dark, i.e.
+                      // barely a surface — while putting the status count pills on rgb(228)/rgb(38),
+                      // where blocked measures 4.55 light and 4.13 dark. The rail is 16.44:1 light /
+                      // 15.72:1 dark against the same ground and costs no layout, so the row does not
+                      // move between states. Same treatment as the alert rows in space-overview and
+                      // agent-card.
                       active
                         ? "shadow-[var(--edge-accent)_var(--primary),var(--edge-shadow)]"
                         : "hover:bg-accent active:bg-accent",
                       !s.reachable && "cursor-not-allowed opacity-50 hover:bg-transparent",
                     )}
                   >
-                    <span className="flex size-4 shrink-0 items-center justify-center">
-                      <StatusDot status={state} label={stateText} />
-                    </span>
+                    <Icon name="session" className="size-4 shrink-0 text-muted-foreground" />
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="truncate text-sm font-medium">{shown}</span>
@@ -247,19 +199,11 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
                             {t("connection.session.primary")}
                           </span>
                         )}
-                      </div>
-                      <div className="mt-1 flex min-h-5 items-center gap-1.5 text-[11px] leading-none text-muted-foreground">
-                        {s.blocked > 0 && (
-                          <span className="rounded-md border border-status-blocked/30 bg-status-blocked/15 px-1.5 py-0.5 text-[10px] font-medium text-status-blocked">
-                            {tn("status.count.needsYou", s.blocked)}
+                        {!s.reachable && (
+                          <span className="text-[11px] text-muted-foreground">
+                            {t("connection.session.unreachable")}
                           </span>
                         )}
-                        {s.working > 0 && (
-                          <span className="rounded-md border border-status-working/30 bg-status-working/15 px-1.5 py-0.5 text-[10px] font-medium text-status-working">
-                            {tn("status.count.working", s.working)}
-                          </span>
-                        )}
-                        {s.blocked === 0 && s.working === 0 && <span>{stateText}</span>}
                       </div>
                       {/* A labelled row keeps its registry name underneath, in mono: it is the
                           machine's identifier (the folder the session lives in), the one a
@@ -269,13 +213,27 @@ export function SessionSwitcher({ sessions, scope, viewAll, canWrite = false, on
                           {s.name}
                         </span>
                       )}
+                      {s.reachable && (s.blocked > 0 || s.working > 0) && (
+                        <div className="mt-1 flex items-center gap-1.5">
+                          {s.blocked > 0 && (
+                            <span className="rounded-md border border-status-blocked/30 bg-status-blocked/15 px-1.5 py-0.5 text-[10px] font-medium text-status-blocked">
+                              {tn("status.count.needsYou", s.blocked)}
+                            </span>
+                          )}
+                          {s.working > 0 && (
+                            <span className="rounded-md border border-status-working/30 bg-status-working/15 px-1.5 py-0.5 text-[10px] font-medium text-status-working">
+                              {tn("status.count.working", s.working)}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                     {active && <Icon name="selected" className="size-4 shrink-0 text-primary" />}
                   </button>
                 </GroupRow>
               );
             })}
-          </ListGroup>
+          </ul>
         </BottomSheet>,
         document.body,
       )}

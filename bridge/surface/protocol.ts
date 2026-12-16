@@ -315,11 +315,10 @@ import type { PopupRead } from "../../web/src/lib/surface/popup.ts";
 import { ANCHOR_ROWS, menuSign, type MenuBox, type MenuSign } from "../../web/src/lib/surface/menu-sign.ts";
 import type { ForegroundAsk, PaneForeground } from "../pane-binary.ts";
 import type { PaneLockFiles } from "./pane-lock.ts";
-import { commandListAnyText, commandListAt, isKeyHintRow, isRunningRow, noticeOver, ownCommandList, popupAt, readCues, readCuesFor, runningSign, withoutCommandList, withoutPopup, withoutPromptEchoes, type CommandListRead, type Cue } from "../../web/src/lib/surface/cues.ts";
+import { commandListAnyText, commandListAt, isRunningRow, noticeOver, ownCommandList, popupAt, readCues, readCuesFor, runningSign, withoutCommandList, withoutPopup, withoutPromptEchoes, type CommandListRead, type Cue } from "../../web/src/lib/surface/cues.ts";
 import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
 import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type SilhouetteRing } from "../report-shape.ts";
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
-import { keyRowItems } from "../../web/src/lib/surface/key-row.ts";
 import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
 import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
 import { liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
@@ -2129,38 +2128,7 @@ function commitKeys(state: RunState): readonly string[] {
     return [keys.queueKey];
   }
   if (state.command || state.request.mode === "command") return keys.commandSubmit ?? keys.submit;
-  // A confirmed manual answer belongs to the dialog, not the normal composer.
-  // Use Enter only when its unchanged footer explicitly names Enter as submit.
-  if (manualSubmitHint(state)) return GENERIC_SUBMIT;
   return keys.submit;
-}
-
-/** A submit hint on the unread dialog the person confirmed, still present after read-back. */
-function manualSubmitHint(state: RunState): boolean {
-  if (!state.manual || state.command || state.queued || state.streamed) return false;
-  const { s0, s1 } = state.marks;
-  if (s0 === null || s1 === null || s0.frame !== null || s1.frame !== null) return false;
-  if (s0.surface.modal !== "unreadable" || s1.surface.modal !== "unreadable") return false;
-  const before = submitHintTail(s0);
-  const after = submitHintTail(s1);
-  return before !== null && after !== null && before.length === after.length && before.every((row, i) => row === after[i]);
-}
-
-/** The last key-hint row and its tail, not the first cue, which may be quoted in the answer. */
-function submitHintTail(snap: Snap): readonly string[] | null {
-  const { first, end } = bottomWindow(snap.texts);
-  for (let row = end - 1; row >= first; row--) {
-    const text = snap.texts[row] ?? "";
-    if (!isKeyHintRow(text)) continue;
-    if (!keyRowItems(text).some((item) => /^Enter(?: to)? submit$/iu.test(item))) return null;
-    return snap.texts.slice(row, end);
-  }
-  return null;
-}
-
-/** The submitted inline dialog closed to a recognised empty composer. Shared by Send and Submit. */
-function manualDialogClosed(state: RunState, snap: Snap): boolean {
-  return manualSubmitHint(state) && snap.frame !== null && snap.surface.modal === "none" && boxText(snap.frame).length === 0;
 }
 
 /**
@@ -3304,9 +3272,6 @@ function typedOnLanding(s0: readonly string[], now: readonly string[], landing: 
   const win = bottomWindow(now);
   for (let row = win.end - 1; row >= win.first; row--) {
     if (!flat(now.slice(row)).startsWith(line)) continue;
-    // A row that reads as it did at S0 was not typed into. It only quotes the text, as a footer that
-    // says the same words as the answer does; the search goes on up to the row that changed.
-    if (wsFree(now[row] ?? "") === wsFree(s0[row] ?? "")) continue;
     return lostTextOnly(s0.slice(0, landing.row), now.slice(0, row));
   }
   return false;
@@ -3320,23 +3285,6 @@ function typedOnLanding(s0: readonly string[], now: readonly string[], landing: 
  */
 function emptyBoxBack(s0: readonly string[], now: readonly string[], landing: Landing, typed: string): boolean {
   return emptiedTo(s0[landing.row] ?? "", now, typed);
-}
-
-/**
- * Whether a box drawn with nothing before its text (a question's answer editor, one space in) was
- * emptied in place: the rows that changed since S0 include `targetRow`, the row the text was found
- * on, are next to each other, read blank now, and held exactly one of `texts` at S0, and every other
- * row reads as it did. A blank row alone proves nothing ({@link emptiedTo}), so the rest of the screen
- * standing still is the evidence, and a duplicate of the text that emptied elsewhere is not the box.
- */
-function blankedInPlace(s0: readonly string[], now: readonly string[], targetRow: number, texts: readonly string[]): boolean {
-  const changed: number[] = [];
-  for (let i = 0; i < Math.max(s0.length, now.length); i++) if (wsFree(s0[i] ?? "") !== wsFree(now[i] ?? "")) changed.push(i);
-  if (changed.length === 0 || !changed.includes(targetRow)) return false;
-  if (changed.some((row, i) => i > 0 && row !== changed[i - 1]! + 1)) return false;
-  if (changed.some((row) => wsFree(now[row] ?? "").length > 0)) return false;
-  const removed = flat(changed.map((row) => s0[row] ?? ""));
-  return texts.some((text) => flat([text]) === removed);
 }
 
 /**
@@ -5835,7 +5783,7 @@ export class SendProtocol {
         // The length of the text Collie typed sizes the clear of a box that hides its head; a box that
         // held another text has no length Collie knows.
         if (located === null) await this.clear(state, s0, state.heldOther ? null : [...lines.join("\n")].length);
-        else await this.clearBare(state, located, s0, lines);
+        else await this.clearBare(state, located);
         this.lap(state, "clear");
         return;
       }
@@ -6456,18 +6404,8 @@ export class SendProtocol {
     if (!overrideAsked(state.request) || isFree(s0.surface)) return;
     if (state.secretField === true || askOf(s0.surface.modal) !== null) return;
     if (!this.rowsSeen(state, s0)) throw overrideRefusal("stale_surface", s0, OVERRIDE_MOVED);
-    // A nested answer editor keeps its `❯ Write my own answer…` row above the editor, which trips
-    // `menuSignOf` even though its footer explicitly prints `Enter submit` (fork manual answer path,
-    // protocol.manual-answer.test.ts). Guarded by `dialogsInBox` + `Your answer:` so frameless and
-    // ordinary dialog screens stay refused as `menu_open` without naming any harness here.
-    const nestedAnswerEditor =
-      state.match?.profile.idle.dialogsInBox === true &&
-      s0.frame === null &&
-      s0.surface.modal === "unreadable" &&
-      submitHintTail(s0) !== null &&
-      s0.texts.some((row) => /^\s*Your answer:\s*$/u.test(row));
     const sign = menuSignOf(s0, state.match?.profile.idle.runningRows);
-    if (!nestedAnswerEditor && sign !== null) throw overrideRefusal("menu_open", s0, MENU_OPEN, sign);
+    if (sign !== null) throw overrideRefusal("menu_open", s0, MENU_OPEN, sign);
     // A match by the loose compare alone (a ticking clock or spinner moved, or a digit) presses no key: the
     // manual Send's commit would press Enter, so the text goes in on the override road instead.
     if (!this.reaches(state, s0) && !this.looseOnly(state, s0)) return;
@@ -6981,16 +6919,14 @@ export class SendProtocol {
     }
     const rows = readRows(grid.value.text);
     const idle = state.match?.profile.idle ?? null;
-    const found = idle === null ? null : inputFrameOf(rows, idle);
+    // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
+    const frame = idle === null ? null : inputFrameOf(rows, idle);
     const blocks = readerBlocks(rows, harness);
     const ask =
       this.deps.asks === undefined
         ? liftAsk(blocks, grid.value.revision)
         : this.deps.asks.publish(paneId, this.deps.generation(paneId) ?? "gone", liftDialog(blocks), askLifetimeOf(state.match));
-    // A dialog at S0 can reuse the composer's frame. The Surface discards that frame there;
-    // once S0 proved a real composer frame, later reads keep it to judge what landed inside it.
-    const { surface: folded, frame: surfaceFrame } = surfaceOfScreen({ seq: 0, source: "screen", at: this.now(), revision: grid.value.revision, rows, ask }, idle);
-    const frame = (state.marks.s0?.frame ?? null) !== null ? found : surfaceFrame;
+    const folded = surfaceOfScreen({ seq: 0, source: "screen", at: this.now(), revision: grid.value.revision, rows, ask }, idle).surface;
     const surface = this.deps.surfaceSeam === undefined ? folded : this.deps.surfaceSeam(folded, paneId);
     const texts = rows.map((row) => rowText(row).trimEnd());
     const plainRaw = rows.map(plainOf);
@@ -7844,9 +7780,6 @@ export class SendProtocol {
         return boxText(snap.frame).length === 0 || runningSign(snap.rows, snap.frame, state.match?.profile.idle.runningRows, state.match?.profile.idle.volatile.below.commandList) ? "pass" : "wait";
       }
       if (landing === null) return "wait";
-      // A submitted inline answer closes the whole dialog, rather than restoring
-      // its blank landing row. A recognised empty composer is positive evidence.
-      if (manualDialogClosed(state, snap)) return "pass";
       if (command) return flat(snap.plain).includes(flat([landing.probed.slice(0, landing.index) + lines.join("") + afterProbe(landing)])) ? "wait" : "pass";
       // No frame: the landing row, found at its S0 distance from the last non-blank row, reads as it
       // did at S0 again, and the typed text no longer stands there. The rows under it may change (a
@@ -8015,7 +7948,7 @@ export class SendProtocol {
    * nothing from there down holds the text. With no box found there is no evidence: `unknown`.
    */
   private async awaitBareEmpty(state: RunState, located: Located | null): Promise<void> {
-    const result = located === null ? null : await this.poll(state, "s2", BOUNDS.s2, (snap) => (manualDialogClosed(state, snap) || emptiedTo(located.head, snap.plain, located.text) ? "pass" : "wait"));
+    const result = located === null ? null : await this.poll(state, "s2", BOUNDS.s2, (snap) => (emptiedTo(located.head, snap.plain, located.text) ? "pass" : "wait"));
     state.marks.s2 = result?.snap ?? null;
     if (result?.verdict !== "pass") throw new Ended("unknown", "no_evidence", { detail: "The submit key went out, but the box did not show it was taken." });
   }
@@ -8024,15 +7957,11 @@ export class SendProtocol {
    * Discard on a pane with no frame: the clear key as many times as the text has characters plus the
    * profile's slack, in one batch through the gate, then reads until the box found at S0 reads empty.
    */
-  private async clearBare(state: RunState, located: Located, s0: Snap, lines: readonly string[]): Promise<void> {
+  private async clearBare(state: RunState, located: Located): Promise<void> {
     const clearKey = state.match?.profile.keys.clear ?? GENERIC_CLEAR;
     const count = Math.min(CLEAR_BATCH, [...located.text].length + clearKey.slack);
     await this.keysThroughGate(state, Array.from({ length: count }, () => clearKey.key), "unknown");
-    // A box with no glyph before its text cannot be found again by its head: judge the whole screen.
-    const blankHead = wsFree(located.head).length === 0;
-    const emptied = (snap: Snap): boolean =>
-      blankHead ? blankedInPlace(s0.plain, snap.plain, located.row, [located.text, lines.join("")]) : emptiedTo(located.head, snap.plain, located.text);
-    const result = await this.poll(state, "clear", CLEAR_BOUND, (snap) => (emptied(snap) ? "pass" : "wait"));
+    const result = await this.poll(state, "clear", CLEAR_BOUND, (snap) => (emptiedTo(located.head, snap.plain, located.text) ? "pass" : "wait"));
     if (result.verdict !== "pass") throw new Ended("unknown", "no_evidence", { detail: "The box did not empty inside the bound." });
   }
 

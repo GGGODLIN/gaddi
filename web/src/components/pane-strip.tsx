@@ -5,7 +5,6 @@ import { cn } from "@/lib/utils";
 import { useTabLook, type TabLook } from "@/lib/tab-look";
 import { LabelledStrip, STRIP_TAP_TARGET } from "@/components/ui/labelled-strip";
 import { StatusDot } from "@/components/status-badge";
-import { UnseenMark } from "@/components/ui/unseen-mark";
 import { PaneActionsSheet } from "@/components/pane-actions-sheet";
 import { sendMove } from "@/components/move-rows";
 import { canReorder } from "@/lib/order-move";
@@ -18,7 +17,7 @@ import { paneRowKey } from "@/lib/hosts";
 import { paneName } from "@/lib/pane-name";
 import { useTabNameFirst } from "@/lib/tab-name-first";
 import { paneOrdinals } from "@/lib/pane-ordinal";
-import { isUnseen, shownStatus } from "@/lib/triage";
+import { shownStatus } from "@/lib/triage";
 import type { AgentView } from "@/lib/types";
 import type { Scope } from "@/lib/scope";
 import { t } from "@/lib/i18n";
@@ -306,7 +305,6 @@ function PanePill({
       <span>
         <CrossfadeText text={name} identity={paneRowKey(pane)} />
       </span>
-      {!active && isUnseen(pane) && <UnseenMark on className="size-2.5" />}
       {/* The number is part of the pill's own text, not a decoration beside it: a screen reader
           hearing two pills called "claude" is in exactly the trouble the eye is. */}
       {ordinal !== undefined && (

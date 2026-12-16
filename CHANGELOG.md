@@ -61,6 +61,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **The hooks Collie installs in your agents start faster.** Claude Code and Codex run a small Collie command before and after each prompt and tool call, and wait for it. That command now loads only its own code and no longer the rest of the command line, so each call starts about a seventh sooner (150 ms down to 125 ms on a quiet machine). What it does and prints is unchanged.
 
 - **The header shows the Rex icon on a Rex install.** Gaddi drew a grey placeholder tile beside "on rex". It now draws Rex's own icon from Superlogical's press kit. Nothing to turn on. Thanks @oliver-leung (#923).
+- **Groups keep your chosen order and pane chips drop extra unseen squares.** The Groups sheet now follows your manual group order instead of sorting by status, pane chips show status dots without extra unseen squares, and unreadable inline Pi questions use Keys to answer instead of relying on automatic submission. The separate attention switcher stays available from the Dashboard and pane belt.
 
 ### Fixed
 
