@@ -429,6 +429,20 @@ describe("send", () => {
     expect(sends(seen.lines)).toEqual([expect.objectContaining({ replyTo: "wt_aaaaaaaaaaa9", outside: true })]);
   });
 
+  socketTest("reply --reply-to keeps the first word of the reply text", async () => {
+    const b = await bridge();
+    const first = deps(b, inPane("%2"), { mintId: () => "wt_aaaaaaaaaaa9" });
+    expect(await cmdWalkySend(first, ["local/%1", "question"])).toBe(EXIT.OK);
+    const seen = recording();
+    const d = deps(b, inPane("%1"), { ask: seen.ask });
+    expect(await cmdWalkyReply(d, ["--reply-to", "wt_aaaaaaaaaaa9", "hello", "world"])).toBe(EXIT.OK);
+    expect(sends(seen.lines)).toEqual([expect.objectContaining({ replyTo: "wt_aaaaaaaaaaa9", body: "hello world" })]);
+    const single = recording();
+    const d2 = deps(b, inPane("%1"), { ask: single.ask, mintId: () => "wt_aaaaaaaaaaa2" });
+    expect(await cmdWalkyReply(d2, ["--reply-to", "wt_aaaaaaaaaaa9", "done"])).toBe(EXIT.OK);
+    expect(sends(single.lines)).toEqual([expect.objectContaining({ replyTo: "wt_aaaaaaaaaaa9", body: "done" })]);
+  });
+
   test("--outside from a shell that is no agent pane is a usage error: an operator's message is not bound to a space (M98)", async () => {
     const b = scratch();
     for (const verb of [cmdWalkySend, cmdWalkyReply]) {
@@ -1118,6 +1132,10 @@ describe("the send arguments", () => {
     expect(parseSendArgs(["here", "--wake", "x"])).toEqual({ to: "here", replyTo: null, text: "x", json: false, wake: true, outside: false, subject: null });
     expect(parseSendArgs(["all", "--outside", "x"])).toEqual({ to: "all", replyTo: null, text: "x", json: false, wake: false, outside: true, subject: null });
     expect(parseSendArgs(["--outside", "--reply-to", "wt_aaaaaaaaaaa1", "--", "x"])).toEqual({ to: null, replyTo: "wt_aaaaaaaaaaa1", text: "x", json: false, wake: false, outside: true, subject: null });
+    // On `reply`, `--reply-to` names the target so the next word starts the text; on `send`, an address still follows.
+    expect(parseSendArgs(["--reply-to", "wt_aaaaaaaaaaa1", "hello", "world"], { reply: true })).toEqual({ to: null, replyTo: "wt_aaaaaaaaaaa1", text: "hello world", json: false, wake: false, outside: false, subject: null });
+    expect(parseSendArgs(["--reply-to", "wt_aaaaaaaaaaa1", "hello"], { reply: true })).toEqual({ to: null, replyTo: "wt_aaaaaaaaaaa1", text: "hello", json: false, wake: false, outside: false, subject: null });
+    expect(parseSendArgs(["--reply-to", "wt_aaaaaaaaaaa1", "local/%2", "hello"])).toEqual({ to: "local/%2", replyTo: "wt_aaaaaaaaaaa1", text: "hello", json: false, wake: false, outside: false, subject: null });
     // After the text starts, a flag is part of the text.
     expect(parseSendArgs(["here", "x", "--wake"])).toEqual({ to: "here", replyTo: null, text: "x --wake", json: false, wake: false, outside: false, subject: null });
     expect(parseSendArgs(["here", "x", "--outside"])).toEqual({ to: "here", replyTo: null, text: "x --outside", json: false, wake: false, outside: false, subject: null });
