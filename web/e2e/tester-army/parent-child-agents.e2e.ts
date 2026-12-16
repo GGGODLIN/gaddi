@@ -128,7 +128,8 @@ test("parent-child-pane-strip/v1 — parent hides unpaned pills while child offe
 
 test("parent-child-orphan-fallback/v1 — an orphan child surfaces at top level with its own unread mark", async ({ app, screen }) => {
   const orphan = structuredClone(parentChildAgents[1]!);
-  delete orphan.parentPaneId;
+  delete orphan.relation;
+  delete orphan.quietWhenDone;
   delete orphan.unpaned;
   await installParentChildWorld([orphan]);
   await app.open("/");
