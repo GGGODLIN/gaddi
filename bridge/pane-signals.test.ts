@@ -154,6 +154,9 @@ describe("ports", () => {
         "0::1",
         "0:0:0:0:0:ffff:127.0.0.1",
         "0:0:0:0:0:ffff:7f00:1",
+        "[fe80::1%utun4]",
+        "fe80::1%en0",
+        "febf::1%en0",
         "host..",
       ]),
     ).toEqual({
@@ -164,8 +167,11 @@ describe("ports", () => {
     expect(tailnetOf([]).name).toBeUndefined();
   });
 
-  test("IPv4-mapped IPv6 binds and IPv6 zone ids match tailnet reachability while loopback and invalid addresses stay unlinked", () => {
-    const withLoopback = { name: "machine.example.ts.net", addresses: new Set(["100.101.2.3", "fd7a:115c::9", "127.0.0.1", "::1"]) };
+  test("IPv4-mapped IPv6 binds and IPv6 zone ids match tailnet reachability while loopback, link-local and invalid addresses stay unlinked", () => {
+    const withLoopback = {
+      name: "machine.example.ts.net",
+      addresses: new Set(["100.101.2.3", "fd7a:115c::9", "127.0.0.1", "::1", "fe80::1"]),
+    };
     expect(
       panePorts(
         [
@@ -187,6 +193,8 @@ describe("ports", () => {
           { port: 3015, address: "::%en0%bad" },
           { port: 3016, address: "::%not a zone" },
           { port: 3017, address: "::ffff:foo.bar" },
+          { port: 3018, address: "0:0:0:0:0:0:0:0" },
+          { port: 3019, address: "::ffff:0:0" },
         ],
         withLoopback,
         1,
@@ -210,6 +218,37 @@ describe("ports", () => {
       { port: 3015 },
       { port: 3016 },
       { port: 3017 },
+      { port: 3018, url: "http://machine.example.ts.net:3018" },
+      { port: 3019, url: "http://machine.example.ts.net:3019" },
+    ]);
+  });
+
+  test("IPv4-only and IPv4-mapped binds stay unlinked when the link host only resolves to IPv6", () => {
+    const ipv6OnlyTailnet = tailnetOf(["machine.example.ts.net", "[fd7a:115c::9]"]);
+    const binds = [
+      { port: 3000, address: "0.0.0.0" },
+      { port: 3001, address: "::ffff:0.0.0.0" },
+      { port: 3002, address: "::ffff:0:0" },
+      { port: 3003, address: "::ffff:100.101.2.3" },
+      { port: 3004, address: "0:0:0:0:0:0:0:0" },
+      { port: 3005, address: "fd7a:115c::9%utun4" },
+    ];
+    // Even if `tailnet.addresses` has both v4 and v6, an explicit AAAA-only DNS proof keeps v4-only binds unlinked.
+    expect(panePorts(binds, TAILNET, 1, { v4: false, v6: true })).toEqual([
+      { port: 3000 },
+      { port: 3001 },
+      { port: 3002 },
+      { port: 3003 },
+      { port: 3004, url: "http://machine.example.ts.net:3004" },
+      { port: 3005, url: "http://machine.example.ts.net:3005" },
+    ]);
+    expect(panePorts(binds, ipv6OnlyTailnet, 1)).toEqual([
+      { port: 3000 },
+      { port: 3001 },
+      { port: 3002 },
+      { port: 3003 },
+      { port: 3004, url: "http://machine.example.ts.net:3004" },
+      { port: 3005, url: "http://machine.example.ts.net:3005" },
     ]);
   });
 

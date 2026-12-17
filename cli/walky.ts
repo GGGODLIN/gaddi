@@ -733,6 +733,9 @@ export async function cmdWalkyReply(deps: WalkyDeps, args: readonly string[]): P
   if ("error" in parsed) return usage(deps, "reply", parsed.error);
   if (parsed.wake) return usage(deps, "reply", "a reply goes to one pane: `--wake` is for a scope or `all`");
   if (parsed.outside && !inAgentPane(deps)) return usage(deps, "reply", OUTSIDE_NEEDS_A_PANE);
+  if (parsed.replyTo !== null && parsed.to !== null) {
+    return usage(deps, "reply", "name only one message id: use `<id>` or `--reply-to`, not both");
+  }
   const id = parsed.replyTo ?? parsed.to;
   if (id === null || !WALKY_ID.test(id)) return usage(deps, "reply", "name the message id to reply to (wt_ and 12 characters)");
   // The bridge that holds the message answers the reply: an older one asked first may know this pane
