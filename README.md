@@ -123,10 +123,10 @@ You need:
   your agents run there, and the phone only reads them. Windows is experimental, see
   [Windows](#windows).
 - **[Bun](https://bun.sh) 1.3.14 or newer and git.**
-- **One multiplexer, with your agents running inside it.** [Herdr](https://herdr.dev) is the setup
-  the maintainer runs every day. tmux and zellij work too but are experimental
-  ([Multiplexers](./docs/multiplexers.md)). An agent started in a plain terminal tab does not show
-  up; start it in a pane of the multiplexer.
+- **One multiplexer, with your agents running inside it.** [Herdr](https://herdr.dev) and
+  [Rex](./docs/rex.md) are supported. Herdr is the setup this fork's maintainer runs every day.
+  Herdr core, tmux, zellij, tuios and Tern are experimental ([Multiplexers](./docs/multiplexers.md)).
+  Start each agent in a pane of the multiplexer so it shows up on the phone.
 - **[Tailscale](https://tailscale.com) on the computer and the phone, on the same tailnet, with
   HTTPS turned on** (admin console → DNS → Enable HTTPS). On a Mac, the `tailscale` command must be
   on your PATH; the Tailscale app can install it from its settings.
@@ -203,6 +203,9 @@ restarts:
 cd ~/.local/share/collie && bin/collie update
 ```
 
+Upstream Collie ships features on [Edge](./docs/upgrading.md#release-lines) before Stable.
+Gaddi publishes its own releases from `main`.
+
 To go back to an earlier release, check out its tag, rebuild and restart. Stay within 2.x: a
 release before 1.18.0 lets anyone who reaches the URL read every pane, paired or not.
 
@@ -255,11 +258,32 @@ Gaddi, use [Install](#install) above. Everything after installing applies to bot
 | | |
 | --- | --- |
 | [**Sessions**](./docs/sessions.md) | What a session is, where sessions come from, a terminal or a durable agent, and what the phone shows for each |
-| [**Terminals**](./docs/multiplexers.md) | The overview: a list that links to the page of each terminal, pointing Collie at Herdr, the Herdr core (`herdr-core`), tmux, zellij, tuios, Tern or Rex, what each can answer, two [instances](./docs/terminology.md#instance) on one machine, and agent beacons. Experimental for the Herdr core, tmux, zellij, tuios, Tern and Rex; bug reports wanted |
+| [**Terminals**](./docs/multiplexers.md) | The overview: a list that links to the page of each terminal, pointing Collie at Herdr, the Herdr core (`herdr-core`), Rex, tmux, zellij, tuios or Tern, what each can answer, two [instances](./docs/terminology.md#instance) on one machine, and agent beacons. Experimental for the Herdr core, tmux, zellij, tuios and Tern; bug reports wanted |
 | [**Herdr**](./docs/herdr.md) | The default terminal: setting it up, the Herdr core (`herdr-core`) and herdr-app, what works, what looks different and what the core cannot do, the Collie panel for herdr-app, and how a Claude pane's Chat and History follow its process |
+| [**Rex**](./docs/rex.md) | Rex with Collie: setting it up, which agents Rex names, what works, what to know before you turn it on, and what works differently |
 | [**tmux**](./docs/tmux.md) | tmux with Collie: setting it up, the binary and socket paths, the window-size crash case, a start beside a pane, and getting your windows back after a reboot |
 | [**zellij**](./docs/zellij.md) | zellij with Collie: setting it up, its binary, one session at a time, `XDG_RUNTIME_DIR`, what it cannot do, and what to do after a reboot |
-| [**Rex**](./docs/rex.md) | Rex with Collie, an experiment: setting it up, which agents Rex names, what works, what to know before you turn it on, and what works differently |
+
+### Reference
+
+| | |
+| --- | --- |
+| [**Install**](./docs/install.md) | The front door you need, then the install for your system: Linux, Arch and Omarchy, Nix, macOS, Windows, or as a Herdr plugin. Covers first run, setup on an iPhone or Android phone, updates, and uninstallation |
+| [**Windows**](./docs/windows.md) | Windows 11 with Herdr: what is supported and what is still experimental, installing with `install.ps1`, the unsigned binary, updating, long paths, and what is not tested |
+| [**Security**](./docs/security.md) | What an instance exposes, the defenses, and pairing a device, the credential for every request |
+| [**Configure**](./docs/configure.md) | The `.env`, your own slash commands, keys, quick replies, launchers and typefaces; appearance, Zen mode, language |
+| [**Keyboard shortcuts**](./docs/keyboard-shortcuts.md) | Driving Collie from a desktop keyboard: the prefix key, every action with its default keys, `shortcuts.toml`, the key grammar, and Herdr's names |
+| [**Themes**](./docs/themes.md) | The four looks Collie ships, picking one in Settings, importing a theme file after a preview, exporting one to edit, and writing your own: the colour tokens, the shape and look words, the terminal palette, and what a theme cannot change |
+| [**Themes reference**](./docs/themes-reference.md) | Every key, colour token, shape word, ground pattern, terminal palette key, typeface, character and glyph set of a theme file, with its limits and defaults, complete and generated from the code |
+| [**Changes**](./docs/changes.md) | The Files screen: a workspace's folder with its changes marked, the changed files and their diffs, and the last commit, from the pane or the dashboard's Files tab. Read-only git, nested repos, and the two settings that decide how far it looks |
+| [**Deployment**](./docs/deployment.md) | Front doors other than the default: an identity-aware proxy, a reverse proxy with no Tailscale, an off-host ingress, several instances on one host (one per user, or several for one user), and a crew's standby door |
+| [**Commands**](./docs/commands.md) | Every `collie` verb, the census verbs that show what an instance knows (`status`, `mux list`, `sessions`, `crew status`), putting `collie` on your PATH, and the Herdr actions that mirror the verbs on a Herdr-managed install |
+| [**Crews**](./docs/crew.md) | Several machines' instances behind one URL: invite, join, deputy, failover, and a machine that runs several instances |
+| [**Voice input and Web Push**](./docs/voice-and-push.md) | The microphone in the composer, Whistle speech to text on your phone or your computer, and notifications when an agent is waiting on you |
+| [**Manage & update**](./docs/upgrading.md) | Update from the phone or the terminal, roll back, update a crew, cross a major, stop, uninstall, and upgrading a 0.x install to 1.0 |
+| [**Troubleshooting**](./docs/troubleshooting.md) | Symptoms in the words you would actually search for |
+| [**Terminology**](./docs/terminology.md) | Collie's words in plain words, beside the names other tools use, and the levels from crew to pane: session, group, space, tab, pane, terminal, durable agent, harness, crew, lead, trick, ask, and more |
+| **For an AI coding agent in your terminal** | `collie skill` prints a brief on how Collie works, and `collie docs` prints the pages above, both out of the binary and with no network |
 
 ### Durable agents
 
@@ -289,27 +313,6 @@ Gaddi, use [Install](#install) above. Everything after installing applies to bot
 | [**The API over HTTP**](./docs/api.md) | Every route a client token can call over Collie's web port, with its level, its answer and its errors, and the `collie api` verbs |
 | [**The MCP server**](./docs/mcp.md) | Collie's tools for an agent's client such as Claude Code, Codex, opencode or Gemini CLI, `collie mcp --print-config`, and the tools each level adds |
 | [**The local door**](./docs/local-door.md) | A socket on Linux for a program of your own user account, with no token and no pairing: `collie door on`, `off` and `status`, and what it refuses |
-
-### Reference
-
-| | |
-| --- | --- |
-| [**Install**](./docs/install.md) | The front door you need, then the install for your system: Linux, Arch and Omarchy, Nix, macOS, Windows, or as a Herdr plugin. Covers first run, setup on an iPhone or Android phone, updates, and uninstallation |
-| [**Windows**](./docs/windows.md) | Windows 11 with Herdr: what is supported and what is still experimental, installing with `install.ps1`, the unsigned binary, updating, long paths, and what is not tested |
-| [**Security**](./docs/security.md) | What an instance exposes, the defenses, and pairing a device, the credential for every request |
-| [**Configure**](./docs/configure.md) | The `.env`, your own slash commands, keys, quick replies, launchers and typefaces; appearance, Zen mode, language |
-| [**Keyboard shortcuts**](./docs/keyboard-shortcuts.md) | Driving Collie from a desktop keyboard: the prefix key, every action with its default keys, `shortcuts.toml`, the key grammar, and Herdr's names |
-| [**Themes**](./docs/themes.md) | The four looks Collie ships, picking one in Settings, importing a theme file after a preview, exporting one to edit, and writing your own: the 43 colour tokens, the shape and look words, the terminal palette, and what a theme cannot change |
-| [**Themes reference**](./docs/themes-reference.md) | Every key, colour token, shape word, ground pattern, terminal palette key, typeface, character and glyph set of a theme file, with its limits and defaults, complete and generated from the code |
-| [**Changes**](./docs/changes.md) | The Files screen: a workspace's folder with its changes marked, the changed files and their diffs, and the last commit, from the pane or the dashboard's Files tab. Read-only git, nested repos, and the two settings that decide how far it looks |
-| [**Deployment**](./docs/deployment.md) | Front doors other than the default: an identity-aware proxy, a reverse proxy with no Tailscale, an off-host ingress, several instances on one host (one per user, or several for one user), and a crew's standby door |
-| [**Commands**](./docs/commands.md) | Every `collie` verb, the census verbs that show what an instance knows (`status`, `mux list`, `sessions`, `crew status`), putting `collie` on your PATH, and the Herdr actions that mirror the verbs on a Herdr-managed install |
-| [**Crews**](./docs/crew.md) | Several machines' instances behind one URL: invite, join, deputy, failover, and a machine that runs several instances |
-| [**Voice input and Web Push**](./docs/voice-and-push.md) | The microphone in the composer, Whistle speech to text on your phone or your computer, and notifications when an agent is waiting on you |
-| [**Manage & update**](./docs/upgrading.md) | Update from the phone or the terminal, roll back, update a crew, cross a major, stop, uninstall, and upgrading a 0.x install to 1.0 |
-| [**Troubleshooting**](./docs/troubleshooting.md) | Symptoms in the words you would actually search for |
-| [**Terminology**](./docs/terminology.md) | Collie's words in plain words, beside the names other tools use, and the levels from crew to pane: session, group, space, tab, pane, terminal, durable agent, harness, crew, lead, trick, ask, and more |
-| **For an AI coding agent in your terminal** | `collie skill` prints a brief on how Collie works, and `collie docs` prints the pages above, both out of the binary and with no network |
 
 Root specifications: [`ARCHITECTURE.md`](./ARCHITECTURE.md),
 [`MUX_CONTRACT.md`](./MUX_CONTRACT.md), [`CREW_PROTOCOL.md`](./CREW_PROTOCOL.md),

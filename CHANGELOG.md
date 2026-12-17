@@ -23,11 +23,25 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **Owner tokens now reach Changes, uploads, and composer commands.** Clients authenticated with `collie token mint <name> --owner` can now inspect the Changes view of a pane or a space, upload attachments to a pane (with the same size limits, allowed types, and 48-hour sweep as a paired phone), and read a pane's composer command and skill list on the local machine. Existing `--owner` tokens gain these routes automatically on upgrade with no re-mint needed; lower token levels still cannot reach any of the three. Thanks @jupiterozeye (#938).
+
 ### Fixed
 
 - **Reject combined target ids on `collie walky reply`.** Passing both a positional/`--to` id and `--reply-to` now exits with a usage error instead of dropping one target.
 - **Match port links to proven IPv4/IPv6 DNS families and exclude link-local IPv6.** `LinkHostProof` and `PaneSignalStore` now keep IPv4-only or IPv4-mapped binds unlinked on IPv6-only DNS names and exclude `fe80::/10` link-local addresses.
 - **Keep widened crew sessions grouped on the dashboard and navigation surfaces.** `groupPanesByWorkspace`, `WideLayout`, and `usePaneNavMap` now group widened sessions cleanly, scope `tabs` ranking via `ServerSummary.topologySession`, and hold `sessions` still while touched.
+- **Slash commands work on Claude Code 2.1.350 when a warning banner is shown.** When `CLAUDE_CONFIG_DIR` is set (including sessions started with Gaddi Accounts), Claude Code 2.1.350 draws a warning banner directly below the input box and above its slash-command list, which previously made Gaddi mistake the list for an unreadable dialog and hold back Enter on `/model` and other slash commands. Gaddi now recognises the command list under that warning banner while still checking the banner itself for dialogs. Nothing to turn on.
+- **Claude Code's light theme no longer blocks sending messages.** In light mode, Claude Code draws its empty-box hint in grey text instead of dim text, so Gaddi mistook the hint for an unsent draft and refused sends and Replace. Gaddi now recognises that light-theme hint as an empty box. Nothing to turn on. Thanks @sjwasko (#937).
+- **Wide tables and code blocks show horizontal scrollbars on desktop.** On a large screen, the side-by-side pane layout hid every scrollbar inside a session, leaving desktop mouse users with no scrollbar to drag across wide Markdown tables, fenced code blocks, equations, diffs or terminal tables. Those wide blocks now show a thin horizontal scrollbar (dragging it no longer opens the block's pin menu or moves focus to the composer) with room below terminal tables so the last row stays readable, while the sidebar, tab strip and pane columns stay free of scrollbars. Nothing to turn on. Thanks @HickeyHsu (#935).
+- **The Model button on an omp pane opens the session model switcher.** Tapping Model now runs `/switch` instead of `/model`, so omp's compact Switch Model picker opens as a tappable card on the phone instead of the taller two-pane provider and role manager. `/switch` is also now listed in omp's command palette, and `/model` stays available there when you want to edit role assignments. Nothing to turn on. Thanks @mvallebr (#936).
+- **WalkyTalky tells agents how to continue past the reply-chain limit.** A reply chain stops after four replies to prevent runaway loops, which previously left agents unsure how to continue real work once a fifth reply was refused. The refusal now points agents to start a new thread with `collie walky send`, and the installed WalkyTalky guide explains when to start a fresh thread with a short recap. Nothing to turn on. Thanks @HickeyHsu (#934).
+- **The Windows installer prints current Tailscale and crew guidance.** The installer no longer tells operators that Windows requires manual `tailscale serve` setup or lacks crew support; it now notes that `collie start` publishes with `tailscale serve` automatically (with manual fallback) and that crews on Windows are experimental behind `COLLIE_CREWS_ON_WINDOWS=1`.
+
+### Docs
+
+- **WalkyTalky, client token, and HTTP API docs match the current bridge.** The WalkyTalky and client token guides now list all three sender kinds, the 60-minute hold window, the 10-year token expiry cap, and current Windows support, and the HTTP API reference lists the real response types and mailbox refusal codes.
 
 ## [2.19.1] - 2026-12-17
 
