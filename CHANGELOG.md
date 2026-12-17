@@ -23,11 +23,29 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **Owner tokens can open Changes, upload files, and list composer commands.** Existing owner tokens gain access to pane and workspace diffs, pane attachments, and the local pane's commands and skills. Uploads follow the phone's file type and size limits and expire after 48 hours. Lower token levels retain their existing permissions. Thanks to jupiterozeye (#938).
+
 ### Fixed
 
-- **Reject combined target ids on `collie walky reply`.** Passing both a positional/`--to` id and `--reply-to` now exits with a usage error instead of dropping one target.
-- **Match port links to proven IPv4/IPv6 DNS families and exclude link-local IPv6.** `LinkHostProof` and `PaneSignalStore` now keep IPv4-only or IPv4-mapped binds unlinked on IPv6-only DNS names and exclude `fe80::/10` link-local addresses.
-- **Keep widened crew sessions grouped on the dashboard and navigation surfaces.** `groupPanesByWorkspace`, `WideLayout`, and `usePaneNavMap` now group widened sessions cleanly, scope `tabs` ranking via `ServerSummary.topologySession`, and hold `sessions` still while touched.
+- **WalkyTalky rejects replies that name two targets.** If a reply supplies both a positional or `--to` ID and `--reply-to`, the command asks for a single target. Thanks to GGGODLIN (#944).
+- **Port links follow the hostname's proven IP families.** Links update when the hostname gains or loses a family. Link-local IPv6 binds stay unlinked, and loopback, link-local and wildcard addresses cannot prove the hostname. Thanks to GGGODLIN (#945).
+- **Crew dashboard rows hold still while you touch them.** Changes to session order or the server's workspace and tab layout wait until you lift. Thanks to GGGODLIN (#946).
+- **Slash commands work below Claude Code's configuration warning.** Claude Code 2.1.350 can show that warning above completions. Gaddi recognises the command list while still checking the warning for dialogs.
+- **Claude Code's light theme accepts messages in an empty composer.** Gaddi recognises the grey placeholder so it no longer blocks Send or Replace. Thanks to sjwasko (#937).
+- **Wide chat and terminal content has horizontal scrollbars on desktop.** Drag across tables, code, equations and diffs without opening the pin menu or moving focus to the composer. Terminal tables leave room below the final row. Thanks to HickeyHsu (#935).
+- **The Model button opens omp's session model picker.** The compact picker opens as a tappable card. The command palette offers both `/switch` and the provider and role manager. Thanks to mvallebr (#936).
+- **WalkyTalky explains how to continue after four replies.** The refusal points agents to a new thread. The installed guide also gives the current limit of 12 messages per pair in 10 minutes. Thanks to HickeyHsu (#934).
+- **Two pi sessions in one Windows folder open separately in Chat.** On herdr-core, the bridge can use the pane's own pi session label when the foreground process provides no harness name. The upstream fix also handles Windows paths in herdr-core layouts and pi session folders. This fork has not verified it on Windows. Thanks to xaltmiles (#942).
+
+### Packaging
+
+- **The Windows installer shows current Tailscale and crew guidance.** It describes automatic Tailscale publishing with a manual fallback and how to opt into experimental crews with `COLLIE_CREWS_ON_WINDOWS=1`.
+
+### Docs
+
+- **WalkyTalky, client token, and API guides reflect current behaviour.** The guides list sender kinds, the 60-minute hold window, the 10-year expiry cap, and Windows support. The API reference lists current response types and mailbox refusal codes.
 
 ## [2.19.1] - 2026-12-17
 
