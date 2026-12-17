@@ -23,6 +23,19 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+## [2.19.1] - 2026-12-17
+
+### Changed
+
+- **Built on upstream Collie 1.32.4.** AltanS/collie v1.32.4, commit 7fb7d7429.
+
+### Fixed
+
+- **Ask cancel routing when `--because` comes first.** `collie walky cancel --because <reason> <ak_id>` now skips the reason text before checking the id prefix instead of routing to message cancel. ([7292bd9e7](https://github.com/GGGODLIN/gaddi/commit/7292bd9e7))
+- **`collie walky reply --reply-to` keeps the first message word.** Naming the message id with `--reply-to` now starts the reply body at the next non-flag word and preserves `--plain` inside the reply text. ([6f3df3b60](https://github.com/GGGODLIN/gaddi/commit/6f3df3b60))
+- **Dual-stack and zoned IP binds on pane port links.** Pane ports bound on IPv4-mapped IPv6 addresses (`::ffff:0.0.0.0`, `::ffff:<tailnet-ipv4>`) or zoned IPv6 addresses now resolve as reachable links while canonical loopback variants and malformed addresses stay unlinked. ([0a21044a1](https://github.com/GGGODLIN/gaddi/commit/0a21044a1))
+- **Per-session grouping and tab order in widened crew snapshots.** Widened crew snapshots keep each session's panes grouped, apply a host's `tabs` order only to the session that owns it, validate peer pane `session`/`tabId` strings at `parsePeerSnapshot`, and break `localeCompare` ties deterministically. ([ee4757088](https://github.com/GGGODLIN/gaddi/commit/ee4757088))
+
 ## [2.19.0] - 2026-12-17
 
 ### Changed
