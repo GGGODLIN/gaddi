@@ -23,11 +23,36 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **Owner tokens can open Changes, upload files, and list composer commands.** Existing owner tokens gain access to pane and workspace diffs, pane attachments, and the local pane's commands and skills. Uploads follow the phone's file type and size limits and expire after 48 hours. Lower token levels retain their existing permissions. Thanks to jupiterozeye (#938).
+- **PDF files can now be attached from the phone.** Attach a `.pdf` file from the composer's attachment button up to your configured upload size limit; Gaddi checks that the file starts with a PDF header and refuses any other file renamed to `.pdf`. In a crew, both the lead and the member that saves the file need this release. There is nothing to turn on or off. Thanks @hubrix (#949).
+
 ### Fixed
 
 - **Reject combined target ids on `collie walky reply`.** Passing both a positional/`--to` id and `--reply-to` now exits with a usage error instead of dropping one target.
-- **Match port links to proven IPv4/IPv6 DNS families and exclude link-local IPv6.** `LinkHostProof` and `PaneSignalStore` now keep IPv4-only or IPv4-mapped binds unlinked on IPv6-only DNS names and exclude `fe80::/10` link-local addresses.
-- **Keep widened crew sessions grouped on the dashboard and navigation surfaces.** `groupPanesByWorkspace`, `WideLayout`, and `usePaneNavMap` now group widened sessions cleanly, scope `tabs` ranking via `ServerSummary.topologySession`, and hold `sessions` still while touched.
+- **Port links follow the hostname's proven IP families.** Links update when the hostname gains or loses a family. IPv4-only binds stay unlinked through IPv6-only names, and link-local IPv6 binds stay unlinked. Loopback, link-local and wildcard addresses cannot prove the hostname. Thanks @GGGODLIN (#945).
+- **Crew dashboard rows hold their layout while you touch them.** Session order and the server's workspace and tab layout wait until you lift. Thanks @GGGODLIN (#946).
+- **Slash commands work below Claude Code's configuration warning.** Claude Code 2.1.350 can show that warning above completions. Gaddi recognises the command list while still checking the warning for dialogs.
+- **Claude Code's light theme accepts messages in an empty composer.** Gaddi recognises the grey placeholder so it no longer blocks Send or Replace. Thanks to sjwasko (#937).
+- **Wide chat and terminal content has horizontal scrollbars on desktop.** Drag across tables, code, equations and diffs without opening the pin menu or moving focus to the composer. Terminal tables leave room below the final row. Thanks to HickeyHsu (#935).
+- **The Model button opens omp's session model picker.** The compact picker opens as a tappable card. The command palette offers both `/switch` and the provider and role manager. Thanks to mvallebr (#936).
+- **WalkyTalky explains how to continue after four replies.** The refusal points agents to a new thread. The installed guide also gives the current limit of 12 messages per pair in 10 minutes. Thanks to HickeyHsu (#934).
+- **Two pi sessions in one Windows folder open separately in Chat.** On herdr-core, the bridge can use the pane's own pi session label when the foreground process provides no harness name. The upstream fix also handles Windows paths in herdr-core layouts and pi session folders. This fork has not verified it on Windows. Thanks to xaltmiles (#942).
+- **Messages send cleanly past Claude Code 2.1.346's Heads up notices.** Claude Code 2.1.346 drops the leading star from its Heads up notice above the message box and can draw a right-aligned slash-command status pill between the notice and the box, which made Gaddi mistake the notice's numbered shortcuts for an open menu and refuse sends. Gaddi now recognises both the updated notice layout and that status pill, so normal messages send on one tap and the notice still lifts as its own card. Nothing to turn on. Thanks @zedd3v (#927).
+- **A pi pane with the pi-open-tui editor takes sends again.** pi-open-tui wraps pi's input box in a rounded frame and can place the status footer inside its top and bottom borders, which prevented Gaddi from recognising the empty box and blocked every send from the phone. Gaddi now reads that framed editor in both its inline-footer and standard-footer layouts while still blocking sends over pi dialogs and the open-tui settings overlay. Nothing to turn on. Thanks @geekmuse (#957).
+- **The model switcher card works again on omp 19.** Oh My Pi 19 updated its compact `/switch` picker to show model names beside their provider, display the highlighted model's thinking level on the status row, and add provider and thinking hints to the footer, which left Gaddi showing the unread-dialog screen instead of a tappable card. Gaddi now reads both the full picker and standard 120-column panes where only the trailing task-model hint is clipped, in both Unicode and Nerd Font presets. Nothing to turn on. Thanks @mvallebr (#936).
+- **A Rex session no longer shows ports only the machine can reach.** Ports bound only to loopback (127.0.0.1 or ::1), such as Claude Code's local server, are left out of the header strip and dashboard rows while ports reachable over the network keep showing. Nothing to turn on. Thanks @waynehoover (#915).
+- **Single-line sends with curly left quotes land intact on Antigravity panes.** On Herdr, single-line messages containing curly left double or single quotes (`“` or `‘`) now go as a bracketed paste on Antigravity instead of typed keys, so they no longer trigger Antigravity's view shortcuts and cut off the rest of the message. Nothing to turn on. Thanks @Shashankcodelover (#954).
+- **Icon buttons on the large-screen layout draw at full size again.** The sidebar toggle, the collapsed sidebar's New space button, a column's Remove from view button, the space switcher arrows, and the wide Home header's Hill button previously drew their icons at roughly half width inside 44px buttons. Nothing to turn on. Thanks @JinnanDuan (#958).
+
+### Packaging
+
+- **The Windows installer shows current Tailscale and crew guidance.** It describes automatic Tailscale publishing with a manual fallback and how to opt into experimental crews with `COLLIE_CREWS_ON_WINDOWS=1`.
+
+### Docs
+
+- **WalkyTalky, client token, and API guides reflect current behaviour.** The guides list sender kinds, the 60-minute hold window, the 10-year expiry cap, and Windows support. The API reference lists current response types and mailbox refusal codes.
 
 ## [2.19.1] - 2026-12-17
 
