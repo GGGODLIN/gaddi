@@ -62,7 +62,7 @@ export const MASK = "•";
  * the lead no longer vouches for, and gets the body again, masked under this one. A local answer
  * needs no salt: its tag is hashed over the masked body, so a new pattern changes the tag by itself.
  */
-export const MASK_VERSION = 2;
+export const MASK_VERSION = 3;
 
 /** One pattern family. `group` names the capture to mask when the whole match is not the secret. */
 interface Family {
@@ -149,6 +149,8 @@ const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/g;
 const PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/g;
 /** A PEM body line when the END line is off screen: base64, or a `Proc-Type:` style header. */
 const PEM_BODY_LINE = /^[A-Za-z0-9+/=:,\- \t]*$/;
+/** The break between two such lines. A file from Windows ends its lines in CRLF, and a bare CR ends one too. */
+const PEM_LINE_BREAK = /\r\n?|\n/g;
 /**
  * Everything between BEGIN and END, when it is a key body: base64 lines, headers, and the `\n`
  * escapes of a key quoted inside JSON. Anything else between them is code that happens to spell both
@@ -165,7 +167,7 @@ const PEM_MAX_BODY = 16_384;
  * a copy masked under the old list, so the test is the one place that can catch it.
  */
 export function maskPatternsSource(): string {
-  const res = [...FAMILIES.map((f) => `${f.re.source}/${f.re.flags}/${f.keep}/${f.group ?? ""}`), NOT_A_VALUE, PREFIXED, PEM_BEGIN, PEM_END, PEM_BODY_LINE, PEM_BODY];
+  const res = [...FAMILIES.map((f) => `${f.re.source}/${f.re.flags}/${f.keep}/${f.group ?? ""}`), NOT_A_VALUE, PREFIXED, PEM_BEGIN, PEM_END, PEM_BODY_LINE, PEM_LINE_BREAK, PEM_BODY];
   return [...res.map(String), String(PEM_MAX_BODY)].join("\n");
 }
 
@@ -255,6 +257,13 @@ function widestRow(text: string): number {
   }
 }
 
+/** The first line break at or after `from`: where it starts, and where the next line does. */
+function lineBreak(text: string, from: number): { at: number; next: number } | null {
+  PEM_LINE_BREAK.lastIndex = from;
+  const found = PEM_LINE_BREAK.exec(text);
+  return found === null ? null : { at: found.index, next: PEM_LINE_BREAK.lastIndex };
+}
+
 /** Append the body of every PEM private key block: every line between BEGIN and END. */
 function pemSpans(text: string, spans: Span[]): void {
   PEM_BEGIN.lastIndex = 0;
@@ -270,7 +279,8 @@ function pemSpans(text: string, spans: Span[]): void {
   // megabyte of BEGIN markers on one line looked for it once per marker, to the end of the text.
   let nextEnd: RegExpExecArray | null | undefined;
   let lastBad = -1;
-  let nextBreak: number | undefined;
+  let nextBreak: ReturnType<typeof lineBreak> | undefined;
+  // `cursor` is where the next line to look at starts, -1 when there is none.
   let walk = { cursor: -1, last: -1, stopped: true };
   for (let m = PEM_BEGIN.exec(text); m !== null; m = PEM_BEGIN.exec(text)) {
     const bodyStart = m.index + m[0].length;
@@ -291,21 +301,22 @@ function pemSpans(text: string, spans: Span[]): void {
     // BEGINs on one line share the lines after it, so the walk below goes on from where the last one
     // stopped instead of starting over: a later BEGIN only ever gets further (its 16 KB reach ends
     // later), and a line that is not a body stops every one of them.
-    if (nextBreak === undefined || (nextBreak !== -1 && nextBreak < bodyStart)) {
-      nextBreak = text.indexOf("\n", bodyStart);
-      walk = { cursor: nextBreak, last: -1, stopped: false };
+    if (nextBreak === undefined || (nextBreak !== null && nextBreak.at < bodyStart)) {
+      nextBreak = lineBreak(text, bodyStart);
+      walk = { cursor: nextBreak?.next ?? -1, last: -1, stopped: false };
     }
     let { cursor } = walk;
     let last = Math.max(bodyStart, walk.last);
     while (!walk.stopped && cursor !== -1 && cursor - bodyStart <= PEM_MAX_BODY) {
-      const lineEnd = text.indexOf("\n", cursor + 1);
-      const line = text.slice(cursor + 1, lineEnd === -1 ? text.length : lineEnd);
+      const after = lineBreak(text, cursor);
+      const lineEnd = after?.at ?? text.length;
+      const line = text.slice(cursor, lineEnd);
       if (line.trim() === "" || line.includes("-----") || !PEM_BODY_LINE.test(line)) {
         walk.stopped = true;
         break;
       }
-      last = lineEnd === -1 ? text.length : lineEnd;
-      cursor = lineEnd;
+      last = lineEnd;
+      cursor = after?.next ?? -1;
     }
     walk.cursor = cursor;
     walk.last = last;

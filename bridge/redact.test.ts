@@ -83,6 +83,18 @@ describe("redact — each pattern family masks its placeholder", () => {
     const out = redactText("-----BEGIN RSA PRIVATE KEY-----\nPLACEHOLDER0000\nplaceholder0000");
     expect(out.split("\n")).toEqual(["-----BEGIN RSA PRIVATE KEY-----", MASK.repeat(15), MASK.repeat(15)]);
   });
+
+  // A Windows file, or one with bare CR breaks, cut before its END line (a partial paste, a read that stopped
+  // at its cap). The LF row is the control: the same key, masked before this case existed.
+  for (const [name, eol] of [["LF", "\n"], ["CRLF", "\r\n"], ["CR", "\r"]] as const) {
+    test(`a PEM block with no END is masked line by line with ${name} breaks, and stops at the first line that is not a key`, () => {
+      const text = ["key:", "-----BEGIN PRIVATE KEY-----", "PLACEHOLDER0000", "placeholder0000", "", "PLACEHOLDER text, not a key."].join(eol);
+      const masked = ["key:", "-----BEGIN PRIVATE KEY-----", MASK.repeat(15), MASK.repeat(15), "", "PLACEHOLDER text, not a key."].join(eol);
+      expect(redactText(text)).toBe(masked);
+      const last = ["-----BEGIN PRIVATE KEY-----", "PLACEHOLDER0000"].join(eol);
+      expect(redactText(last + eol)).toBe(["-----BEGIN PRIVATE KEY-----", MASK.repeat(15)].join(eol) + eol);
+    });
+  }
 });
 
 describe("redact — ordinary text and code stay unchanged", () => {
@@ -214,8 +226,8 @@ describe("redact — the pattern list carries its version", () => {
     // just keeps that older copy. If this fails, bump MASK_VERSION in redact.ts and pin the new hash.
     const hash = new Bun.CryptoHasher("sha256").update(maskPatternsSource()).digest("hex");
     expect({ version: MASK_VERSION, hash }).toEqual({
-      version: 2,
-      hash: "79cb00219a3945bd76942614cd7a82cd34bf1c3fecfefe7745c3fa1e397e1ff1",
+      version: 3,
+      hash: "1427ecf4dd3cd22bfaad595bbd8a1979f777c765c5adbb98002a344feb210001",
     });
   });
 });
@@ -392,6 +404,15 @@ describe("redact — a PEM scan is linear", () => {
     const t0 = performance.now();
     expect(redactText(text)).toBe(text);
     expect(performance.now() - t0).toBeLessThan(1_000);
+  });
+
+  test("a megabyte of BEGIN lines with bare CR breaks, or with none, masks in well under a second", () => {
+    for (const eol of ["\r", "\r\n", ""]) {
+      const text = `-----BEGIN RSA PRIVATE KEY-----${eol}`.repeat(32_000);
+      const t0 = performance.now();
+      expect(redactText(text)).toBe(text);
+      expect(performance.now() - t0).toBeLessThan(1_000);
+    }
   });
 
   test("a megabyte of BEGIN lines with one END at the far end masks in well under a second", () => {
