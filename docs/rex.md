@@ -1,7 +1,7 @@
 # Rex
 
 This page covers Rex: how to set it up, which agents Rex names, what works, what to know before you turn
-it on, and what works differently. Rex support is an experiment. [Terminals](multiplexers.md) compares
+it on, and what works differently. [Terminals](multiplexers.md) compares
 the terminals.
 
 ## Set it up
@@ -24,23 +24,21 @@ The start line and the hooks step are in the [Rex notes](#rex-notes).
 
 ## Rex notes
 
-Rex is Superlogical's terminal server: it keeps your sessions running when you close the app.
-Collie mirrors it as an experiment.
-
-> **Experimental.** Rex support is new, and Rex itself is in beta. The support may change, or be
-> withdrawn, in a patch release. It is off until you name it with `COLLIE_MUX=rex`, and a first run
-> never picks it on its own. Collie was tested on **Rex 0.0.1795019727**, the Linux server.
+Rex is Superlogical's terminal server. It keeps your sessions running when you close the app.
+Collie stays off Rex until you set `COLLIE_MUX=rex`. A first run never picks it on its own. Collie
+is tested on the Linux Rex server (Rex 1.0+, including 1.0.1).
 
 Rex names an agent from the status the agent reports about itself:
 
 | Agent | Rex names it | Chat and History |
 | --- | --- | --- |
 | Claude Code | yes, tested on 2.1.329 | yes, with `collie hooks install claude` |
-| Codex | yes, tested on 0.170.0, once you trust its folder | no |
-| pi | yes, tested on 1.3.0 | no |
-| Grok | yes, tested on 1.0.89 | no |
-| omp | from 18.8.7 on | no |
-| opencode | no, 1.19 reports nothing | no |
+| Codex | yes, tested on 0.170.0, once you trust its folder | yes, with `collie hooks install codex --native` |
+| pi | yes, tested on 1.3.0 | yes, discovered automatically by folder |
+| Grok | yes, tested on 1.0.89 | yes, discovered automatically by folder |
+| omp | from 18.8.7 on | yes, discovered automatically by folder |
+| OpenCode | mapped when reported (1.19 reports nothing) | no |
+| Hermes Agent | mapped when reported | no |
 
 An agent that Rex does not name shows as a shell. A tested version is the one Collie was checked
 with, and an older one may work too.
@@ -141,10 +139,13 @@ exits does not clear it. The row updates at once when it clears; it does not wai
 ### Ports
 
 The session row lists the ports a program in the session listens on, at most 64, the lowest first.
+Collie lists a port unless the program listens only on loopback. Dev servers bound to `localhost`
+(such as Vite or Next) appear once bound to a non-loopback address, for example Vite's `--host` or
+this machine's tailnet address.
+
 A port gets a link when your tailnet reaches it: the program listens on every address, or on this
-machine's tailnet address. A port on `127.0.0.1` is listed with no link. A firewall on this machine
-can still block a port that has a link. The address and the process stay on this machine; only the
-port number and the link reach the phone.
+machine's tailnet address. A firewall on this machine can still block a port that has a link. The
+address and the process stay on this machine; only the port number and the link reach the phone.
 
 The link uses a host name only when Collie proved that the name is this machine: the name resolves
 to addresses that this machine's own network holds. A name that points to a proxy on another machine

@@ -482,8 +482,8 @@ interface Spec14Case {
   readonly queueKey?: string;
   /** The pause after the text write the profile names (`paste.settleMs`, #507), where it names one. */
   readonly pasteSettleMs?: number;
-  /** A whole-text paste the profile measured (`paste.block`) and what its fold counts (`paste.foldLines`), where it names one. */
-  readonly pasteBlock?: { readonly foldLines: "breaks" | "lines" };
+  /** A whole-text paste the profile measured (`paste.block`) and what its fold counts (`paste.foldLines`), plus optional `paste.blockChars`. */
+  readonly pasteBlock?: { readonly foldLines: "breaks" | "lines"; readonly blockChars?: string };
 }
 
 const SPEC14_CASES: readonly Spec14Case[] = [
@@ -552,7 +552,7 @@ const SPEC14_CASES: readonly Spec14Case[] = [
       { anchor: "top", row: "──── hello" },
     ],
     collapse: { text: "[Pasted text #1 +16 lines]", group: "lines", value: "16" },
-    pasteBlock: { foldLines: "lines" },
+    pasteBlock: { foldLines: "lines", blockChars: "\u201c\u2018" },
     submit: ["Enter"],
     probeStatus: "provisional",
     rangeStatus: "provisional",
@@ -755,7 +755,12 @@ describe.each(SPEC14_CASES)("the $id profile (M56 spec 14)", (c) => {
     expect(p.reservedLeads).toEqual(c.reservedLeads ?? ["/", "!", "@"]);
     expect(p.probe.char.length).toBeGreaterThan(0);
     const written = c.pasteSettleMs === undefined ? { bracketed: true } : { bracketed: true, settleMs: c.pasteSettleMs };
-    expect(p.paste).toEqual(c.pasteBlock === undefined ? written : { ...written, block: true, foldLines: c.pasteBlock.foldLines });
+    let expectedPaste: typeof p.paste = written;
+    if (c.pasteBlock !== undefined) {
+      expectedPaste = { ...written, block: true, foldLines: c.pasteBlock.foldLines };
+      if (c.pasteBlock.blockChars !== undefined) expectedPaste = { ...expectedPaste, blockChars: c.pasteBlock.blockChars };
+    }
+    expect(p.paste).toEqual(expectedPaste);
     expect(p.hooks).toBeDefined();
   });
 
@@ -882,9 +887,9 @@ describe("the frame schema of the interior walk (M56 spec 14)", () => {
     expect(failure(change(own, ["idle", "frame", "rows"], undefined)).path).toBe("idle.frame.ownPrompt");
     const pi = parseProfile(parseJsonObject(readFileSync(join(PROFILES_DIR, "pi.json"), "utf8"))!);
     expect(pi.idle.frame.ownPrompt).toBeUndefined();
-    // The rail layout (issue 747) names no glyph of its own: every row of it carries the rail. Nor does
-    // the `/login` sign-in field, the first alternate.
-    expect(pi.idle.frameAlternates?.map((frame) => frame.ownPrompt)).toEqual([undefined, true, true, undefined]);
+    // The rail layout (issue 747) and pi-open-tui's rounded frames (issue 957) name no glyph of their
+    // own: every row of them carries the rail. Nor does the `/login` sign-in field, the first alternate.
+    expect(pi.idle.frameAlternates?.map((frame) => frame.ownPrompt)).toEqual([undefined, true, true, undefined, undefined, undefined]);
   });
 
   it("names a newline draft as the box's own lines (`draftLines`) on Muse alone, never on pi (#552)", () => {
@@ -986,10 +991,10 @@ describe("the frame schema of the interior walk (M56 spec 14)", () => {
     expect(failure(change(rawClaude(), ["idle", "notices"], "no list")).path).toBe("idle.notices");
     expect(failure(change(rawClaude(), ["idle", "notices", 0], "no object")).path).toBe("idle.notices[0]");
     expect(parseProfile(rawClaude()).idle.notices).toEqual([
-      { head: "^✦ (?:Heads up|You should know) ·(?:\\s|$)", body: true },
+      { head: "^(?:✦ |  )(?:Heads up|You should know) ·(?:\\s|$)", body: true },
       { head: "^[●⏺] How is Claude doing this session\\? \\(optional\\)$" },
       { head: "^[●⏺] Can Anthropic look at your session transcript to help us improve Claude Code\\?$", letters: true },
-      { head: "^✦ Dismissed\\.(?=\\s|$)" },
+      { head: "^(?:✦ |  )Dismissed\\.(?=\\s|$)" },
     ]);
     expect(parseProfile(rawOpencode()).idle.notices).toBeUndefined();
   });
@@ -1098,6 +1103,9 @@ describe("parseProfile names the failing field", () => {
     ["a popup rule closedWhenTyped that is no true", ["idle", "volatile", "below", "popups"], { submitIgnores: true, maxRows: 4, rules: [{ name: "x", text: "@$", rows: "^(?<pointer>❯) (?<entry>\\S)", closedWhenTyped: "yes" }] }, "idle.volatile.below.popups.rules[0].closedWhenTyped"],
     ["a popup rule closedWhenTyped whose rows name no entry", ["idle", "volatile", "below", "popups"], { submitIgnores: true, maxRows: 4, rules: [{ name: "x", text: "@$", rows: "^(?<pointer>❯) \\S", closedWhenTyped: true }] }, "idle.volatile.below.popups.rules[0].closedWhenTyped"],
     ["a popup rule staleWhenEmpty that is no true", ["idle", "volatile", "below", "popups"], { submitIgnores: true, maxRows: 4, rules: [{ name: "x", text: "@$", rows: "^(?<pointer>❯) \\S", staleWhenEmpty: "yes" }] }, "idle.volatile.below.popups.rules[0].staleWhenEmpty"],
+    ["a command list header that is no object", ["idle", "volatile", "below", "commandList", "header"], "^ {0,4}⚠ \\S", "idle.volatile.below.commandList.header"],
+    ["a command list header that matches a blank row", ["idle", "volatile", "below", "commandList", "header"], { pattern: "^\\s*$", maxRows: 2 }, "idle.volatile.below.commandList.header.pattern"],
+    ["a command list header of no rows", ["idle", "volatile", "below", "commandList", "header"], { pattern: "^ {0,4}⚠ \\S", maxRows: 0 }, "idle.volatile.below.commandList.header.maxRows"],
     ["a command list footer that is no object", ["idle", "volatile", "below", "commandList", "footer"], "^\\S", "idle.volatile.below.commandList.footer"],
     ["a command list footer that matches a blank row", ["idle", "volatile", "below", "commandList", "footer"], { pattern: "^\\s*$", maxRows: 2 }, "idle.volatile.below.commandList.footer.pattern"],
     ["a command list footer of no rows", ["idle", "volatile", "below", "commandList", "footer"], { pattern: "^\\S", maxRows: 0 }, "idle.volatile.below.commandList.footer.maxRows"],
