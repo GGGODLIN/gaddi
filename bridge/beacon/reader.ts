@@ -60,6 +60,12 @@ async function pidIsStillOurs(record: BeaconRecord, liveness: BeaconLiveness): P
 }
 
 /**
+ * The markers behind each file name. A name IS the digest of its markers, so this can never go stale:
+ * a file nobody asks about is read once and skipped after, and one a pane needs is read every sweep.
+ */
+const markersByName = new WeakMap<BeaconDirectory, Map<string, readonly BeaconMarker[]>>();
+
+/**
  * One file's text as a reading, or null when it is not a beacon we will use.
  *
  * The file name must be the digest of the record's own markers. That check is what keeps a foreign
@@ -72,14 +78,20 @@ async function readOne(
   deps: BeaconSweepDeps,
   now: number,
   ttlMs: number,
+  known: Map<string, readonly BeaconMarker[]>,
+  wanted: (markers: readonly BeaconMarker[]) => boolean,
 ): Promise<BeaconReading | null> {
   const key = beaconKeyOf(name);
   if (key === null) return null;
+  const seen = known.get(name);
+  if (seen !== undefined && !wanted(seen)) return null;
   const text = await deps.directory.read(name).catch(() => null);
   if (text === null) return null;
   const record = parseBeacon(text);
   if (record === null) return null;
   if (beaconFileName(beaconKey(record.markers)) !== name) return null;
+  known.set(name, record.markers);
+  if (!wanted(record.markers)) return null;
 
   // EXPIRY IS `pid dead OR heartbeat stale`. The pid carries the weight — it is the precise signal,
   // and it is the one that catches an agent that died a second ago. The heartbeat is the backstop for
@@ -114,14 +126,24 @@ async function readOne(
  * honest reading of "I could not understand this file" is the same as "there is no beacon here",
  * which every consumer already handles.
  */
-export async function readBeacons(deps: BeaconSweepDeps): Promise<readonly BeaconReading[]> {
+export async function readBeacons(
+  deps: BeaconSweepDeps,
+  wanted: (markers: readonly BeaconMarker[]) => boolean = () => true,
+): Promise<readonly BeaconReading[]> {
   const names = await deps.directory.list().catch(() => null);
   if (names === null) return [];
   const now = (deps.now ?? Date.now)();
   const ttlMs = deps.ttlMs ?? BEACON_TTL_MS;
+  const before = markersByName.get(deps.directory);
+  const known = new Map<string, readonly BeaconMarker[]>();
+  for (const name of names) {
+    const markers = before?.get(name);
+    if (markers !== undefined) known.set(name, markers);
+  }
+  markersByName.set(deps.directory, known);
   const readings: BeaconReading[] = [];
   for (const name of names) {
-    const reading = await readOne(name, deps, now, ttlMs);
+    const reading = await readOne(name, deps, now, ttlMs, known, wanted);
     if (reading !== null) readings.push(reading);
   }
   return readings.toSorted((a, b) => a.key.localeCompare(b.key));

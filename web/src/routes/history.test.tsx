@@ -168,3 +168,24 @@ describe("HistoryRoute — find inside tool output", () => {
     expect(container.querySelector("pre mark")).toHaveTextContent("SECRET_TOKEN");
   });
 });
+
+describe("HistoryRoute — a long conversation", () => {
+  const turns = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => said(`m${from + i}`, (from + i) % 50 === 0 ? "user" : "assistant", `turn ${from + i}`));
+  const drawn = () => [...document.querySelectorAll("[data-turn]")].map((el) => el.getAttribute("data-turn"));
+
+  it("a jump to a far turn draws the turns around it, not every turn from it to the newest", async () => {
+    const user = userEvent.setup();
+    render(<RouterProvider router={makeRouter(() => ({ ...emptyHistory(), total: 1000, entries: turns(0, 1000) }))} />);
+    await screen.findByText("turn 999");
+    await user.click(screen.getByRole("button", { name: "Next message you sent" }));
+    expect(screen.getByText("turn 0")).toBeInTheDocument();
+    expect(drawn().length).toBeLessThan(200);
+    // The list's own "latest" button leads back to the newest turns.
+    const latest = screen.queryByRole("button", { name: "Scroll to latest" });
+    if (latest !== null) {
+      await user.click(latest);
+      expect(screen.getByText("turn 999")).toBeInTheDocument();
+      expect(screen.queryByText("turn 0")).not.toBeInTheDocument();
+    }
+  });
+});

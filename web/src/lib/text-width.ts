@@ -235,10 +235,26 @@ function isEmojiPresentation(cluster: string, cp: number): boolean {
   return inRanges(cp, EMOJI_TEXT_DEFAULT_RANGES) || cluster.codePointAt(cluster.length - 1) === KEYCAP;
 }
 
+/** The width of a text made only of printable ASCII, box drawing (U+2500 to U+257F) and CJK ideographs
+ *  (U+4E00 to U+9FFF), or null for any other text. No two of these join into one cluster, so the code
+ *  units are the clusters and the segmenter is not needed; most rows of a terminal screen are such text. */
+function plainWidth(text: string): number | null {
+  let width = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if ((c >= 0x20 && c <= 0x7e) || (c >= 0x2500 && c <= 0x257f)) width += 1;
+    else if (c >= 0x4e00 && c <= 0x9fff) width += 2;
+    else return null;
+  }
+  return width;
+}
+
 /** East-Asian-aware display width: W/F code points count 2 columns, combining marks 0, else 1.
  *  Iterates grapheme clusters (feature-detected `Intl.Segmenter`, code points otherwise); a
  *  cluster's width is its base code point's width. Ambiguous (A) glyphs count 1. */
 export function displayWidth(text: string): number {
+  const plain = plainWidth(text);
+  if (plain !== null) return plain;
   let width = 0;
   for (const cluster of clusters(text)) width += clusterWidth(cluster);
   return width;

@@ -23,6 +23,27 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+## [2.19.2] - 2026-12-26
+
+### Changed
+
+- **Built on upstream Collie 1.32.4.** AltanS/collie v1.32.4, commit 7fb7d7429.
+- **Collie uses less CPU on a Mac that has opened many panes.** Every pane an agent ran in leaves a small state file behind, and Collie read all of them again on each check. It now reads the file of a closed pane once and skips it after that. ([52a1d8f1e](https://github.com/GGGODLIN/gaddi/commit/52a1d8f1e))
+- **Reading terminal screens costs less CPU.** Rows with only common letters, box lines and Chinese or Japanese characters are now measured the short way. ([41728fd3d](https://github.com/GGGODLIN/gaddi/commit/41728fd3d))
+- **A terminal that has not changed is no longer read from scratch.** Collie keeps its last reading of that screen, so agents that sit still cost the Mac less. ([ef7ec090e](https://github.com/GGGODLIN/gaddi/commit/ef7ec090e))
+- **A spinning title no longer makes Collie check every pane at once.** When only the spinner in a title moves, Collie now looks every 1.5 seconds; a change in the words is still seen at once. A question from pi can show up about a second later than before. ([1ce68a3a6](https://github.com/GGGODLIN/gaddi/commit/1ce68a3a6))
+
+### Fixed
+
+- **Reject combined target ids on `collie walky reply`.** Passing both a positional/`--to` id and `--reply-to` now exits with a usage error instead of dropping one target. ([ebacfccfe](https://github.com/GGGODLIN/gaddi/commit/ebacfccfe))
+- **Match port links to proven IPv4/IPv6 DNS families and exclude link-local IPv6.** `LinkHostProof` and `PaneSignalStore` now keep IPv4-only or IPv4-mapped binds unlinked on IPv6-only DNS names and exclude `fe80::/10` link-local addresses. ([ebacfccfe](https://github.com/GGGODLIN/gaddi/commit/ebacfccfe))
+- **Keep widened crew sessions grouped on the dashboard and navigation surfaces.** `groupPanesByWorkspace`, `WideLayout`, and `usePaneNavMap` now group widened sessions cleanly, scope `tabs` ranking via `ServerSummary.topologySession`, and hold `sessions` still while touched. ([ebacfccfe](https://github.com/GGGODLIN/gaddi/commit/ebacfccfe))
+- **A cut-off private key with Windows line breaks is masked too.** Collie already hid a key whose last line is missing, but only when its lines ended the Unix way; the same key in a Windows file was shown in full on the phone. ([46a0c4ab3](https://github.com/GGGODLIN/gaddi/commit/46a0c4ab3))
+- **An edited photo from the camera can be attached again.** A large photo you cropped or drew on was turned into a file many times its size and refused as over the 10 MB limit. A JPEG photo now stays a JPEG after editing. ([ba8815adf](https://github.com/GGGODLIN/gaddi/commit/ba8815adf))
+- **Chat no longer stops at old text on a slow phone or in a very long conversation.** When the Mac answered faster than the phone could draw, Chat missed that there was something new and stayed where it was until you left the pane. ([7486f060c](https://github.com/GGGODLIN/gaddi/commit/7486f060c))
+- **Jumping to an old message in History is quick.** The page drew every message from the old one to the newest, which froze long conversations for a moment, and the first tap towards the oldest messages seemed to do nothing. It now draws the messages around the one you jump to. ([c3c0fc2a3](https://github.com/GGGODLIN/gaddi/commit/c3c0fc2a3))
+- **The dashboard notices a finished agent sooner while Codex is working.** Codex moves its title ten times a second, and Collie waited for a quiet moment that never came, so another pane's change could take several seconds to show. It now looks at least once a second. ([54683a9fb](https://github.com/GGGODLIN/gaddi/commit/54683a9fb))
+
 ## [2.19.1] - 2026-12-17
 
 ### Changed

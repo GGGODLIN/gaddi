@@ -363,7 +363,8 @@ describe("usePolling — superseding a wedged revalidation", () => {
     rr.state = "idle";
     setLocked(true);
     try {
-      const { rerender } = renderHook(() => usePolling(hotData(), HOT_PANE));
+      const data = hotData(); // one object until a poll lands, as the root loader hands it out
+      const { rerender } = renderHook(() => usePolling(data, HOT_PANE));
       act(() => setLocked(false));
       rerender();
       expect(isCatchingUp()).toBe(true);
@@ -374,6 +375,20 @@ describe("usePolling — superseding a wedged revalidation", () => {
 
       rr.state = "idle"; // settled — the cover can go
       rerender();
+      expect(isCatchingUp()).toBe(false);
+    } finally {
+      resetIdleLock();
+    }
+  });
+
+  it("ends the catch-up beat when the refetch lands and its loading state was never drawn", () => {
+    rr.state = "idle";
+    setLocked(true);
+    try {
+      const { rerender } = renderHook(({ data }) => usePolling(data, HOT_PANE), { initialProps: { data: hotData() } });
+      act(() => setLocked(false));
+      expect(isCatchingUp()).toBe(true);
+      rerender({ data: hotData() }); // answered before React committed "loading": only the new data shows
       expect(isCatchingUp()).toBe(false);
     } finally {
       resetIdleLock();

@@ -1238,7 +1238,7 @@ A tap on the thumbnail opens the tools again. The edited photo then takes the pl
 under the same number. **Cancel** closes the sheet and attaches nothing.
 
 **Use this image** with no change sends the original, the same as **Attach**. A photo you changed
-goes up as a PNG. A photo the browser cannot show attaches as it is, with no error. A browser with no
+goes up as a JPEG when it came as one, and as a PNG otherwise. A photo the browser cannot show attaches as it is, with no error. A browser with no
 canvas skips the sheet and attaches the photo as it is, and its thumbnail has no tools.
 
 You can also type the full path of a picture on the agent's machine into a message to Claude Code,

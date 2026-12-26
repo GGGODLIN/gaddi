@@ -158,6 +158,8 @@ interface PaneState {
   countedRead: string | null;
   /** The revision of the newest good read, carried by an unreachable one. */
   lastRevision: number;
+  /** What the newest good read parsed to. The same text under the same reader gives the same rows, so a still screen is parsed once. */
+  parsed: ParsedScreen | null;
   read: SurfaceRead | null;
   harness: string;
   version: string;
@@ -172,6 +174,15 @@ interface PaneState {
   staleFrame: string | null;
   /** The suggestion a request's probe proved in this pane's box ({@link SurfaceShadow.markSuggestion}), until a read shows another box; null with none. */
   suggestion: { readonly text: string; readonly ink: string } | null;
+}
+
+/** One screen text and what its readers made of it, with what else they read: the harness and its profile. */
+interface ParsedScreen {
+  readonly text: string;
+  readonly harness: string;
+  readonly profile: Profile | null;
+  readonly rows: ReturnType<typeof readRows>;
+  readonly blocks: readonly Block[];
 }
 
 function emptyCounters(): ShadowCounters {
@@ -437,6 +448,7 @@ export class SurfaceShadow {
         lastLegacy: false,
         countedRead: null,
         lastRevision: 0,
+        parsed: null,
         read: null,
         // Counted under the profile's id, so each name a multiplexer reports for a harness files under one row.
         harness: profile?.id ?? harness,
@@ -476,8 +488,7 @@ export class SurfaceShadow {
     } else {
       readKey = `${String(grid.value.revision)}:${shortHash(grid.value.text)}`;
       state.lastRevision = grid.value.revision;
-      const rows = readRows(grid.value.text);
-      const blocks = readerBlocks(rows, harness);
+      const { rows, blocks } = this.parse(state, grid.value.text, harness, profile);
       this.push(state, { seq: ++state.seq, source: "screen", at, revision: grid.value.revision, rows, ask: this.askOf(agent.paneId, blocks, grid.value.revision, profile) });
       state.lastLegacy = this.options.compare === false ? false : legacyFree(rows, blocks, harness);
     }
@@ -494,6 +505,15 @@ export class SurfaceShadow {
     if (state.countedRead === readKey) return;
     state.countedRead = readKey;
     this.count(agent.paneId, state, read);
+  }
+
+  /** The rows and blocks of a screen text: the newest read's own when neither the text nor the reader changed. */
+  private parse(state: PaneState, text: string, harness: string, profile: Profile | null): ParsedScreen {
+    const last = state.parsed;
+    if (last !== null && last.text === text && last.harness === harness && last.profile === profile) return last;
+    const rows = readRows(text);
+    state.parsed = { text, harness, profile, rows, blocks: readerBlocks(rows, harness) };
+    return state.parsed;
   }
 
   /** Tell the bridge a pane's ask changed ({@link ShadowOptions.onAskChange}). A failure is a warning. */

@@ -27,6 +27,8 @@ export function sameIdSet(a: string[], b: string[]): boolean {
 interface EventPokerOpts {
   /** Trailing-debounce window (ms) that coalesces a burst of events into one poke. */
   debounceMs?: number;
+  /** The longest a stream of events that never pauses may hold a poke back (ms). */
+  maxWaitMs?: number;
   /** Reconnect backoff schedule (ms); the last entry repeats indefinitely. */
   backoffMs?: number[];
   /**
@@ -42,6 +44,7 @@ interface EventPokerOpts {
 
 export class EventPoker {
   private readonly debounceMs: number;
+  private readonly maxWaitMs: number;
   private readonly backoff: number[];
   private readonly attention: (() => MuxAttention) | undefined;
   private agentPanes: string[] = [];
@@ -52,6 +55,8 @@ export class EventPoker {
   // (from a deliberate close during reconnect/stop) is ignored instead of flapping health.
   private stream: MuxSubscription | null = null;
   private debounceTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the poke now waiting must fire at the latest; null with none waiting. */
+  private pokeBy: number | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly pokeListeners = new Set<() => void>();
   private readonly healthListeners = new Set<(healthy: boolean) => void>();
@@ -61,6 +66,7 @@ export class EventPoker {
     opts: EventPokerOpts = {},
   ) {
     this.debounceMs = opts.debounceMs ?? 200;
+    this.maxWaitMs = opts.maxWaitMs ?? 1000;
     this.backoff = opts.backoffMs ?? [1000, 2000, 5000, 15000];
     this.attention = opts.attention;
   }
@@ -83,6 +89,7 @@ export class EventPoker {
 
   stop(): void {
     this.started = false;
+    this.pokeBy = null;
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
@@ -157,12 +164,22 @@ export class EventPoker {
     }, delay);
   }
 
+  /**
+   * One poke, `debounceMs` after the last event and never later than `maxWaitMs` after the first. Without
+   * the second bound, events closer together than the window push the poke back for ever: a tmux pane that
+   * prints, or a program that animates its title, held every status change until the idle poll (12 s).
+   */
   private schedulePoke(): void {
+    const now = performance.now();
+    this.pokeBy ??= now + this.maxWaitMs;
+    // This near the deadline the running timer ends by it, so a later event must not push it back.
+    if (this.debounceTimer && this.pokeBy - now <= this.debounceMs) return;
     if (this.debounceTimer) clearTimeout(this.debounceTimer);
     this.debounceTimer = setTimeout(() => {
       this.debounceTimer = null;
+      this.pokeBy = null;
       for (const cb of this.pokeListeners) cb();
-    }, this.debounceMs);
+    }, Math.min(this.debounceMs, Math.max(0, this.pokeBy - now)));
   }
 
   private setHealthy(healthy: boolean, watched: number, reason?: string): void {

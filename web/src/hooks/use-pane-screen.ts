@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRevalidator } from "react-router";
 
 import { fetchPane } from "@/lib/api";
+import { useOptionalRootData } from "@/lib/route-data";
 import type { Scope } from "@/lib/scope";
 
 /**
@@ -15,6 +16,8 @@ import type { Scope } from "@/lib/scope";
 export function usePaneScreen(paneId: string, scope: Scope | undefined, enabled: boolean): string | null {
   const revalidator = useRevalidator();
   const idle = revalidator.state === "idle";
+  // Each poll's own object, for a poll that answered before `loading` was committed (hooks/use-chat-window.ts).
+  const poll = useOptionalRootData();
   const [text, setText] = useState<string | null>(null);
   // One read at a time, and none landing after the column left. The read is not aborted when the next
   // poll starts: on a slow link that would cancel every read before it answered.
@@ -40,6 +43,6 @@ export function usePaneScreen(paneId: string, scope: Scope | undefined, enabled:
       }
     };
     void read();
-  }, [enabled, idle, paneId, scope]);
+  }, [enabled, idle, poll, paneId, scope]);
   return text;
 }

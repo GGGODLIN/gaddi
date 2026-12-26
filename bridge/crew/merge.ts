@@ -335,6 +335,8 @@ export function serverSummaryFor(c: PeerContribution): ServerSummary {
   // M77 spec 01: the host name the member's last status answer carried, banked the same way. Absent
   // when the member never said, which is how a reader knows to treat it as its own machine.
   if (c.state.host !== undefined) summary.host = c.state.host;
+  // Issue #785: which non-primary session's `workspaces` and `tabs` this snapshot carries for this member.
+  if (c.tabsSession !== undefined) summary.topologySession = c.tabsSession;
   return summary;
 }
 
@@ -372,6 +374,10 @@ export function mergeSnapshot(local: SnapshotResponse, ctx: MergeContext): Snaps
   // Assigned, never conditionally spread: a lead that names no multiplexer carries no `mux` key.
   if (ctx.self.mux !== undefined && ctx.self.mux !== "") leadEntry.mux = ctx.self.mux;
   if (ctx.self.host !== undefined && ctx.self.host !== "") leadEntry.host = ctx.self.host;
+  const localPrimary = primarySessionName(local.sessions);
+  if (ctx.selfTabsSession !== undefined && ctx.selfTabsSession !== localPrimary) {
+    leadEntry.topologySession = ctx.selfTabsSession;
+  }
   const servers: ServerSummary[] = [leadEntry, ...peers.map(serverSummaryFor)];
 
   const sessions: SessionSummary[] = [

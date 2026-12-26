@@ -134,8 +134,8 @@ Each entry says what it is, where it lives, and what it assumes.
   experimental; the VM path stays unverified. `windows.yml` can be started by hand
   (`workflow_dispatch`) so the same CI can run on a `dev` commit before a release. That is not a
   check on every `dev` push, and this entry does not record that a dispatch was run.
-- **Where.** [`CLAUDE.md`](/CLAUDE.md) (*Versioning* step 7 points at *Fork branches and releases*
-  → *Windows VM rehearsal*), [`docs/windows.md`](/docs/windows.md), the same "today" lines in
+- **Where.** [`CLAUDE.md`](/CLAUDE.md) (*Versioning* step 7) and
+  [`FORK_RELEASES.md`](/FORK_RELEASES.md) → *Windows VM rehearsal*, [`docs/windows.md`](/docs/windows.md), the same "today" lines in
   [`README.md`](/README.md) and [`docs/install.md`](/docs/install.md), and `workflow_dispatch` in
   [`.github/workflows/windows.yml`](/.github/workflows/windows.yml).
 - **Assumes.** This fork has no Windows VM, and the operator cannot configure one.
@@ -148,7 +148,7 @@ Each entry says what it is, where it lives, and what it assumes.
   Each release still names that upstream release in its first CHANGELOG bullet. The ADR 0038 test
   clock reads that bullet instead of the package major, so the fork reaching 2.0.0 does not demand
   the `collie pack` alias's removal before upstream makes it.
-- **Where.** [`CLAUDE.md`](/CLAUDE.md) → *Fork branches and releases* → *Version numbers*,
+- **Where.** [`FORK_RELEASES.md`](/FORK_RELEASES.md) → *Version numbers*,
   [ADR 9008](/.adr/9008-the-fork-numbers-its-own-releases.md), and the "`crew` alias is gone in
   2.0.0" case in [`cli/program.test.ts`](/cli/program.test.ts).
 - **Assumes.** Every release's CHANGELOG section carries the "Built on upstream Collie X.Y.Z."

@@ -54,8 +54,12 @@ function unavailableCopy() {
 const INITIAL_RENDER = 60;
 /** Turns added per upward growth step. */
 const RENDER_STEP = 120;
-/** Distance from the top of the scroller that triggers growth, in px. */
+/** Turns drawn on each side of a jump that lands outside what is drawn. */
+const JUMP_CONTEXT = 30;
+/** Distance from the top (or, after a far jump, the bottom) of the scroller that triggers growth, in px. */
 const GROW_THRESHOLD = 800;
+/** More than the list's own "at the bottom" tolerance (hooks/use-auto-scroll.ts), in px. */
+const TAIL_STEP = 32;
 
 export function HistoryRoute() {
   // SAFETY: this is the `/pane/:paneId/history` route's element and `historyLoader` returns
@@ -102,9 +106,13 @@ export function HistoryRoute() {
 
   // How many of the NEWEST turns are rendered. Everything else is held in memory, unrendered.
   const [renderCount, setRenderCount] = useState(INITIAL_RENDER);
+  // Newest turns NOT rendered after a far jump: the window then stands around the target and grows both
+  // ways. 0 = it reaches the newest turn. Drawing everything from an old target down to the newest would
+  // be thousands of turns, which is the DOM the window exists to avoid.
+  const [skipNewest, setSkipNewest] = useState(0);
   const shown = useMemo(
-    () => (renderCount >= entries.length ? entries : entries.slice(entries.length - renderCount)),
-    [entries, renderCount],
+    () => (renderCount >= entries.length && skipNewest === 0 ? entries : entries.slice(Math.max(0, entries.length - renderCount), entries.length - skipNewest)),
+    [entries, renderCount, skipNewest],
   );
   const allRendered = renderCount >= entries.length;
 
@@ -171,10 +179,15 @@ export function HistoryRoute() {
     if (!el) return;
     const onScroll = () => {
       if (el.scrollTop < GROW_THRESHOLD && !loading) growUpward();
+      const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (skipNewest === 0 || below >= GROW_THRESHOLD) return;
+      // At the very bottom the list follows its tail and would ride down with every turn added; step off it first.
+      if (below < TAIL_STEP) el.scrollTop -= TAIL_STEP;
+      else setSkipNewest((n) => Math.max(0, n - RENDER_STEP));
     };
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
-  }, [growUpward, loading]);
+  }, [growUpward, loading, skipNewest]);
 
   // Restore the reading position once the newly-revealed turns have painted.
   useLayoutEffect(() => {
@@ -194,19 +207,39 @@ export function HistoryRoute() {
     (index: number | null) => {
       if (index === null) return;
       const needed = entries.length - index + 10; // a little context above the target
-      setRenderCount((c) => Math.max(c, Math.min(needed, entries.length)));
+      const top = entries.length - renderCount;
+      const bottom = entries.length - skipNewest;
+      if (index < top - RENDER_STEP || index >= bottom) {
+        setRenderCount(Math.min(entries.length - index + JUMP_CONTEXT, entries.length));
+        setSkipNewest(Math.max(0, entries.length - index - 1 - JUMP_CONTEXT));
+      } else setRenderCount((c) => Math.max(c, Math.min(needed, entries.length)));
       setCursor(index);
     },
-    [entries.length],
+    [entries.length, renderCount, skipNewest],
   );
 
+  // One landing per jump: turns drawn later (the reader scrolls on) must not pull them back to it.
+  const landed = useRef<string | null>(null);
   useEffect(() => {
-    if (cursor < 0) return;
-    const uuid = entries[cursor]?.uuid;
-    if (!uuid) return;
-    const el = listRef.current?.getScrollElement();
-    el?.querySelector(`[data-turn="${CSS.escape(uuid)}"]`)?.scrollIntoView({ block: "center" });
+    const uuid = cursor < 0 ? undefined : entries[cursor]?.uuid;
+    if (uuid === undefined) landed.current = null;
+    if (uuid === undefined || landed.current === uuid) return;
+    const node = listRef.current?.getScrollElement()?.querySelector<HTMLElement>(`[data-turn="${CSS.escape(uuid)}"]`);
+    if (!node) return;
+    landed.current = uuid;
+    // Through the list, so it stops following its tail: a jump from the bottom that also grew the list was
+    // pinned straight back to the newest turn.
+    listRef.current?.scrollToChild(node, true);
+    node.scrollIntoView({ block: "center" });
   }, [cursor, entries, shown]);
+
+  /** The list's own "latest" button: the window goes back to the newest turns, so the bottom IS the latest. */
+  const showLatest = () => {
+    if (skipNewest === 0) return;
+    setSkipNewest(0);
+    setRenderCount(INITIAL_RENDER);
+    setCursor(-1);
+  };
 
   // A new query invalidates the previous position, so the first Next starts from the top of the thread.
   useEffect(() => setCursor(-1), [query]);
@@ -299,7 +332,7 @@ export function HistoryRoute() {
       </RouteHeader>
 
       <div className={cn("relative min-h-0 min-w-0 flex-1", mirrorFace.className)} style={mirrorFace.style}>
-        <ChatMessageList ref={listRef} clearBand={12} className="px-3 py-3">
+        <ChatMessageList ref={listRef} clearBand={12} className="px-3 py-3" onScrollToLatest={showLatest}>
           {entries.length === 0 ? (
             <div className="px-2 py-16 text-center text-sm leading-relaxed text-muted-foreground">
               {/* The route is reachable by URL — a bookmark, a back button, an older cached bundle

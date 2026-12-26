@@ -281,10 +281,12 @@ export function usePolling(
 
   // End the catch-up beat when the revalidator comes to rest. Keyed on the state itself, so it can't
   // fire on the loading edge: at release the state is still "idle" for one render, but `beginCatchUp`
-  // has already run by the time this effect's dependency changes to "loading" and back.
+  // has already run by the time this effect's dependency changes to "loading" and back. A refetch answered
+  // before React drew "loading" shows no edge at all, and `data`, a new object per loader result, ends the
+  // beat for it; without that the cover stayed over a long Chat for several polls.
   useEffect(() => {
     if (revalidator.state === "idle") endCatchUp();
-  }, [revalidator.state]);
+  }, [revalidator.state, data]);
 
   useEffect(() => {
     // `supersede` is the network-change kick (see `onNetwork` below): it starts a fresh read even while
