@@ -32,6 +32,7 @@
 
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
+import { LEADING_STATUS_GLYPH } from "../../session-title.ts";
 import { isQuestionPane } from "../../types.ts";
 import { declareCapabilities } from "../capabilities.ts";
 import type { ForegroundProcess } from "../../journal/types.ts";
@@ -61,7 +62,7 @@ import {
   type MuxTabRequest,
   type MuxWatchOptions,
 } from "../types.ts";
-import { DEFAULT_HC_TIMEOUT_MS, defaultHcSocket, HC_GENERATION, HcClient, HcError, HcNoReply, HcTimeout, type HcRpc, type WireForeground, type WireLayout, type WireRead, type WireTerminal } from "./client.ts";
+import { DEFAULT_HC_TIMEOUT_MS, defaultHcSocket, HC_GENERATION, HcClient, HcError, HcNoReply, HcTimeout, type HcRpc, type WireEvent, type WireForeground, type WireLayout, type WireRead, type WireTerminal } from "./client.ts";
 import { routeEvent } from "./events.ts";
 import { herdrCoreMachineCandidates } from "./machine-list.ts";
 import { herdrCoreBeaconMatcher } from "./markers.ts";
@@ -199,6 +200,16 @@ export interface RawKeyClock {
   now(): number;
   wait(ms: number): Promise<void>;
 }
+
+/**
+ * How long title events that only turned a spinner are gathered before one is passed on. A working agent
+ * redraws the glyph in its title about once a second, a Codex ten times, and every event passed on is a
+ * whole poll for a glyph Collie strips. A title whose words changed is passed on at once.
+ */
+export const SPINNER_SPACING_MS = 1500;
+
+/** A leading Braille spinner frame, which {@link LEADING_STATUS_GLYPH} does not cover. */
+const BRAILLE_FRAME = /^[\u2800-\u28ff]\s+/u;
 
 const REAL_CLOCK: RawKeyClock = {
   now: () => Date.now(),
@@ -632,15 +643,49 @@ export class HerdrCoreMux implements MuxAdapter {
    */
   watch(options: MuxWatchOptions): MuxSubscription {
     const watched = new Set(options.panes);
-    return this.rpc.subscribe({
+    const words = new Map<string, string>();
+    let spin: ReturnType<typeof setTimeout> | null = null;
+    const dropSpin = (): void => {
+      if (spin !== null) clearTimeout(spin);
+      spin = null;
+    };
+    // Only the spinner glyph moved: the words are the ones last seen.
+    const onlySpun = (event: WireEvent): boolean => {
+      if (event.type !== "title" || event.title === undefined) return false;
+      const said = event.title.replace(BRAILLE_FRAME, "").replace(LEADING_STATUS_GLYPH, "").trim();
+      const same = words.get(event.terminal) === said;
+      words.set(event.terminal, said);
+      return same;
+    };
+    const stream = this.rpc.subscribe({
       onUp: () => options.onUp(),
       onEvent: (event) => {
         const route = routeEvent(event.type, event.terminal, watched);
-        if (route.kind === "topology") options.onTopologyChange();
-        else if (route.kind === "pane") options.onPaneChange(route.paneId);
+        // Another machine's terminal turns its spinner on this stream too, and must not hold a local one's.
+        if (route.kind === "none") return;
+        if (event.type === "removed") words.delete(event.terminal);
+        const pass = (): void => {
+          if (route.kind === "topology") options.onTopologyChange();
+          else if (route.kind === "pane") options.onPaneChange(route.paneId);
+        };
+        if (onlySpun(event)) {
+          spin ??= setTimeout(() => {
+            spin = null;
+            pass();
+          }, SPINNER_SPACING_MS);
+        } else pass();
       },
-      onDown: (reason) => options.onDown(reason),
+      onDown: (reason) => {
+        dropSpin();
+        options.onDown(reason);
+      },
     });
+    return {
+      close: () => {
+        dropSpin();
+        stream.close();
+      },
+    };
   }
 
   // ── Internals ─────────────────────────────────────────────────────────────────────────────────

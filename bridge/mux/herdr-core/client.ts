@@ -147,6 +147,8 @@ export interface WireEvent {
   /** The terminal's address, or `""` for a `doc` event and for `missed`. */
   readonly terminal: string;
   readonly seq: number;
+  /** The new title, on a `title` event. */
+  readonly title?: string;
 }
 
 /** What {@link HcClient.runShell} is asked for. */
@@ -715,7 +717,9 @@ export class HcClient {
       if (message.method !== "event") return;
       const seq = num(params, "seq");
       if (seq <= floor) return;
-      opts.onEvent({ type: str(params, "type"), terminal: str(params, "terminal"), seq });
+      const type = str(params, "type");
+      const title = type === "title" ? { title: str(asObject(params.data), "title") } : {};
+      opts.onEvent({ type, terminal: str(params, "terminal"), seq, ...title });
     };
 
     socket.setEncoding("utf8");

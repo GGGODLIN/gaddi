@@ -37,6 +37,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Reading terminal screens costs less CPU.** Rows with only common letters, box lines and Chinese or Japanese characters are now measured the short way.
 - **A terminal that has not changed is no longer read from scratch.** Collie keeps its last reading of that screen, so agents that sit still cost the Mac less.
 - **The dashboard notices a finished agent sooner while Codex is working.** Codex moves its title ten times a second, and Collie waited for a quiet moment that never came, so another pane's change could take several seconds to show. It now looks at least once a second.
+- **A spinning title no longer makes Collie check every pane at once.** When only the spinner in a title moves, Collie now looks every 1.5 seconds; a change in the words is still seen at once. A question from pi can show up about a second later than before.
 
 ## [2.19.1] - 2026-12-17
 
