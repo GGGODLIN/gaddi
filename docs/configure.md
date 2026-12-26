@@ -34,7 +34,7 @@ The instance file wins key by key, never file by file: a key absent from it keep
 value. There is no `config.<instance>.toml`, because on a Herdr-managed install the config dir is
 already per instance, and on a binary install it is `~/.config/collie`. A second instance on one host
 therefore puts its own settings in its own config dir, see
-[docs/deployment.md → One instance per user on one host](deployment.md#one-instance-per-user-on-one-host). A
+[docs/deployment.md → Multiple Collie instances on one host](deployment.md#multiple-collie-instances-on-one-host). A
 `.collie/` inside a project directory is not read at all.
 
 Three verbs drive the file:
@@ -53,7 +53,8 @@ environment says. Every other key in the file still applies.
 
 Collie reads `config.toml` only during startup. Run `collie restart` after modifying it.
 
-> **Note.** A file holding `[push] vapid_private` or `[stt] stt_key` is held to mode 600, exactly as
+> **Note.** A file holding any secret key (`[push] vapid_private`, `[stt] stt_key`,
+> `[mux] durable_token`, or `[update] github_token`) is held to mode 600, exactly as
 > your `.env` is. If Collie cannot tighten it, those keys alone are dropped and `collie doctor` says
 > so.
 
@@ -76,8 +77,8 @@ Paths below use `~/.config/collie/…`. On a Herdr-managed install, replace that
 
 Collie reads `.env` only during startup. Run `collie restart` after modifying it.
 
-The [`.env.example`](../.env.example) file lists all options, and so does
-`collie config init --print`.
+Run `collie config init --print` to print the complete list of supported options and defaults;
+[`.env.example`](../.env.example) provides a starter template for `.env`.
 
 It includes `COLLIE_PORT`, `COLLIE_SERVE_MODE=http` (for Headscale or `.internal` domains), and
 `COLLIE_SERVE_PORT` (to expose HTTPS on a port other than `:443`; see
@@ -88,7 +89,8 @@ bridge.
 ## What each section holds
 
 The config file groups every setting under a `[section]`. The environment name of a key is
-`COLLIE_` plus the key in capitals, so `[bridge] poll_ms` is `COLLIE_POLL_MS`.
+`COLLIE_` plus the key in capitals, so `[bridge] poll_ms` is `COLLIE_POLL_MS` (the one exception is
+`[mux] socket_path`, which maps to `HERDR_SOCKET_PATH`).
 
 | section | what it holds |
 | --- | --- |
@@ -103,10 +105,10 @@ The config file groups every setting under a `[section]`. The environment name o
 | `standby` | the deputy's second door: port, bind address, arming |
 | `update` | where releases come from, how many versions stay, a GitHub token for the release check |
 | `serve` | whether Collie publishes the front door, on what, and under which path (`base_path`) |
+| `stt` | speech-to-text, absent until `collie stt setup` runs |
 
 The durable agents one instance runs beside its multiplexer are not in `config.toml`. Each is one entry in
 `sources.json`, in the same folder as `.env` ([Durable agents](durable-agents.md#attach-a-durable-agent)).
-| `stt` | speech-to-text, absent until `collie stt setup` runs |
 
 ### Telemetry
 
@@ -226,6 +228,7 @@ Each harness ships its own buttons, in this order:
 | Grok Build | Model, Compact, Resume |
 | Muse Code | Model, Effort, Compact, Resume |
 | Antigravity (agy) | Model, Compact, Resume |
+| MiniMax Code (mcode) | Plan, Compact, History, Resume |
 
 Codex, Grok and Antigravity have no Effort button, because their `/model` picker also sets the
 reasoning effort. A bare `/effort` in Grok opens no picker at all.
@@ -236,13 +239,14 @@ cannot usefully drive, and opencode cycles its variants on a key.
 opencode spells two buttons its own way: Model sends `/models` and Resume sends `/sessions`. Its
 Compact works once the session holds a turn, because opencode offers `/compact` only then.
 
-omp's Tree button sits between Compact and Resume. It opens omp's own session tree in the mirror, a
-picker that jumps to any earlier point in the session. The same command, `/tree`, is also in omp's
-command palette.
+omp's Model button sends `/switch`, which opens omp's compact session model switcher as a tappable
+card on the phone; `/model` stays in omp's command palette for the full provider and role manager.
+omp's Tree button sits between Compact and Resume and opens omp's session tree picker (`/tree`) in
+the mirror.
 
-Every harness button sends its command bare. **Model sends `/model`, and the agent's own model
-picker takes over in the pane.** Collie keeps no list of model names, because that list is the
-harness's and it changes without telling us. Effort works the same way.
+Every harness button sends its command bare. **Model opens the agent's own model picker** (`/model`
+on most harnesses, `/models` on opencode, `/switch` on omp). Collie keeps no list of model names,
+because that list is the harness's and it changes without telling us. Effort works the same way.
 
 Your bar rows replace the shipped harness segment for the panes they address, and leave it alone
 everywhere else. The Agent palette is a separate surface and one bar row never blanks it
@@ -698,6 +702,10 @@ was read off that agent's own `--help`:
 | opencode | Auto-approve, Plan agent, Continue last | `--auto`, `--agent plan`, `--continue` |
 | pi | Continue last, Thinking: high | `--continue`, `--thinking high` |
 | omp | Continue last, Thinking: high | `--continue`, `--thinking=high` |
+| Grok Build | Always approve, Continue last | `--always-approve`, `--continue` |
+| Antigravity (agy) | Skip permission prompts, Plan mode, Continue last | `--dangerously-skip-permissions`, `--mode plan`, `--continue` |
+| Muse Code | Yolo mode, Never ask, No question prompts | `--yolo`, `--approval-mode never`, `--disable-request-user-input` |
+| MiniMax Code (mcode) | Continue last, Programmatic Tool Calling, Mode: lightweight, Mode: standard | `--continue`, `--ptc`, `--mode lightweight`, `--mode standard` |
 
 A **free line**, such as an alias like `claude-danger` or a plain `htop`, is possible only with
 `free_text = true`. Without it, **Write a command** shows one disabled row, "Turned off on" the
@@ -1025,7 +1033,7 @@ clipboard, an image or a file raises no strip; the clipboard button still opens 
 The interface font is a per-device setting. Under **Settings → Look and feel → Typeface**, you can choose between
 System, Space Grotesk, Aldrich, IBM Plex Sans, Geist, Atkinson Hyperlegible Next (the default) and Nunito. A
 [theme](themes.md) that names a face writes it here once, when you pick the theme. You can add custom fonts in
-`theme.toml`, the fourth configuration file:
+`theme.toml`:
 
 ```bash
 cp theme.toml.example ~/.config/collie/theme.toml
@@ -1253,19 +1261,22 @@ that did not go.
 | `COLLIE_MAX_UPLOAD_MB` | `10` | Largest file accepted, in whole megabytes. Out of range or not a whole number falls back to the default and logs a warning. |
 | `COLLIE_UPLOAD_EXTRA_TYPES` | *(empty)* | Extra text types to accept, beyond the list below. Comma-separated bare extensions; a leading dot is forgiven and anything that is not letters and digits is dropped with a warning. |
 
-Two kinds of file are accepted, and they are checked differently.
+Three kinds of file are accepted, and they are checked differently.
 
 **Images** are identified by their signature bytes, never by their name or their declared type:
 `png`, `jpg`, `gif` and `webp`. SVG is refused on purpose, because it is script-bearing markup
 rather than a picture.
+
+**PDF** needs both: a `.pdf` name and the `%PDF-` signature at the start of the file. Anything else
+named `.pdf` is refused.
 
 **Text** is identified by its extension, with the bytes as a veto: a file whose first 4 KB contain a
 NUL or a stray control byte is refused whatever it is called. The shipped list is `md`, `markdown`,
 `txt`, `json`, `jsonl`, `yaml`, `yml`, `toml`, `csv`, `tsv`, `log`, `xml`, `html`, `htm`, `css`,
 `js`, `jsx`, `mjs`, `cjs`, `ts`, `tsx`, `py`, `go`, `rs`, `sh`, `bash`, `sql`, `diff` and `patch`.
 
-> **Note.** `COLLIE_UPLOAD_EXTRA_TYPES` adds text types only. An image needs a signature to check it
-> against, so there is no binary format you can add this way.
+> **Note.** `COLLIE_UPLOAD_EXTRA_TYPES` adds text types only. An image or a PDF needs a signature to
+> check it against, so there is no binary format you can add this way.
 
 Raising `COLLIE_MAX_UPLOAD_MB` raises two other numbers with it. The bridge reads a whole upload into
 memory before it can measure it, so a large cap plus several uploads at once is that much memory. And
@@ -1812,7 +1823,7 @@ cannot work this out.
 | Multiplexer | What reports the session | Chat works for |
 | --- | --- | --- |
 | Herdr | The matching Herdr integration for that agent, installed once with `herdr integration install <agent>` (for example `claude`, `codex`, `opencode`, `pi`, `omp`, `grok`, `hermes`), then restart the agent | Every agent that has an integration and a session log Collie reads |
-| tmux, zellij, Tern, Rex (experimental) | Collie's [beacon hooks](multiplexers.md#agent-beacons-optional-linux) | Claude Code, after `collie hooks install claude`; Codex, after `collie hooks install codex --native` (on macOS, or for two Codex in one folder, started as `codex --no-daemon`) |
+| Rex, tmux, zellij, Tern (tmux, zellij and Tern are experimental) | Collie's [beacon hooks](multiplexers.md#agent-beacons-optional-linux) | Claude Code, after `collie hooks install claude`; Codex, after `collie hooks install codex --native` (on macOS, or for two Codex in one folder, started as `codex --no-daemon`) |
 | tuios | The tuios daemon | The agents the daemon reports |
 
 OpenClaw needs no Herdr integration for Chat. Herdr does not pass an OpenClaw session on, so Collie
@@ -1949,7 +1960,8 @@ Collie's interface is available in twelve languages. Configure this under **Sett
 - Español
 - 한국어
 - 日本語
-- 中文
+- 简体中文
+- 繁體中文
 - Русский
 - Italiano
 - Français

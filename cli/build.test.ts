@@ -834,6 +834,9 @@ describe("build: Bun compiler sidecars", () => {
   });
 });
 
+// Each real-git fixture spawns several git and bun subprocesses, which can exceed Bun's 5s default on Windows runners.
+const GIT_FIXTURE_TIMEOUT_MS = 30_000;
+
 describe("build: real Git identity", () => {
   test("removes its fixture when setup's commit fails", () => {
     let root = "";
@@ -852,7 +855,7 @@ describe("build: real Git identity", () => {
     ).toThrow();
     expect(root).not.toBe("");
     expect(existsSync(root)).toBe(false);
-  });
+  }, GIT_FIXTURE_TIMEOUT_MS);
 
   test("loads web/vite.config.ts with no react-router installed, and only a real build asks for it", () => {
     withGitBuildFixture(({ root, env }) => {
@@ -877,7 +880,7 @@ try {
       expect(run.exitCode).toBe(0);
       expect(run.stdout.toString()).toContain("needs react-router installed: run `bun install` in web/ first");
     });
-  });
+  }, GIT_FIXTURE_TIMEOUT_MS);
 
   test("contains compiler cwd scratch before release build-info samples a clean checkout", () => {
     let fixtureRoot = "";
@@ -920,7 +923,7 @@ try {
       },
     );
     expect(existsSync(fixtureRoot)).toBe(false);
-  });
+  }, GIT_FIXTURE_TIMEOUT_MS);
 
   test("keeps an ignored legacy Bun sidecar through the first fixed build", () => {
     withGitBuildFixture((fixture) => {
@@ -942,7 +945,7 @@ try {
       expect(h.identitySawCleanSandbox()).toBe(true);
       expect(git(fixture, ["status", "--porcelain"])).toBe("");
     });
-  });
+  }, GIT_FIXTURE_TIMEOUT_MS);
 
   test("cleans a compiler scratch on failure and leaves the real source root and live artifacts alone", () => {
     let fixtureRoot = "";
@@ -976,7 +979,7 @@ try {
       },
     );
     expect(existsSync(fixtureRoot)).toBe(false);
-  });
+  }, GIT_FIXTURE_TIMEOUT_MS);
 });
 
 describe("ensureBuild", () => {

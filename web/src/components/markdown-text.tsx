@@ -710,7 +710,7 @@ function CodeBlock({ text, look }: { text: string; look: ChatLook["code"] }) {
       <pre
         className={cn(
           CODE_CLASS[look],
-          wrapped ? "whitespace-pre-wrap wrap-anywhere" : "overflow-x-auto",
+          wrapped ? "whitespace-pre-wrap wrap-anywhere" : "content-x-scroll overflow-x-auto",
         )}
       >
         {/* Wrapped text cannot be scrolled out from under the buttons, so the first lines flow around them. */}
@@ -809,7 +809,7 @@ function Block({ block, anchor, variant }: { block: MdBlock; anchor: string | nu
         // up to the column, so a narrow table's icon sits at the table's corner and a wide one's at the
         // scroller's visible corner.
         <CopyableBlock text={block.source} className="w-fit max-w-full">
-          <div className="overflow-x-auto">
+          <div className="content-x-scroll overflow-x-auto">
             <table className="w-max border-collapse text-xs">
               <thead>
                 <tr>
