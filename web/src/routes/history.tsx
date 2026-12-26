@@ -1,5 +1,6 @@
 import { Icon } from "@/components/icons/icon";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useLoaderData, useParams } from "react-router";
 
 import { RouteHeader } from "@/components/app-header";
@@ -9,6 +10,7 @@ import { FindBar } from "@/components/find-bar";
 import { StretchTextContext } from "@/components/markdown-text";
 import { TranscriptView } from "@/components/transcript-view";
 import { fetchHistory } from "@/lib/api";
+import { hasResizeObserver } from "@/lib/env";
 import { HISTORY_PAGE_SIZE, type HistoryData } from "@/lib/loaders";
 import { paneSessionLog, useMuxCapability } from "@/lib/mux-capability";
 import { panePath } from "@/lib/nav";
@@ -118,33 +120,37 @@ export function HistoryRoute() {
 
   const [findOpen, setFindOpen] = useState(false);
   const [query, setQuery] = useState("");
-  // Index into `entries` (not `shown`) of the turn a find/jump landed on; -1 = nowhere yet.
-  const [cursor, setCursor] = useState(-1);
+  // The turn a find/jump landed on. Its uuid and not its index: an older page is put in front of `entries`.
+  const [cursorUuid, setCursorUuid] = useState<string | null>(null);
+  // Its index into `entries` (not `shown`); -1 = nowhere yet.
+  const cursor = useMemo(() => (cursorUuid === null ? -1 : entries.findIndex((entry) => entry.uuid === cursorUuid)), [cursorUuid, entries]);
 
   // Tool output is searched too: TranscriptView unfolds a call whose output matches, so the turn a
   // jump lands on shows the hit (#618). Lowercased once per change of entries, not per keystroke.
   const searchable = useMemo(() => searchIndex(entries, { includeToolResults: true }), [entries]);
   const matches = useMemo(() => matchingIndexed(searchable, query), [searchable, query]);
   const userTurns = useMemo(() => userTurnIndices(entries), [entries]);
-  const focusedUuid = cursor >= 0 ? entries[cursor]?.uuid : undefined;
+  const focusedUuid = cursorUuid ?? undefined;
 
   const listRef = useRef<ChatMessageListHandle>(null);
   // Growing upward inserts content ABOVE the viewport, which would yank what you're reading downward.
-  // Measure before, restore after — the same anchoring the terminal mirror's "load older" uses.
-  const anchor = useRef<{ height: number; top: number } | null>(null);
-  const pendingRestore = useRef(false);
+  // Note where the first turn on screen ends, and put it back there after. A turn and not the list's
+  // height: after a far jump the list can grow at both ends at once, and only what lands above moves you.
+  // Its bottom edge and not its top: a turn loses its speaker line when the same speaker's lands above it.
+  const anchor = useRef<{ uuid: string; bottom: number } | null>(null);
 
   const captureAnchor = () => {
     const el = listRef.current?.getScrollElement();
-    anchor.current = el ? { height: el.scrollHeight, top: el.scrollTop } : null;
-    pendingRestore.current = true;
+    const edge = el?.getBoundingClientRect().top ?? 0;
+    const first = [...(el?.querySelectorAll<HTMLElement>("[data-turn]") ?? [])].find((turn) => turn.getBoundingClientRect().bottom > edge);
+    const uuid = first?.dataset.turn;
+    anchor.current = first && uuid ? { uuid, bottom: first.getBoundingClientRect().bottom } : null;
   };
 
   /** Fetch turns older than everything held — only for logs beyond the initial request. */
   const loadOlder = useCallback(async () => {
     const oldest = entries[0]?.uuid;
     if (loading || !hasMore || !oldest) return;
-    captureAnchor();
     setLoading(true);
     try {
       const res = await fetchHistory(paneId, { limit: HISTORY_PAGE_SIZE, before: oldest }, scope);
@@ -152,6 +158,8 @@ export function HistoryRoute() {
         setHasMore(false);
         return;
       }
+      // Now, not before the request: the reader may have moved on, and an empty page or a failure adds nothing.
+      if (res.entries.length > 0) captureAnchor();
       setOlder((prev) => [...res.entries, ...prev]);
       setRenderCount((c) => c + res.entries.length); // keep the newly-fetched turns visible
       setHasMore(res.hasMore);
@@ -191,13 +199,26 @@ export function HistoryRoute() {
 
   // Restore the reading position once the newly-revealed turns have painted.
   useLayoutEffect(() => {
-    if (!pendingRestore.current) return;
-    pendingRestore.current = false;
     const a = anchor.current;
-    const el = listRef.current?.getScrollElement();
-    if (a && el) el.scrollTop = a.top + (el.scrollHeight - a.height);
     anchor.current = null;
+    const el = listRef.current?.getScrollElement();
+    const turn = a && el?.querySelector(`[data-turn="${CSS.escape(a.uuid)}"]`);
+    if (a && el && turn) el.scrollTop += turn.getBoundingClientRect().bottom - a.bottom;
   }, [shown]);
+
+  // A far window can be shorter than a tall screen, or taller by less than the step off the tail, and then no
+  // scroll ever asks for the turns below it. Both sizes change later too: a resize, tool output folding shut.
+  useEffect(() => {
+    const el = listRef.current?.getScrollElement();
+    if (skipNewest === 0 || !el || !hasResizeObserver()) return;
+    // It reports once on `observe` too, so this covers the window as the jump leaves it.
+    const sizes = new ResizeObserver(() => {
+      if (el.clientHeight > 0 && el.scrollHeight - el.clientHeight <= TAIL_STEP) setSkipNewest(Math.max(0, skipNewest - RENDER_STEP));
+    });
+    sizes.observe(el);
+    for (const child of el.children) sizes.observe(child);
+    return () => sizes.disconnect();
+  }, [shown, skipNewest]);
 
   /**
    * Send the reader to a turn by index, rendering far enough back to reach it first. React needs a
@@ -206,48 +227,55 @@ export function HistoryRoute() {
   const jumpTo = useCallback(
     (index: number | null) => {
       if (index === null) return;
-      const needed = entries.length - index + 10; // a little context above the target
+      const needed = Math.min(entries.length - index + 10, entries.length); // a little context above the target
       const top = entries.length - renderCount;
       const bottom = entries.length - skipNewest;
       if (index < top - RENDER_STEP || index >= bottom) {
         setRenderCount(Math.min(entries.length - index + JUMP_CONTEXT, entries.length));
         setSkipNewest(Math.max(0, entries.length - index - 1 - JUMP_CONTEXT));
-      } else setRenderCount((c) => Math.max(c, Math.min(needed, entries.length)));
-      setCursor(index);
+      } else setRenderCount((c) => Math.max(c, needed));
+      setCursorUuid(entries[index]?.uuid ?? null);
     },
-    [entries.length, renderCount, skipNewest],
+    [entries, renderCount, skipNewest],
   );
 
   // One landing per jump: turns drawn later (the reader scrolls on) must not pull them back to it.
   const landed = useRef<string | null>(null);
   useEffect(() => {
-    const uuid = cursor < 0 ? undefined : entries[cursor]?.uuid;
-    if (uuid === undefined) landed.current = null;
-    if (uuid === undefined || landed.current === uuid) return;
-    const node = listRef.current?.getScrollElement()?.querySelector<HTMLElement>(`[data-turn="${CSS.escape(uuid)}"]`);
-    if (!node) return;
-    landed.current = uuid;
-    // Through the list, so it stops following its tail: a jump from the bottom that also grew the list was
-    // pinned straight back to the newest turn.
+    if (cursorUuid === null) landed.current = null;
+    if (cursorUuid === null || landed.current === cursorUuid) return;
+    const el = listRef.current?.getScrollElement();
+    const node = el?.querySelector<HTMLElement>(`[data-turn="${CSS.escape(cursorUuid)}"]`);
+    if (!el || !node) return;
+    landed.current = cursorUuid;
+    node.scrollIntoView({ block: "center" });
+    // A list that follows its newest turn takes the reader back down when it or the screen changes size, so it has
+    // to stop, and only `scrollToChild` stops it. Not for a target that leaves you at the newest turn anyway.
+    if (skipNewest === 0 && el.scrollHeight - el.scrollTop - el.clientHeight <= TAIL_STEP) return;
     listRef.current?.scrollToChild(node, true);
     node.scrollIntoView({ block: "center" });
-  }, [cursor, entries, shown]);
+  }, [cursorUuid, shown, skipNewest]);
 
-  /** The list's own "latest" button: the window goes back to the newest turns, so the bottom IS the latest. */
+  /**
+   * The list's own "latest" button: the window goes back to the newest turns, so the bottom IS the latest.
+   * Flushed, because the list scrolls right after this call and must measure those turns, not the old window.
+   */
   const showLatest = () => {
     if (skipNewest === 0) return;
-    setSkipNewest(0);
-    setRenderCount(INITIAL_RENDER);
-    setCursor(-1);
+    flushSync(() => {
+      setSkipNewest(0);
+      setRenderCount(INITIAL_RENDER);
+      setCursorUuid(null);
+    });
   };
 
   // A new query invalidates the previous position, so the first Next starts from the top of the thread.
-  useEffect(() => setCursor(-1), [query]);
+  useEffect(() => setCursorUuid(null), [query]);
 
   function closeFind() {
     setFindOpen(false);
     setQuery("");
-    setCursor(-1);
+    setCursorUuid(null);
   }
 
   // Open at the newest turn — you arrive from the live mirror, so the recent end is the continuation.

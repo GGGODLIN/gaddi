@@ -23,6 +23,18 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+## [2.20.1] - 2026-12-26
+
+### Changed
+
+- **Built on upstream Collie 1.33.3.** AltanS/collie v1.33.3, commit 3ba749cd2.
+
+### Fixed
+
+- **A jump in History reaches its message in a conversation longer than 5,000 turns.** The page of older
+  messages it loads on the way took you to a different message each time. On a window taller than the
+  messages drawn around the target, a jump no longer goes on to draw the whole conversation. ([08fe43f98](https://github.com/GGGODLIN/gaddi/commit/08fe43f98))
+
 ## [2.20.0] - 2026-12-26
 
 ### Changed
