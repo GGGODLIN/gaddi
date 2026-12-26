@@ -21,6 +21,7 @@ import {
   useLostLatched,
 } from "@/lib/connection-health";
 import { t } from "@/lib/i18n";
+import { useOptionalRootData } from "@/lib/route-data";
 import { paneScopeKey, type Scope } from "@/lib/scope";
 import { setStatus } from "@/lib/status";
 import { REWRITE_AFTER_MS } from "@/lib/store";
@@ -29,7 +30,8 @@ import { REWRITE_AFTER_MS } from "@/lib/store";
 //
 // ── THERE IS NO TIMER HERE, AND THAT IS THE RULE ─────────────────────────────
 // ADR 0073 point 1: the transport is the poll, answered 304 when nothing moved. On this side of the
-// wire that means riding `useRevalidator()`'s own loading→idle edge rather than starting a second
+// wire that means riding `useRevalidator()`'s own loading→idle edge, and the new root data each poll
+// hands back for a poll whose edge React never drew, rather than starting a second
 // interval. `hooks/use-polling.ts` owns the cadence — five rules resolved from what the operator is
 // doing — and it already refuses to fetch behind a hidden tab. A timer here would have to rebuild
 // both, would disagree with the first one to be tuned, and would keep reading a session on a phone
@@ -307,6 +309,11 @@ export function useChatWindow({
   // The poll's own edge. `idle` flips false while a revalidation is in flight and true when it
   // lands, so this effect runs once per poll — and once on mount, which is the first paint.
   const idle = revalidator.state === "idle";
+  // The edge alone misses polls. React Router sets both states in a transition, so when the loaders answer before
+  // React has committed `loading`, only the second `idle` commits, no edge is seen, and the thread stands still for as
+  // long as the bridge answers faster than the phone draws. Every poll hands back a new root object, so its identity
+  // is the poll itself.
+  const poll = useOptionalRootData();
   useEffect(() => {
     if (!enabled || !idle) return;
     void (async () => {
@@ -365,7 +372,7 @@ export function useChatWindow({
     })();
     // `scope` is safe in a dependency array: scopes read off a URL are interned to one frozen
     // instance per (host, session), so its identity is as stable as the string it replaced.
-  }, [enabled, idle, paneId, scope, address, seen, apply, writeThrough, readBack, readSaved]);
+  }, [enabled, idle, poll, paneId, scope, address, seen, apply, writeThrough, readBack, readSaved]);
 
   const loadOlder = useCallback(() => {
     const cursor = window.current;

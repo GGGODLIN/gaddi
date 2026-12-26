@@ -31,6 +31,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A cut-off private key with Windows line breaks is masked too.** Collie already hid a key whose last line is missing, but only when its lines ended the Unix way; the same key in a Windows file was shown in full on the phone.
 - **Collie uses less CPU on a Mac that has opened many panes.** Every pane an agent ran in leaves a small state file behind, and Collie read all of them again on each check. It now reads the file of a closed pane once and skips it after that.
 - **An edited photo from the camera can be attached again.** A large photo you cropped or drew on was turned into a file many times its size and refused as over the 10 MB limit. A JPEG photo now stays a JPEG after editing.
+- **Chat no longer stops at old text on a slow phone or in a very long conversation.** When the Mac answered faster than the phone could draw, Chat missed that there was something new and stayed where it was until you left the pane.
 
 ## [2.19.1] - 2026-12-17
 

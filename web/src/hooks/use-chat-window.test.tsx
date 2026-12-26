@@ -21,10 +21,13 @@ import type { ChatEntry, PaneChatResponse } from "@/lib/types";
 // useChatWindow reads useRevalidator(); drive its state directly, the way use-polling.test does.
 interface RevalidatorState {
   state: "idle" | "loading";
+  /** The root loader's last object: every poll hands back a new one. */
+  root: object;
 }
-const rr = vi.hoisted((): RevalidatorState => ({ state: "idle" }));
+const rr = vi.hoisted((): RevalidatorState => ({ state: "idle", root: {} }));
 vi.mock("react-router", () => ({
   useRevalidator: () => ({ state: rr.state, revalidate: vi.fn() }),
+  useRouteLoaderData: () => rr.root,
 }));
 
 const GEN = 1_759_000_000_000;
@@ -71,6 +74,17 @@ describe("useChatWindow", () => {
     const { result } = renderHook(() => useChatWindow({ paneId: "w1:p1", enabled: false }));
     await waitFor(() => expect(result.current.window.status.kind).toBe("empty"));
     expect(seen).toEqual([]);
+  });
+
+  it("asks on a poll whose loading state React never committed", async () => {
+    const seen = recordChat([firstPage]);
+    const { result, rerender } = renderHook(() => useChatWindow({ paneId: "w1:p1", enabled: true }));
+    await waitFor(() => expect(result.current.answered).toBe(1));
+    // The loaders answered before `loading` was drawn: the hook sees idle, then idle again, over new root data.
+    rr.root = {};
+    rerender();
+    await waitFor(() => expect(result.current.answered).toBe(2));
+    expect(seen).toHaveLength(2);
   });
 
   it("asks for a first page with no cursor, then carries the one it holds", async () => {
