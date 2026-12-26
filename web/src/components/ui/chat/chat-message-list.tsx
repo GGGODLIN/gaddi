@@ -67,6 +67,8 @@ interface ChatMessageListProps extends React.HTMLAttributes<HTMLDivElement> {
   dep?: unknown;
   /** Fires when the user reaches / leaves the bottom — lets the parent follow or freeze content. */
   onAtBottomChange?: (atBottom: boolean) => void;
+  /** The "jump to latest" button was pressed, before the scroll: a windowed list puts its newest rows back first. */
+  onScrollToLatest?: () => void;
   /** Dot the "jump to latest" button when newer output arrived while you were scrolled up. */
   hasNew?: boolean;
   /**
@@ -107,7 +109,7 @@ interface ChatMessageListProps extends React.HTMLAttributes<HTMLDivElement> {
 // after an action, and reports at-bottom changes so the parent can freeze content while you read.
 const ChatMessageList = React.forwardRef<ChatMessageListHandle, ChatMessageListProps>(
   function ChatMessageList(
-    { className, children, dep, onAtBottomChange, hasNew, clearBand, overlay, overlayClassName, overlayStyle, clearBottom = 0, holdRoom = 0, style, ...props },
+    { className, children, dep, onAtBottomChange, onScrollToLatest, hasNew, clearBand, overlay, overlayClassName, overlayStyle, clearBottom = 0, holdRoom = 0, style, ...props },
     ref,
   ) {
     useLocale();
@@ -160,7 +162,10 @@ const ChatMessageList = React.forwardRef<ChatMessageListHandle, ChatMessageListP
 
         {!isAtBottom && (
           <Button
-            onClick={() => scrollToBottom()}
+            onClick={() => {
+              onScrollToLatest?.();
+              scrollToBottom();
+            }}
             size="icon"
             variant="outline"
             className="absolute bottom-3 left-1/2 z-10 size-9 -translate-x-1/2 rounded-full shadow-md"

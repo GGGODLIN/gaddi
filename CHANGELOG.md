@@ -32,6 +32,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Collie uses less CPU on a Mac that has opened many panes.** Every pane an agent ran in leaves a small state file behind, and Collie read all of them again on each check. It now reads the file of a closed pane once and skips it after that.
 - **An edited photo from the camera can be attached again.** A large photo you cropped or drew on was turned into a file many times its size and refused as over the 10 MB limit. A JPEG photo now stays a JPEG after editing.
 - **Chat no longer stops at old text on a slow phone or in a very long conversation.** When the Mac answered faster than the phone could draw, Chat missed that there was something new and stayed where it was until you left the pane.
+- **Jumping to an old message in History is quick.** The page drew every message from the old one to the newest, which froze long conversations for a moment, and the first tap towards the oldest messages seemed to do nothing. It now draws the messages around the one you jump to.
 
 ## [2.19.1] - 2026-12-17
 
