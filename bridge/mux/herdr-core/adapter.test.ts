@@ -413,42 +413,6 @@ describe("HerdrCoreMux over a fake core", () => {
   });
 });
 
-describe("pasteBlock: one bracketed paste, framed by the adapter", () => {
-  /** A core that keeps every raw write as sent. */
-  class RawCore extends FakeHcCore {
-    sent: Array<[string, string]> = [];
-    override async typeRaw(address: string, text: string): Promise<void> {
-      this.sent.push([address, text]);
-    }
-  }
-
-  test("the whole text, line breaks included, goes in ONE raw write between the paste markers", async () => {
-    const core = new RawCore();
-    const ack = await new HerdrCoreMux(core, "/home/dev").pasteBlock("t2", "first line\nsecond line");
-    expect(ack.ok).toBe(true);
-    expect(core.sent).toEqual([["t2", "\u001b[200~first line\nsecond line\u001b[201~"]]);
-  });
-
-  test("every control byte but the line break is cut, so nothing can end the paste early", async () => {
-    const core = new RawCore();
-    const adapter = new HerdrCoreMux(core, "/home/dev");
-    await adapter.pasteBlock("t2", "a\u001b[201~\rb\u009b201~c\u0007\u007f\nd");
-    await adapter.pasteBlock("t2", "");
-    await adapter.pasteBlock("t2", "\u001b\u009b");
-    expect(core.sent).toEqual([["t2", "\u001b[200~a[201~b201~c\nd\u001b[201~"]]);
-  });
-
-  test("the submit key after a paste waits the raw key gap, as after typed text", async () => {
-    const core = new RawCore();
-    const clock = new ManualClock();
-    const waits: number[] = [];
-    const adapter = new HerdrCoreMux(core, "/home/dev", { clock: { now: () => clock.now(), wait: (ms) => (waits.push(ms), clock.wait(ms)) } });
-    await adapter.pasteBlock("t2", "a\nb");
-    await adapter.writeKeys("t2", ["Enter"]);
-    expect(waits).toEqual([RAW_KEY_GAP_MS]);
-  });
-});
-
 describe("the raw key gap (RAW_KEY_GAP_MS)", () => {
   /** The adapter on a manual clock: a wait moves the clock and costs no real time. */
   function paced() {

@@ -191,10 +191,6 @@ export const OLDER_NOTE_READING = "The Herdr core is still reading the older row
  */
 export const RAW_KEY_GAP_MS = 150;
 
-/** What {@link HerdrCoreMux.pasteBlock} cuts from a paste: every control byte (C0, DEL, C1) but the line break. */
-// eslint-disable-next-line no-control-regex
-const NOT_PASTED = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/gu;
-
 /** The time the raw key gap runs on. A test hands in one that waits for nothing. */
 export interface RawKeyClock {
   now(): number;
@@ -461,19 +457,6 @@ export class HerdrCoreMux implements MuxAdapter {
       }
       return refusalFor(err);
     }
-  }
-
-  /**
-   * One bracketed paste of the whole text (MuxAdapter.pasteBlock), as the Herdr adapter frames it. The
-   * framed attach writes raw bytes and adds no paste framing, so the markers go in the same DATA as the
-   * text. Without it a message of N lines was N writes and N-1 raw Ctrl+J, each {@link RAW_KEY_GAP_MS}
-   * after the line before it, and the box outgrew the screen. Every control byte but the line break is
-   * cut first, so nothing inside can end the paste early.
-   */
-  async pasteBlock(paneId: string, text: string): Promise<MuxAck> {
-    const body = text.replace(NOT_PASTED, "");
-    if (body.length === 0) return muxAck();
-    return this.typeText(paneId, `\u001b[200~${body}\u001b[201~`);
   }
 
   /**
