@@ -29,6 +29,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Match port links to proven IPv4/IPv6 DNS families and exclude link-local IPv6.** `LinkHostProof` and `PaneSignalStore` now keep IPv4-only or IPv4-mapped binds unlinked on IPv6-only DNS names and exclude `fe80::/10` link-local addresses.
 - **Keep widened crew sessions grouped on the dashboard and navigation surfaces.** `groupPanesByWorkspace`, `WideLayout`, and `usePaneNavMap` now group widened sessions cleanly, scope `tabs` ranking via `ServerSummary.topologySession`, and hold `sessions` still while touched.
 - **A cut-off private key with Windows line breaks is masked too.** Collie already hid a key whose last line is missing, but only when its lines ended the Unix way; the same key in a Windows file was shown in full on the phone.
+- **Collie uses less CPU on a Mac that has opened many panes.** Every pane an agent ran in leaves a small state file behind, and Collie read all of them again on each check. It now reads the file of a closed pane once and skips it after that.
 
 ## [2.19.1] - 2026-12-17
 
