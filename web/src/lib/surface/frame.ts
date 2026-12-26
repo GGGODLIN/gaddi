@@ -14,7 +14,7 @@
 // from nothing but the rows.
 
 import { displayWidth, widePieces } from "../text-width";
-import { anyListRow, edgeRunListRow, insideList, listedBottom, openListUnder } from "./command-list";
+import { anyListRow, edgeRunListRow, insideList, listedBottoms, openListUnder } from "./command-list";
 import { popupUnder } from "./popup";
 import { readAboveNotice } from "./notice";
 import type { FrameAnchor, Profile, SecretMask } from "./profile";
@@ -976,7 +976,7 @@ export function ghostSuggestion(frame: Frame | null, idle: IdleProfile): string 
  * so the notice's own rows never fill the band and a dialog drawn above it is still read.
  */
 function bandAbove(texts: readonly string[], top: number, idle: IdleProfile): { first: number; last: number } | null {
-  const notice = readAboveNotice(texts, top, idle.notices ?? [], idle.noticeGaps ?? []);
+  const notice = readAboveNotice(texts, top, idle.notices ?? [], idle.noticeGaps ?? [], idle.noticeGapItems ?? []);
   const from = notice === null ? top : notice.first;
   const aboveRows = Math.min(idle.volatile.above.maxRows, from);
   return aboveRows > 0 ? { first: from - aboveRows, last: top - 1 } : null;
@@ -1395,10 +1395,10 @@ function listedLayout(rows: readonly FrameRow[], end: number, idle: IdleProfile)
   const list = idle.volatile.below.commandList;
   if (list === undefined) return null;
   const texts = rows.map(rowText);
-  const bottom = listedBottom(texts, end, LISTED_REACH, list);
-  if (bottom === null) return null;
   const c = compile(idle);
-  const frame = c.bottom.open ? interiorFrameAt(rows, bottom, idle) : anchored(texts[bottom]!, c.bottom) === null ? null : frameAt(rows, bottom, idle);
-  if (frame === null || frame.placeholder) return null;
-  return openListUnder(texts, bottom, frame.interior.text, list) === null ? null : frame;
+  for (const bottom of listedBottoms(texts, end, LISTED_REACH, list)) {
+    const frame = c.bottom.open ? interiorFrameAt(rows, bottom, idle) : anchored(texts[bottom]!, c.bottom) === null ? null : frameAt(rows, bottom, idle);
+    if (frame !== null && !frame.placeholder && openListUnder(texts, bottom, frame.interior.text, list) !== null) return frame;
+  }
+  return null;
 }

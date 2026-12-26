@@ -608,9 +608,10 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
       data-slot="wide-layout"
       data-width-class={widthClass}
       data-fold={fold}
-      // No scroll bar anywhere in the layout: the position strip says where the strip is, and a bar on
-      // every column and list would be a second, noisier answer.
-      className="flex min-h-0 w-full flex-1 [&_*]:[scrollbar-width:none] [&_*::-webkit-scrollbar]:hidden"
+      // No scroll bar on layout chrome (the position strip says where the strip is, and a bar on
+      // every column, sidebar and list would be a second, noisier answer), while horizontally
+      // scrolling content inside a session (`.content-x-scroll`) keeps its thin scrollbar (#935).
+      className="flex min-h-0 w-full flex-1 [&_*:not(.content-x-scroll)]:[scrollbar-width:none] [&_*:not(.content-x-scroll)::-webkit-scrollbar]:hidden"
     >
       <aside
         data-slot={sidebarShown ? "wide-sidebar" : "rail"}
@@ -658,7 +659,7 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
               <span className="truncate">{t("wide.newSpace")}</span>
             </Button>
           ) : (
-            <Button variant="ghost" size="lg" data-slot="new-space" {...shortcutTarget("new_space")} className="size-11 px-0" aria-label={t("wide.newSpace")} onClick={toNew}>
+            <Button variant="ghost" size="icon-lg" data-slot="new-space" {...shortcutTarget("new_space")} aria-label={t("wide.newSpace")} onClick={toNew}>
               <Icon name="new-space" className="size-5" aria-hidden />
             </Button>
           )}
@@ -734,13 +735,12 @@ export function WideLayout({ widthClass, paneId, scope, agent, focused, fold = "
           )}
           {/* The Actions palette (ADR 0165), the header's door to it; the focused pane's belt pins the same button. */}
           <ActionsButton />
-          <Button variant="ghost" size="lg" className="size-11 px-0" aria-label={t("wide.space.previous")} {...shortcutTarget("previous_space")} disabled={spaceAt <= 0} onClick={() => moveSpace(-1)}>
+          <Button variant="ghost" size="icon-lg" aria-label={t("wide.space.previous")} {...shortcutTarget("previous_space")} disabled={spaceAt <= 0} onClick={() => moveSpace(-1)}>
             <Icon name="space-prev" className="size-5" />
           </Button>
           <Button
             variant="ghost"
-            size="lg"
-            className="size-11 px-0"
+            size="icon-lg"
             aria-label={t("wide.space.next")}
             {...shortcutTarget("next_space")}
             disabled={spaceAt < 0 || spaceAt >= spaces.length - 1}
@@ -986,10 +986,10 @@ function SidebarTop({ open, setMark, toggle: hasToggle }: { open: boolean; setMa
   const toggle = hasToggle && (
     <Button
       variant="ghost"
-      size="lg"
+      size="icon-lg"
       data-slot="sidebar-toggle"
       {...shortcutTarget("toggle_sidebar")}
-      className="size-11 shrink-0 px-0 text-muted-foreground"
+      className="text-muted-foreground"
       aria-label={t("wide.sidebar.label")}
       aria-expanded={open}
       onClick={() => setSidebarOpen(!open)}
