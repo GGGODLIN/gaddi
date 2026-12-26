@@ -33,6 +33,7 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **An edited photo from the camera can be attached again.** A large photo you cropped or drew on was turned into a file many times its size and refused as over the 10 MB limit. A JPEG photo now stays a JPEG after editing.
 - **Chat no longer stops at old text on a slow phone or in a very long conversation.** When the Mac answered faster than the phone could draw, Chat missed that there was something new and stayed where it was until you left the pane.
 - **Jumping to an old message in History is quick.** The page drew every message from the old one to the newest, which froze long conversations for a moment, and the first tap towards the oldest messages seemed to do nothing. It now draws the messages around the one you jump to.
+- **A long message reaches an agent on Herdr's new app in under a second.** Collie typed it one line at a time, so 40 lines took over 6 seconds and 60 lines could fail. It now arrives in one paste, and sending several lines with Force works for agents Collie knows.
 
 ## [2.19.1] - 2026-12-17
 
