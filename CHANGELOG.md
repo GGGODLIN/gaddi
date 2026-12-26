@@ -23,6 +23,12 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **A jump in History reaches its message in a conversation longer than 5,000 turns.** The page of older
+  messages it loads on the way took you to a different message each time. On a window taller than the
+  messages drawn around the target, a jump no longer goes on to draw the whole conversation.
+
 ## [2.20.0] - 2026-12-26
 
 ### Changed

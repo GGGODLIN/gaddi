@@ -181,11 +181,16 @@ describe("HistoryRoute — a long conversation", () => {
     expect(screen.getByText("turn 0")).toBeInTheDocument();
     expect(drawn().length).toBeLessThan(200);
     // The list's own "latest" button leads back to the newest turns.
-    const latest = screen.queryByRole("button", { name: "Scroll to latest" });
-    if (latest !== null) {
-      await user.click(latest);
-      expect(screen.getByText("turn 999")).toBeInTheDocument();
-      expect(screen.queryByText("turn 0")).not.toBeInTheDocument();
-    }
+    await user.click(screen.getByRole("button", { name: "Scroll to latest" }));
+    expect(screen.getByText("turn 999")).toBeInTheDocument();
+    expect(screen.queryByText("turn 0")).not.toBeInTheDocument();
+  });
+
+  it("a jump to a message already drawn keeps following, so no way back is offered at the bottom", async () => {
+    const user = userEvent.setup();
+    render(<RouterProvider router={makeRouter(() => ({ ...emptyHistory(), total: 1000, entries: turns(0, 1000) }))} />);
+    await screen.findByText("turn 999");
+    await user.click(screen.getByRole("button", { name: "Previous message you sent" }));
+    expect(screen.queryByRole("button", { name: "Scroll to latest" })).not.toBeInTheDocument();
   });
 });
