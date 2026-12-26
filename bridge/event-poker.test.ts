@@ -56,10 +56,11 @@ class FakeClient {
   }
 }
 
-function makePoker(opts?: { debounceMs?: number; backoffMs?: number[] }) {
+function makePoker(opts?: { debounceMs?: number; maxWaitMs?: number; backoffMs?: number[] }) {
   const client = new FakeClient();
   const poker = new EventPoker(asMux(client), {
     debounceMs: opts?.debounceMs ?? 10,
+    maxWaitMs: opts?.maxWaitMs ?? 1000,
     backoffMs: opts?.backoffMs ?? [10, 20],
   });
   const pokes: number[] = [];
@@ -150,6 +151,23 @@ describe("EventPoker — debounced poke", () => {
     expect(pokes.length).toBe(0); // still within the debounce window
     await sleep(25);
     expect(pokes.length).toBe(1); // burst collapsed to one poke
+    poker.stop();
+  });
+
+  test("events that never pause still poke, once per maxWaitMs", async () => {
+    // A tmux pane that prints and a program that animates its title send an event every 100 ms or less:
+    // each one used to restart the window, so no poke ever fired and the 12 s idle poll was the floor.
+    const { client, poker, pokes } = makePoker({ debounceMs: 40, maxWaitMs: 100 });
+    poker.start();
+    client.last.onUp();
+    await sleep(60); // the reconciling poke of a watch that came up
+    const before = pokes.length;
+    for (let i = 0; i < 35; i++) {
+      client.last.onEvent("pane_created", {});
+      await sleep(10);
+    }
+    expect(pokes.length - before).toBeGreaterThanOrEqual(2);
+    expect(pokes.length - before).toBeLessThanOrEqual(5); // still coalesced, not one poke per event
     poker.stop();
   });
 });
