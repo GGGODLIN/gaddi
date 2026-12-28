@@ -422,7 +422,7 @@ describe("the strip", () => {
     fireEvent.click(sidebarRow(container, A1)!);
     await waitFor(() => expect(router.state.location.pathname).toBe(panePath("w1:p1")));
     expect(columns(container).map((c) => c.dataset.colKey)).toEqual([key(A1), key(A2)]);
-    expect(columns(container)[0]?.hasAttribute("data-focused")).toBe(true);
+    await waitFor(() => expect(columns(container)[0]?.hasAttribute("data-focused")).toBe(true));
   });
 
   it("Open here replaces the focused column", async () => {
