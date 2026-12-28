@@ -111,6 +111,16 @@
         }
       }
     },
+    "Done": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完成"
+          }
+        }
+      }
+    },
     "Download failed": {
       "localizations": {
         "zh-Hant": {
@@ -384,6 +394,16 @@
         }
       }
     },
+    "Waiting for you": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等你處理"
+          }
+        }
+      }
+    },
     "Waiting for your approval": {
       "localizations": {
         "zh-Hant": {
@@ -400,6 +420,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "在等你批准 %@"
+          }
+        }
+      }
+    },
+    "Working": {
+      "localizations": {
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "工作中"
           }
         }
       }

@@ -23,6 +23,14 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **The iPhone app's Dynamic Island no longer breaks its words in two.** With the phone on its side, or
+  with another app's island beside it, iOS 27 leaves each side too narrow for "3 waiting", so the island
+  now shows a symbol and the number there. The expanded island keeps its counts on one line and its text
+  clear of the round corners, and the island and the lock-screen card tell each state apart by a symbol
+  as well as a colour.
+
 ## [2.20.1] - 2026-12-26
 
 ### Changed
