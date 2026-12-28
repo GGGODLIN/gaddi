@@ -1382,7 +1382,7 @@ export async function cmdUninstall(deps: LifecycleDeps): Promise<number> {
   deps.files.remove(pidFilePath(deps.ctx.configDir, deps.ctx.instance));
   if (left === undefined) {
     deps.io.out(
-      "✓ uninstalled: service stopped & disabled, service definition removed, Gaddi's tailscale serve mapping removed",
+      "✓ uninstalled: service stopped & disabled, service definition removed, Collie's tailscale serve mapping removed",
     );
   } else {
     deps.io.out("✓ uninstalled: service stopped, Gaddi's tailscale serve mapping removed");

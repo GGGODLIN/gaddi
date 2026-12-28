@@ -778,9 +778,9 @@ of Collie, the update puts the new files in place, leaves the bridge running and
 `collie stop` does not disable the unit, so it can start again at the next login, and `collie uninstall`
 keeps the file. Do both where you declare the unit.
 
-Collie 1.33.3 and older replaced such a link with a file of its own. To get your unit back, delete
-`~/.config/systemd/user/collie.service`, apply your own setup again, then run `collie restart`. To hand
-the unit to Collie instead, remove your declaration and the link, then run `collie start`.
+Gaddi 2.20.1 and older could replace such a link with a file of their own. To get your unit back,
+delete `~/.config/systemd/user/collie.service`, apply your own setup again, then run `collie restart`.
+To hand the unit to Gaddi, remove your declaration and the link, then run `collie start`.
 
 ##### Home Manager agents on macOS
 

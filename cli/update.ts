@@ -2203,10 +2203,14 @@ async function restartOntoFiles(
  * link and writes its own unit, or stops the bridge and fails on a file it cannot write.
  */
 const LAST_TO_TAKE_UNITS_OVER = "1.33.3";
+// Fork-only (FORK.md → *Updates come from this fork*): ADR 0211 first lands after the fork's 2.20.1.
+const LAST_FORK_TO_TAKE_UNITS_OVER = "2.20.1";
 
 /** Would an in-place move to `version` hand another manager's unit to a build that takes it over? */
 function takesUnitOver(deps: UpdateDeps, version: string): boolean {
-  return compareSemver(versionCore(version), LAST_TO_TAKE_UNITS_OVER) <= 0 && foreignUnit(deps) !== null;
+  const usesForkTags = originMatches({ kind: "repo", repo: DEFAULT_UPDATE_REPO }, updateRepoOf(deps.ctx.env));
+  const last = usesForkTags ? LAST_FORK_TO_TAKE_UNITS_OVER : LAST_TO_TAKE_UNITS_OVER;
+  return compareSemver(versionCore(version), last) <= 0 && foreignUnit(deps) !== null;
 }
 
 /**

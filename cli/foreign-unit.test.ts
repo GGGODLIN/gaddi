@@ -324,17 +324,33 @@ describe("an in-place update under another manager's unit", () => {
 
   // 1.33.3's own code builds and restarts on the way down to it: it would take the unit over.
   test("--to-tag to a build from before the rule is refused before anything moves", async () => {
-    for (const [unitFile, tag] of [["link", "v0.31.1"], ["link", "0.31.1"], ["read-only file", "v0.31.1"]] as const) {
+    for (const [unitFile, tag] of [["link", "v0.31.1"], ["link", "0.31.1"], ["read-only file", "v0.31.1"], ["link", "v2.20.1"]] as const) {
       const h = update(DECLARED, [{ version: "0.31.1" }]);
       h.files.entryTypes.delete(UNIT);
       makeForeign(h.files, unitFile);
+      const canonicalTag = `v${tag.replace(/^v/, "")}`;
       expect(await cmdUpdate(h.deps, ["--to-tag", tag, "--downgrade", "--run-id", "r-down"])).toBe(EXIT.FAIL);
-      expect(h.io.stderr.join("\n")).toContain("v0.31.1 would replace the unit collie, which Gaddi does not manage, or leave the bridge stopped.");
-      expect(h.io.stderr.join("\n")).toContain("git checkout --detach v0.31.1");
+      expect(h.io.stderr.join("\n")).toContain(`${canonicalTag} would replace the unit collie, which Gaddi does not manage, or leave the bridge stopped.`);
+      expect(h.io.stderr.join("\n")).toContain(`git checkout --detach ${canonicalTag}`);
       expect(h.exec.calls.filter((c) => c.startsWith(`${GIT} fetch`) || c.startsWith(`${GIT} checkout`) || c.includes("_apply-update"))).toEqual([]);
       expect(driven(h.exec.calls)).toEqual([]);
       expect(parseUpdateRun(h.files.read(`${STATE}/update.json`))).toMatchObject({ state: "idle", runId: "r-down" });
     }
+  });
+
+  test("an upstream update source stops refusing after its own last affected release", async () => {
+    const source = "AltanS/collie";
+    const origin = `https://github.com/${source}.git`;
+    const h = updateHarness({
+      installed: "1.35.0",
+      env: { COLLIE_UPDATE_REPO: source },
+      answers: [[`${GIT} remote get-url origin`, { stdout: `${origin}\n` }], ...MOVES],
+    });
+    h.files.entries.set(UNIT, { text: DECLARED });
+    makeForeign(h.files, "link");
+    expect(await cmdUpdate(h.deps, ["--to-tag", "v1.34.0", "--downgrade"])).toBe(EXIT.FAIL);
+    expect(h.exec.calls).toContain(`${GIT} ls-remote --tags https::${origin}`);
+    expect(h.io.stderr.join("\n")).toContain("no release tag `v1.34.0`");
   });
 
   test("Collie's own unit goes down to such a build as before", async () => {
