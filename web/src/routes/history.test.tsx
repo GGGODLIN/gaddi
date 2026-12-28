@@ -177,6 +177,7 @@ describe("HistoryRoute — a long conversation", () => {
     const user = userEvent.setup();
     render(<RouterProvider router={makeRouter(() => ({ ...emptyHistory(), total: 1000, entries: turns(0, 1000) }))} />);
     await screen.findByText("turn 999");
+    expect(screen.queryByRole("button", { name: "Scroll to latest" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next message you sent" }));
     expect(screen.getByText("turn 0")).toBeInTheDocument();
     expect(drawn().length).toBeLessThan(200);

@@ -169,11 +169,9 @@ Put machine-specific commands, such as a Herdr plugin `/fork-in-herdr` or a cust
 These files are unchanged by the config file. They share the instance `config.toml`'s
 directory, they keep their own formats and their own live reload, and nothing merges them into it.
 
-The Agent palette never fires a command: tapping a row puts it in the composer for review. A
-`commands.toml` confirm flag marks it dangerous and requires two taps only when `bar = true` also
-puts it on the direct-action row. A `keys.toml` danger flag still protects its preset directly.
-Edits take effect without restarting the service. If Collie rejects a row,
-`journalctl --user -u collie -n 20` prints the line number and the error.
+Any row with the flag set requires a two-tap confirmation before it fires. Edits to any of these
+files take effect without restarting the service. If Collie rejects a row, `journalctl --user -u
+collie -n 20` prints the line number and the error.
 
 ```bash
 cp commands.toml.example ~/.config/collie/commands.toml
@@ -193,17 +191,10 @@ bar = true
 bar_label = "Status"
 ```
 
-On a Claude pane, matching rows appear first and the maintained reference commands remain searchable.
-The palette also searches every skill and command Claude Code would load in that pane's folder, so
-you do not have to copy your skills into this file; add a row only to give one a description of your
-own or a place on the first screen.
-An exact-name row replaces that reference row without lowering its dangerous classification. Other harnesses
-still display only matching rows. The narrowest scope wins, as documented in
-[ADR 9001](../.adr/9001-claude-operator-commands-join-the-reference-catalog.md).
+A pane that matches your configured rows displays only those rows. The narrowest row wins, as
+documented in [ADR 0018](../.adr/0018-operator-command-rows-replace-the-catalog.md).
 
-To verify, open a pane and tap **/**; your rows appear on the first screen. Tap one and Collie puts
-its command in the composer without sending it
-([ADR 9002](../.adr/9002-the-agent-palette-stages-never-sends.md)).
+To verify, open a pane and tap **/**; your rows appear on the first screen.
 
 ### Putting a command on the actions row
 
@@ -255,8 +246,8 @@ everywhere else. The Agent palette is a separate surface and one bar row never b
 A `bar_label` longer than 12 characters is shortened and the button still appears. A `bar` that is
 not `true` or `false` drops that one row, the same way a bad `confirm` does.
 
-The actions row sends while the agent is busy; the Agent palette only stages text in the composer.
-The checkmark appears only when the pane took the action-row command.
+The row sends while the agent is busy, the same as the command palette. The checkmark appears only
+when the pane took the text.
 
 An Actions button sits at the belt's right end and opens [Actions](sessions.md#actions). It draws
 its mark alone, behind a hairline, and carries no word. It takes the blue of an open dock while Actions
@@ -951,82 +942,6 @@ The list is not a permission. Starting a line from it is a new one-off run, whic
 device, so unpairing or revoking a device leaves the list as it is. The audit log records the first
 word of a one-off command and its length, never the whole line, because a line can hold a secret you
 typed.
-## Switch a Claude pane's account
-
-A Claude pane can move to another of your accounts without losing its conversation.
-
-```toml
-# ~/.config/collie/accounts.toml
-[[accounts]]
-label = "Work"            # required; what the pane sheet shows
-command = "cc -work"      # required; the shell line that starts Claude on this account
-```
-
-The pane sheet (⋮ in a pane) then offers **Switch account**, and a second list of your labels.
-
-1. The bridge ends Claude in the same pane and waits until it has exited.
-2. It types your `command` followed by `--resume <session id>` and the session's last permission mode, then sends Enter.
-
-`--resume` restores the session's own model, effort and context size, so the file has no model
-field. A working or blocked agent is interrupted only after a second tap on the account.
-
-The permission mode comes from the session log as `--permission-mode`, because `--resume` does not
-restore it. A `command` that sets `--permission-mode` or `--dangerously-skip-permissions` keeps its own.
-
-> **Note.** The switch is refused when `/model` or `/effort` ran after the last answer, because
-> `--resume` would bring back the old setting. Send one message first.
-
-If Claude is never seen to exit, nothing new is started and the phone says so. The file is the
-allowlist: the phone sends a label, never a command line.
-
-## Retell a Claude session
-
-With cc-sidecar-waitwhat installed, the pane sheet can retell a Claude session in plain words.
-
-```toml
-# ~/.config/collie/retell.toml
-command = ["/Users/you/.local/bin/ww", "--source", "http"]
-```
-
-The sheet then offers **Plain** (the last turn) and **Lost** (the whole session). The answer opens
-in a reading sheet on the same screen.
-
-`command` is an argv array, never a shell line. The bridge appends `--session-id <id> --json`, and
-`1` for Plain, so the sidecar's own prompts and cache serve the phone, the terminal and the mod
-alike. Each request runs one child for at most 180 seconds.
-
-> **Note.** Without this file the rows do not appear. Where the model call goes is decided by your
-> `command`: `--source http` keeps it on the local proxy (ADR 9005).
-
-## Take the computer's clipboard on the phone
-
-Text an agent copied on the computer can be read and copied on the phone, on macOS.
-
-```toml
-# ~/.config/collie/clipboard.toml
-count = ["/usr/bin/osascript", "-l", "JavaScript", "-e",
-         "ObjC.import('AppKit'); $.NSPasteboard.generalPasteboard.changeCount"]
-read = ["/usr/bin/pbpaste"]
-```
-
-When the clipboard changes, a strip under the header says so, and a clipboard button sits beside
-the gear on the dashboard. Opening it reads the text once and offers **Copy to this phone**.
-
-The phone asks for the change counter every 10 seconds while it is open, and the text only when you
-open the sheet. A closed app asks nothing, so a change waits for your next look. Nothing is kept:
-no history, and the strip never names who copied.
-
-The computer runs `read` once per change and tells the phone only whether text came out. An empty
-clipboard, an image or a file raises no strip; the clipboard button still opens the sheet.
-
-| Key | What it prints | Limit |
-| --- | --- | --- |
-| `count` | the clipboard's change counter, a whole number | 5 seconds |
-| `read` | the clipboard's text | 5 seconds, 256 KB |
-
-> **Note.** Without this file nothing appears and nothing runs. Both keys are argv arrays, never a
-> shell line. Reading the text needs a paired device, and each read is in the audit log by size
-> only (ADR 9010).
 
 ## Your own typefaces
 
@@ -1246,8 +1161,9 @@ A tap on the thumbnail opens the tools again. The edited photo then takes the pl
 under the same number. **Cancel** closes the sheet and attaches nothing.
 
 **Use this image** with no change sends the original, the same as **Attach**. A photo you changed
-goes up as a JPEG when it came as one, and as a PNG otherwise. A photo the browser cannot show attaches as it is, with no error. A browser with no
-canvas skips the sheet and attaches the photo as it is, and its thumbnail has no tools.
+goes up as a JPEG when it came as one, and as a PNG otherwise. A photo the browser cannot show
+attaches as it is, with no error. A browser with no canvas skips the sheet and attaches the photo as
+it is, and its thumbnail has no tools.
 
 You can also type the full path of a picture on the agent's machine into a message to Claude Code,
 for example `/home/me/shots/bug.png`. Claude Code attaches such a file itself when it exists. Collie
