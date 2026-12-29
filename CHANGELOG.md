@@ -62,6 +62,9 @@ Running a crew? Update the lead first; members follow on their own. Details:
   previous message, when it had wrapped, or a numbered list in the new one, for that menu, and left the text
   typed but not sent. A numbered list in Claude's answer did the same (upstream #979). A real dialog still
   stops the send.
+- **A reply to Codex that starts with "1. " is sent.** Codex draws a dialog's options that way too, so
+  Collie took your numbered answer for a dialog and left it typed but not sent. It now knows the box by the
+  exact text it typed, and a real dialog still gets no key.
 
 ## [2.20.1] - 2026-12-26
 

@@ -319,7 +319,7 @@ import { commandListAnyText, commandListAt, isRunningRow, noticeOver, ownCommand
 import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
 import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type SilhouetteRing } from "../report-shape.ts";
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
-import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
+import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, typedIdle, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
 import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInPending, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
 import { liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
 import type { AboveNotice } from "../../web/src/lib/surface/notice.ts";
@@ -6919,7 +6919,9 @@ export class SendProtocol {
       return null;
     }
     const rows = readRows(grid.value.text);
-    const idle = state.match?.profile.idle ?? null;
+    const own = state.match?.profile.idle ?? null;
+    // Once the text is written, a box it made look like a dialog is still known by the text (typedIdle).
+    const idle = own !== null && (step === "s1" || step === "s2") ? (typedIdle(rows, own, state.request.text) ?? own) : own;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
     const frame = idle === null ? null : inputFrameOf(rows, idle);
     const blocks = readerBlocks(rows, harness);
