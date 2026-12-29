@@ -65,6 +65,9 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A reply to Codex that starts with "1. " is sent.** Codex draws a dialog's options that way too, so
   Collie took your numbered answer for a dialog and left it typed but not sent. It now knows the box by the
   exact text it typed, and a real dialog still gets no key.
+- **A message to Codex with two blank lines in a row is sent.** Codex's input box has no border, so Collie
+  took the blank lines, or a line with a middle dot such as "Collie · 1.34", for its end and left the
+  message typed but not sent.
 
 ## [2.20.1] - 2026-12-26
 

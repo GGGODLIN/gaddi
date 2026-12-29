@@ -55,3 +55,26 @@ describe("a message that starts with a number", () => {
     },
   );
 });
+
+describe("a message with rows that end a Codex box or draw its status row", () => {
+  test.each([
+    ["two blank lines", "First change the title.\n\n\nThen add a test."],
+    ["three blank lines", "First change the title.\n\n\n\nThen add a test."],
+    ["a middle dot, as the status row has", "Name it so:\nCollie \u00b7 version 1.34\nand nothing else."],
+    ["a number, blank lines and a dot at once", "1. Title: Collie \u00b7 1.34\n\n\n2. Collie \u00b7 next"],
+  ])("%s: the submit key goes, once", async (_name, text) => {
+    const { receipt, pane } = await send(text);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+    expect(pressed(pane)).toEqual(["Tab"]);
+  });
+
+  test("a box that holds anything but the typed text gets no key", async () => {
+    const pane = codexPane();
+    const draw = pane.render;
+    // The harness lost one word of what was written.
+    pane.render = () => draw().replace("change", "chang");
+    const { receipt } = await send("First change the title.\n\n\nThen add a test.", pane);
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pressed(pane)).toEqual([]);
+  });
+});

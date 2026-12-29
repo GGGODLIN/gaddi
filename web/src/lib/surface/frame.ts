@@ -804,11 +804,15 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
 
   const strict = blankTop(idle);
   const budget = idle.frame.maxDraftRows;
+  // The text says where the box is ({@link typedIdle}), so its own blank rows and edge-shaped rows do not end it.
+  const known = idle.frame.knownText !== undefined;
   // The width an edge row must reach ({@link spansBox}); a blank top edge measures nothing.
   const span = c.top.blank ? null : bottomText;
   /** The edge a row is, a prompt row or a row as wide as the box: a narrower rule is the draft's. */
   const edgeAt = (row: string): "prompt" | "bottom" | "top" | null => {
     const edge = frameEdge(row, idle);
+    // Of a known text only the prompt row is an edge: a row of it may have the status row's shape.
+    if (known) return edge === "prompt" ? edge : null;
     return edge === null || edge === "prompt" || spansBox(row, span, c.top) ? edge : null;
   };
   let crossed = 0;
@@ -819,7 +823,7 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
     // it, and so do two blank rows in a row (a blank edge is one row, so a second one is outside).
     if (strict && !interiorRow(texts[i]!, idle)) return null;
     blankRun = isBlank(texts[i]!) ? blankRun + 1 : 0;
-    if (strict && blankRun > 1) return null;
+    if (strict && !known && blankRun > 1) return null;
     crossed++;
     i--;
   }
@@ -1277,8 +1281,8 @@ function atScroll(rows: readonly FrameRow[], frame: Frame, idle: IdleProfile): F
  *
  * A box with no edge glyphs is told from a dialog by the shape of its rows, so a draft can have a dialog's
  * shape, and the usual read finds no box then ({@link FrameLayout.typedPrompt}). The text is what tells the two
- * apart: this read takes the refused prompt row, and finds a box only when that box holds exactly `typed`,
- * white space aside. A dialog holds its own words, so it is still no box. Null when the usual read finds a box.
+ * apart: this read takes the refused prompt row, walks past blank rows and rows shaped like an edge, and finds
+ * a box only when that box holds exactly `typed`, white space aside. A dialog holds its own words, so it is still no box. Null when the usual read finds a box.
  */
 export function typedIdle(rows: readonly FrameRow[], idle: IdleProfile, typed: string): IdleProfile | null {
   const { typedPrompt, prompt } = idle.frame;
