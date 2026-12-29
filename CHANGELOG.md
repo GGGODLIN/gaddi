@@ -39,6 +39,8 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Stopping Claude no longer adds a message you never sent.** Chat and History drew Claude's own mark,
   `[Request interrupted by user]`, as a message of yours, and the prompt pinned at the top of Chat became
   that mark. It is now a note, and the pinned prompt stays the one you asked.
+- **A Codex chat no longer opens with your whole AGENTS.md.** Codex sends that file as if you had typed
+  it, so Chat and History showed it as your first message, above the question you really asked.
 
 ## [2.20.1] - 2026-12-26
 
