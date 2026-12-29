@@ -53,6 +53,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A message a quick Stop puts back in Claude's box gets its card in Chat.** When you stop Claude before it
   answers, your message goes back to the input box. Chat still showed it as sent, with no "Back in the box"
   card to send, edit or discard it, and your next message met a draft you did not expect.
+- **A Claude command with a long name runs from the phone on a narrow pane.** Claude cuts the start of a
+  long name in its list (`…erification-before-completion`), so Collie took the row for another command and
+  left yours typed but not sent. Built-in ones such as `/review` hit it too. When the row could still be
+  some other command, Collie leaves the last step to you as before.
 
 ## [2.20.1] - 2026-12-26
 
