@@ -2579,7 +2579,7 @@ function listPointsElsewhere(snap: Snap, prefix: string, lines: readonly string[
   // never from this check: a pointer on a row that is no entry of the path itself would be pressed by Enter.
   const list = snap.commandList ?? snap.listAnyText;
   if (list === null || list.pointed === null || snap.frame === null) return false;
-  if (!commandBoxMatches(boxText(snap.frame), prefix, lines, collapse)) return false;
+  if (commandHolds(snap.frame, prefix, lines, collapse) === null) return false;
   return !pointsAt(list, prefix + lines.join(""), rows);
 }
 
@@ -2828,6 +2828,19 @@ export function commandBoxMatches(box: string, prefix: string, lines: readonly s
   if (boxMatches(box, prefix, rest, collapse)) return true;
   const marker = MODE_MARKER.exec(box);
   return marker !== null && boxMatches(box.slice(marker[0].length), prefix, rest, collapse);
+}
+
+/**
+ * {@link boxHolds} for a command: `all` of its text ({@link commandBoxMatches}), or, on a box at its scroll
+ * height, the `tail` in view. A long message that starts with a file mention runs as a command, and so does a
+ * command with a long text behind it; the lead that makes them one has scrolled out of view.
+ */
+function commandHolds(frame: Frame, prefix: string, lines: readonly string[], collapse: RegExp | null): "all" | "tail" | null {
+  const box = boxText(frame);
+  if (frame.scrolled !== true) return commandBoxMatches(box, prefix, lines, collapse) ? "all" : null;
+  if (wsFree(box).length === 0) return null;
+  if (commandBoxMatches(box, prefix, lines, collapse)) return "all";
+  return boxMatchesTail(box, prefix, lines) ? "tail" : null;
 }
 
 function isSpace(ch: string | undefined): boolean {
@@ -5681,8 +5694,7 @@ export class SendProtocol {
     const { whole } = state;
     // On a box at its scroll height the text Collie typed is compared by the rows in view (boxHolds).
     const holds = (frame: Frame): boolean => {
-      if (state.command) return commandBoxMatches(boxText(frame), "", lines, collapseOf(match));
-      const held = boxHolds(frame, "", whole?.lines ?? lines, collapseOf(match), whole);
+      const held = state.command ? commandHolds(frame, "", lines, collapseOf(match)) : boxHolds(frame, "", whole?.lines ?? lines, collapseOf(match), whole);
       state.tailOnly = held === "tail";
       return held !== null;
     };
@@ -7547,7 +7559,7 @@ export class SendProtocol {
       }
       if (s0.frame !== null) {
         if (snap.frame === null) return "wait";
-        const held = command ? (commandBoxMatches(boxText(snap.frame), prefix, lines, collapse) ? "all" : null) : boxHolds(snap.frame, prefix, lines, collapse, state.whole);
+        const held = command ? commandHolds(snap.frame, prefix, lines, collapse) : boxHolds(snap.frame, prefix, lines, collapse, state.whole);
         if (held === null) {
           why = "mismatch";
           return "wait";

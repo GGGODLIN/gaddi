@@ -71,6 +71,8 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **Chat and History drop what you took back with Rewind in Claude.** After a rewind, or a quick Stop and a
   corrected message, the questions and answers Claude had dropped still stood in the thread, as if you had
   asked twice. Where the log does not say clearly that something was taken back, Collie keeps showing it.
+- **A long message to Claude that starts with a file mention is sent.** `@README.md` and a long text behind
+  it, or a command such as `/review` with one, was typed and left there once Claude's input box had scrolled.
 
 ## [2.20.1] - 2026-12-26
 

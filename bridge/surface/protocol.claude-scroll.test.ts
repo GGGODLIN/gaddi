@@ -220,3 +220,40 @@ describe("a long send with the person's own rows on the screen", () => {
   });
 });
 
+// A text that starts with a file mention, a `/` or a `!` runs as a command, and a command was compared whole: once the
+// box had scrolled, the rows in view were never the whole text, and Enter was held back.
+describe("a long text that runs as a command into a box that scrolls", () => {
+  const run = async (text: string, draw?: (pane: ScrolledClaudePane) => void) => {
+    const pane = new ScrolledClaudePane("claude");
+    // Claude Code folds a paste past 800 characters, not before (ADR 0010).
+    pane.collapseOver = 800;
+    pane.transcript = ["\u25cf Ready.", ""];
+    draw?.(pane);
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "long-command-0001", text, mode: "command" }, { session: "main", paneId: "%1", harness: "claude" });
+    return { receipt, enters: pane.keysSeen.filter((key) => key === "Enter").length };
+  };
+
+  test.each([`@README.md ${LONG}`, `/review ${LONG}`])("%s: the rows in view are its end, Enter goes, sent", async (text) => {
+    const { receipt, enters } = await run(text);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+    expect(enters).toBe(1);
+  });
+
+  test("a word changed in the view: no Enter", async () => {
+    const { receipt, enters } = await run(`@README.md ${LONG}`, (pane) => {
+      const draw = pane.render.bind(pane);
+      pane.render = () => draw().replace("scrolls", "scrawls");
+    });
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "mismatch" });
+    expect(enters).toBe(0);
+  });
+
+  test("a list open at the scrolled box that points at another command: no Enter", async () => {
+    const { receipt, enters } = await run(`/review ${LONG}`, (pane) => {
+      pane.status = ["  \u276f /resume    Resume a conversation", "    /rename    Rename the conversation"];
+    });
+    expect(receipt?.outcome).not.toBe("sent");
+    expect(enters).toBe(0);
+  });
+});
