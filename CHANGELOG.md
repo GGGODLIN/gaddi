@@ -47,6 +47,9 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A file an agent hands you whole copies whole.** When a reply held a README with a command block inside
   it, Chat and History split it into two boxes with the commands between them as plain text, and neither
   Copy button took the commands. It is now one box, copied as the agent wrote it.
+- **A long message you queue behind a running turn shows once.** Past 200 characters the waiting card
+  shows only the start of the message, so Chat did not see that the card had taken over and kept your full
+  message above it too, for up to 20 seconds, as if it had gone out twice.
 
 ## [2.20.1] - 2026-12-26
 

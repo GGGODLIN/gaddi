@@ -157,6 +157,20 @@ function wordsOf(entry: TranscriptEntry): string {
   return entry.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n");
 }
 
+/**
+ * A queue card's text ends in an ellipsis when the bridge cut it (`MAX_QUEUED_CHARS`, 200, in
+ * bridge/journal/claude.ts). A card shorter than this holds the whole message, whatever its last character.
+ */
+const CUT_CARD_MIN_CHARS = 150;
+
+/** Whether a queue card stands for the message `sent`: the card's text is all of it, or its cut start. */
+function cardShows(card: string, sent: string): boolean {
+  const shown = card.trim();
+  const words = sent.trim();
+  if (shown === words) return true;
+  return shown.length >= CUT_CARD_MIN_CHARS && shown.endsWith("…") && words.startsWith(shown.slice(0, -1));
+}
+
 /** What {@link unmatched} finds: the lines still to draw, and the request ids the thread has caught up with. */
 export interface PendingSplit {
   open: PendingLine[];
@@ -183,7 +197,7 @@ export function unmatched(
   const live: PendingLine[] = [];
   const done: string[] = [];
   for (const line of pending) {
-    if (now - line.at > PENDING_KEEP_MS || (line.handover === true && (now - line.at > HANDOVER_KEEP_MS || queued.some((text) => text.trim() === line.text.trim())))) {
+    if (now - line.at > PENDING_KEEP_MS || (line.handover === true && (now - line.at > HANDOVER_KEEP_MS || queued.some((text) => cardShows(text, line.text))))) {
       done.push(line.requestId);
       continue;
     }
