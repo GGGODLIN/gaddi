@@ -44,6 +44,9 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A command's cut output says that it was cut.** Collie keeps the first part of a long output. In Chat,
   "Show the last 10" then showed lines from the middle as if they were the end, so a failed build could
   look finished. The card now ends with "… output truncated", as History already did.
+- **A file an agent hands you whole copies whole.** When a reply held a README with a command block inside
+  it, Chat and History split it into two boxes with the commands between them as plain text, and neither
+  Copy button took the commands. It is now one box, copied as the agent wrote it.
 
 ## [2.20.1] - 2026-12-26
 
