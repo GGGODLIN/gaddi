@@ -91,3 +91,14 @@ describe("the mark Claude Code leaves when a turn is stopped", () => {
     expect(read(user([{ type: "text", text: "[Request interrupted by user]" }, image])).map((e) => e.role)).toEqual(["user"]);
   });
 });
+
+describe("a message that quotes one of these tags keeps every word", () => {
+  test.each([
+    "<bash-stdout></bash-stdout> explain this",
+    "<bash-input>hello</bash-input> what is this?",
+    `${SKILL}\nwhat does this mean?`,
+    "[Request interrupted by user]",
+  ])("%j", (text) => {
+    expect(read(user(text))).toEqual([{ role: "user", parts: [{ kind: "text", text }] }]);
+  });
+});

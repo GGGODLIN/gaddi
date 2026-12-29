@@ -249,11 +249,36 @@ describe("a long text that runs as a command into a box that scrolls", () => {
     expect(enters).toBe(0);
   });
 
-  test("a list open at the scrolled box that points at another command: no Enter", async () => {
+  test("a list that opens at the scrolled box and points at another command: no Enter", async () => {
     const { receipt, enters } = await run(`/review ${LONG}`, (pane) => {
-      pane.status = ["  \u276f /resume    Resume a conversation", "    /rename    Rename the conversation"];
+      const draw = pane.render.bind(pane);
+      const footer = pane.status;
+      pane.render = () => {
+        pane.status = pane.box.length > 1 ? ["  \u276f /resume    Resume a conversation"] : footer;
+        return draw();
+      };
     });
-    expect(receipt?.outcome).not.toBe("sent");
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "modal_cue" });
     expect(enters).toBe(0);
+  });
+
+  test("an Enter the program did not take is never reported as sent", async () => {
+    const { receipt, enters } = await run(`/review ${LONG}`, (pane) => {
+      pane.enterSubmits = false;
+    });
+    expect(receipt).toMatchObject({ outcome: "unknown", reason: "no_evidence" });
+    expect(enters).toBe(1);
+  });
+
+  // The rows in view are the same for both commands: the end of the text says nothing about which one it is.
+  test.each(["submit", "discard"] as const)("%s of a scrolled command is refused: another command may stand there with the same end", async (mode) => {
+    const pane = new ScrolledClaudePane("claude");
+    pane.collapseOver = 800;
+    pane.box = `/rename ${LONG}`;
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "other-command-01", text: `/review ${LONG}`, mode }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(receipt?.outcome).toBe("refused");
+    expect(pane.keysSeen).toEqual([]);
+    expect(pane.box).toBe(`/rename ${LONG}`);
   });
 });

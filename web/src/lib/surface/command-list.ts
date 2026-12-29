@@ -411,6 +411,10 @@ const CUT_MIN_CHARS = 16;
  * the whole tail, at least {@link CUT_MIN_CHARS} characters; more than the slash is hidden, since the
  * ellipsis took a column too; no plugin name (`one:`) is hidden, because two plugins may hold the same
  * command; and no second entry is `text` or could be it. Anything else waits for the person, as before.
+ *
+ * The pointer itself is the other half of the proof: for a name that is no command (`/xerification-…`, one
+ * letter off) Claude Code 2.1.358 lists the same cut row with no pointer on it, and Enter then answers
+ * "Unknown command" (live, 2026-12-29).
  */
 function pointsAtCut(read: CommandListRead, text: string): boolean {
   if (read.pointed === null || /\s/u.test(text)) return false;

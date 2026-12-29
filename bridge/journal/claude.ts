@@ -222,6 +222,18 @@ export function unwrapPastes(text: string): string {
   return (out + text.slice(copied)).trim();
 }
 
+/** Whether a text is these envelopes, one after the other, and not a word more: a message may quote one. */
+function whole(text: string, ...tags: string[]): boolean {
+  let rest = text.trim();
+  for (const tag of tags) {
+    if (!rest.startsWith(`<${tag}>`)) return false;
+    const end = rest.indexOf(`</${tag}>`);
+    if (end === -1) return false;
+    rest = rest.slice(end + tag.length + 3).trimStart();
+  }
+  return rest === "";
+}
+
 /**
  * Whether a string content is a slash command the person ran. A built-in one (`/compact`) opens with
  * `<command-name>`; a skill or a command file (`/greet Bob`) opens with `<command-message>` and carries
@@ -229,7 +241,9 @@ export function unwrapPastes(text: string): string {
  * tag alone names no command, so it is not one.
  */
 function isCommand(text: string): boolean {
-  return isEnvelope("command-name", text) || (isEnvelope("command-message", text) && (inner("command-name", text) ?? "") !== "");
+  if (isEnvelope("command-name", text)) return true;
+  // The whole row is tags; words after them make it a message that quotes one.
+  return isEnvelope("command-message", text) && /<\/[\w-]+>$/u.test(text.trimEnd()) && (inner("command-name", text) ?? "") !== "";
 }
 
 /**
@@ -273,12 +287,12 @@ export function classifyUserText(
   }
 
   if (isEnvelope("bash-input", text)) {
-    const command = inner("bash-input", text);
+    const command = whole(text, "bash-input") ? inner("bash-input", text) : null;
     if (command !== null) return command === "" ? null : { role: "user", text: `!${command}` };
   }
 
   if (isEnvelope("bash-stdout", text)) {
-    const stdout = inner("bash-stdout", text);
+    const stdout = whole(text, "bash-stdout", "bash-stderr") ? inner("bash-stdout", text) : null;
     if (stdout !== null) {
       const printed = [stdout, inner("bash-stderr", text) ?? ""].filter((part) => part !== "").join("\n");
       return printed === "" ? null : { role: "note", text: printed };
@@ -1059,6 +1073,14 @@ function createRewindTracker() {
     }
   }
 
+  /** Whether a row stands on a hidden branch, itself or through a row written after the branch was hidden. */
+  function hidden(row: RewindLink): boolean {
+    for (let link: RewindLink | undefined = row; link !== undefined; link = links.get(link.parent ?? "")) {
+      if (link.abandonedBy !== undefined) return true;
+    }
+    return false;
+  }
+
   function restore(parent: RewindLink, changed: Set<string>): void {
     const restored = new Set<string>();
     for (let link: RewindLink | undefined = parent; link !== undefined; link = links.get(link.parent ?? "")) {
@@ -1084,7 +1106,7 @@ function createRewindTracker() {
       links.set(uuid, link);
       return;
     }
-    if (parent.abandonedBy !== undefined) restore(parent, changed);
+    if (hidden(parent)) restore(parent, changed);
     else if (parent.promptChild !== undefined) retire(parent.promptChild, uuid, changed);
     parent.promptChild = uuid;
   }
@@ -1370,7 +1392,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // turn of its own and has still changed one. `NO_CHANGE` here would drop that report on the floor
     // and leave the folded result invisible to a tail, which is the one fault this spec exists to fix.
     if (parts.length === 0) return reduction(entries, changed);
-    if (type === "user" && isStopMark(parts)) roleOverride = "note";
+    if (type === "user" && Array.isArray(content) && isStopMark(parts)) roleOverride = "note";
     const role: TranscriptEntry["role"] =
       row.isCompactSummary === true
         ? "summary"

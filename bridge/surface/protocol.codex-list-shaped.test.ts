@@ -7,7 +7,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { FakePane, rig, useScratchDir } from "./protocol.rig.ts";
+import { FakePane, OFFERED, rig, useScratchDir } from "./protocol.rig.ts";
 
 useScratchDir();
 
@@ -77,4 +77,12 @@ describe("a message with rows that end a Codex box or draw its status row", () =
     expect(receipt).toMatchObject({ outcome: "typed_not_submitted" });
     expect(pressed(pane)).toEqual([]);
   });
+});
+
+test("text added to a draft in the box is known with the draft in front of it", async () => {
+  const pane = codexPane();
+  pane.box = "Notes: ";
+  const { receipt } = await rig({ pane, harness: "codex", version: "0.156.0" }).send("first change the title.\n\n\nThen add a test.", { mode: "append", rowsHash: OFFERED });
+  expect(receipt).toMatchObject({ outcome: "sent" });
+  expect(pressed(pane)).toEqual(["Tab"]);
 });

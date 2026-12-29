@@ -2833,7 +2833,8 @@ export function commandBoxMatches(box: string, prefix: string, lines: readonly s
 /**
  * {@link boxHolds} for a command: `all` of its text ({@link commandBoxMatches}), or, on a box at its scroll
  * height, the `tail` in view. A long message that starts with a file mention runs as a command, and so does a
- * command with a long text behind it; the lead that makes them one has scrolled out of view.
+ * command with a long text behind it; the lead that makes them one has scrolled out of view. Only for the run
+ * that typed the text into a box it had proved empty: the tail does not say which command stands in a box.
  */
 function commandHolds(frame: Frame, prefix: string, lines: readonly string[], collapse: RegExp | null): "all" | "tail" | null {
   const box = boxText(frame);
@@ -3440,6 +3441,8 @@ interface RunState {
    * Discard's own check) compared those rows with the end of the text (boxHolds). The receipt says so.
    */
   tailOnly: boolean;
+  /** All the box should hold once the text is written: a draft it is added to, then the text. Set at S1. */
+  typedText?: string;
   /** S0 read a running turn on a harness that queues, or S2 saw the harness's queued row with the text: the receipt says `queued`. */
   queued: boolean;
   /**
@@ -5695,7 +5698,9 @@ export class SendProtocol {
     const { whole } = state;
     // On a box at its scroll height the text Collie typed is compared by the rows in view (boxHolds).
     const holds = (frame: Frame): boolean => {
-      const held = state.command ? commandHolds(frame, "", lines, collapseOf(match)) : boxHolds(frame, "", whole?.lines ?? lines, collapseOf(match), whole);
+      // Never a command's tail: two commands with one text behind them end alike, and the box may hold the other one now.
+      if (state.command) return commandBoxMatches(boxText(frame), "", lines, collapseOf(match));
+      const held = boxHolds(frame, "", whole?.lines ?? lines, collapseOf(match), whole);
       state.tailOnly = held === "tail";
       return held !== null;
     };
@@ -6934,7 +6939,7 @@ export class SendProtocol {
     const rows = readRows(grid.value.text);
     const own = state.match?.profile.idle ?? null;
     // Once the text is written, a box it made look like a dialog is still known by the text (typedIdle).
-    const idle = own !== null && (step === "s1" || step === "s2") ? (typedIdle(rows, own, state.request.text) ?? own) : own;
+    const idle = own !== null && (step === "s1" || step === "s2") ? (typedIdle(rows, own, state.typedText ?? state.request.text) ?? own) : own;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
     const frame = idle === null ? null : inputFrameOf(rows, idle);
     const blocks = readerBlocks(rows, harness);
@@ -7492,6 +7497,7 @@ export class SendProtocol {
   private async awaitTyped(state: RunState, s0: Snap, landing: Landing | null, prefix: string, lines: readonly string[]): Promise<Snap> {
     const collapse = collapseOf(state.match);
     const { command, manual } = state;
+    state.typedText = prefix + lines.join("\n");
     let why: SendReason = "mismatch";
     // The other screen that owns the box, when a read showed one (typedBoxVerdict): the detail names it.
     let otherScreen: string | null = null;
@@ -7790,7 +7796,8 @@ export class SendProtocol {
         // Queued: the running sign showed before Enter, so only the box letting go of the text is
         // evidence that the harness took it.
         if (queued) return boxText(snap.frame).length === 0 ? "pass" : "wait";
-        if (command && !wsFree(boxText(snap.frame)).includes(wsFree(withoutLead(lines).join("")))) return "pass";
+        // A scrolled box still holds the command when it shows its end, as S1 read it (commandHolds).
+        if (command && !wsFree(boxText(snap.frame)).includes(wsFree(withoutLead(lines).join(""))) && commandHolds(snap.frame, "", lines, null) === null) return "pass";
         // Submit keys the multiplexer did not confirm: only the box letting go of the text says they
         // landed. A running sign beside the text still in the box may be a turn of its own.
         if (state.enterUnconfirmed !== null) return boxText(snap.frame).length === 0 ? "pass" : "wait";

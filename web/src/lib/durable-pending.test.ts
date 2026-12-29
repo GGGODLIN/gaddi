@@ -90,6 +90,13 @@ describe("a line handed over to a queue card", () => {
     expect(open(`${"word ".repeat(39)}wo\n\nmore`, [card(`${"word ".repeat(39)}wo\n\nmore`)])).toBe(0);
   });
 
+  it("two messages with the same start both stay while one cut card could be either's", () => {
+    const [a, b] = [`${long} A`, `${long} B`];
+    const both = [line("a", a, { handover: true }), line("b", b, { handover: true })];
+    expect(unmatched(both, [], NOW + 1_000, [card(a)]).open).toHaveLength(2);
+    expect(unmatched(both, [], NOW + 1_000, [card(a), card(b)]).open).toHaveLength(0);
+  });
+
   it("stays while the card is another message's", () => {
     expect(open(long, [card(`Another ${long}`)])).toBe(1);
     expect(open(long, [])).toBe(1);

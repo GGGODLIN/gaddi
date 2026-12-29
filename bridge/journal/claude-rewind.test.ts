@@ -133,6 +133,11 @@ test("restores a previously hidden branch when a typed prompt rejoins it", () =>
   expect(shown(rows)).toEqual(["first", "reply", "old", "old-reply", "replacement", "back-to-old"]);
 });
 
+test("restores it too when the prompt rejoins through a row written after the branch was hidden", () => {
+  const rows = [...old, user("replacement", "anchor"), assistant("late", "old-reply"), user("back-to-old", "late")];
+  expect(shown(rows)).toEqual(["first", "reply", "old", "old-reply", "replacement", "late", "back-to-old"]);
+});
+
 test("does not turn a discarded tool into the pane description's pending tool", () => {
   const rows = [...old, assistant("pending-call", "old-reply", call("discarded")), user("replacement", "anchor")];
   expect(journalFacts(parse(rows.slice(0, -1))).pendingTool).toEqual({ name: "Bash", summary: "echo discarded" });

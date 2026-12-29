@@ -163,12 +163,22 @@ function wordsOf(entry: TranscriptEntry): string {
  */
 const CUT_CARD_MIN_CHARS = 150;
 
-/** Whether a queue card stands for the message `sent`: the card's text is all of it, or its cut start. */
-function cardShows(card: string, sent: string): boolean {
+/** Whether a queue card's text is the cut start of the message `sent`. */
+function cutOf(card: string, sent: string): boolean {
   const shown = card.trim();
-  const words = sent.trim();
-  if (shown === words) return true;
-  return shown.length >= CUT_CARD_MIN_CHARS && shown.endsWith("…") && words.startsWith(shown.slice(0, -1));
+  return shown.length >= CUT_CARD_MIN_CHARS && shown.endsWith("…") && sent.trim().startsWith(shown.slice(0, -1));
+}
+
+/**
+ * Whether a queue card stands for the line: its text is all of the message, or its cut start. Two messages may
+ * start alike, so a cut card counts only when no fewer cards than waiting lines have that start: with fewer, no
+ * card says whose it is, and the lines stay.
+ */
+function onCard(line: PendingLine, pending: readonly PendingLine[], queued: readonly string[]): boolean {
+  if (queued.some((card) => card.trim() === line.text.trim())) return true;
+  const cards = queued.filter((card) => cutOf(card, line.text));
+  const waiting = pending.filter((other) => other.handover === true && cards.some((card) => cutOf(card, other.text)));
+  return cards.length > 0 && cards.length >= waiting.length;
 }
 
 /** What {@link unmatched} finds: the lines still to draw, and the request ids the thread has caught up with. */
@@ -197,7 +207,7 @@ export function unmatched(
   const live: PendingLine[] = [];
   const done: string[] = [];
   for (const line of pending) {
-    if (now - line.at > PENDING_KEEP_MS || (line.handover === true && (now - line.at > HANDOVER_KEEP_MS || queued.some((text) => cardShows(text, line.text))))) {
+    if (now - line.at > PENDING_KEEP_MS || (line.handover === true && (now - line.at > HANDOVER_KEEP_MS || onCard(line, pending, queued)))) {
       done.push(line.requestId);
       continue;
     }
