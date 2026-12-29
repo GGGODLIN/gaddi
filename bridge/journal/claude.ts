@@ -997,6 +997,101 @@ const CLAUDE_KNOWN: KnownTypes = {
   parts: ["text", "thinking", "tool_use", "tool_result", "image"],
 };
 
+interface RewindLink {
+  readonly parent: string | null;
+  // A live window can drop the entry to release a large image or tool result before this link ages out.
+  entry?: WeakRef<TranscriptEntry>;
+  typed?: true;
+  promptChild?: string;
+  abandonedBy?: string;
+}
+
+/** Only prompts typed straight into Claude can prove a rewind, not delivered or local commands. */
+function isRewindPrompt(row: RawRow, content: JsonValue | undefined, entry: TranscriptEntry): boolean {
+  if (row.type !== "user" || row.promptSource !== "typed" || entry.role !== "user" || typeof content !== "string") return false;
+  const raw = stripAnsi(content).trimStart();
+  // An envelope can draw as a user row (a slash command, a shell command), without starting a turn.
+  return !raw.startsWith("<") && !QUEUE_NOTICES.some((prefix) => raw.startsWith(prefix));
+}
+
+/**
+ * Claude's parent links are not a single chain: tool calls and results can have live siblings.
+ * Only a second directly typed prompt with the SAME known parent retires the earlier prompt's
+ * subtree. A missing link or another live typed prompt outside that subtree leaves the doubt visible.
+ */
+function createRewindTracker() {
+  const links = new Map<string, RewindLink>();
+  let session: string | undefined;
+
+  function remember(row: RawRow): RewindLink | undefined {
+    if (row.isSidechain === true) return undefined;
+    if (row.type !== "user" && row.type !== "assistant" && row.type !== "system" && row.type !== "attachment") return undefined;
+    if (typeof row.sessionId === "string") {
+      if (session !== undefined && row.sessionId !== session) links.clear();
+      session = row.sessionId;
+    }
+    // Compaction starts a new segment, not a rewind. Never follow its logicalParentUuid back across it.
+    if (row.subtype === "compact_boundary" || row.isCompactSummary === true) links.clear();
+    if (typeof row.uuid !== "string" || row.uuid === "" || links.has(row.uuid)) return undefined;
+    // Only record edges seen in file order. An evicted or missing parent is not evidence.
+    const parent = typeof row.parentUuid === "string" && links.has(row.parentUuid) ? row.parentUuid : null;
+    const link: RewindLink = { parent };
+    rememberPending(links, row.uuid, link);
+    return link;
+  }
+
+  function retire(old: string, replacement: string, changed: Set<string>): void {
+    if (links.get(old)?.abandonedBy !== undefined) return;
+    const descendants = new Set<string>();
+    for (const [id, link] of links) {
+      if (id === replacement) break;
+      if (id === old || (link.parent !== null && descendants.has(link.parent))) descendants.add(id);
+      else if (descendants.size > 0 && link.typed === true && link.abandonedBy === undefined) return;
+    }
+    for (const id of descendants) {
+      const link = links.get(id);
+      if (link === undefined || link.abandonedBy !== undefined) continue;
+      link.abandonedBy = old;
+      const entry = link.entry?.deref();
+      if (entry === undefined) continue;
+      entry.abandoned = true;
+      changed.add(entry.uuid);
+    }
+  }
+
+  function restore(parent: RewindLink, changed: Set<string>): void {
+    const restored = new Set<string>();
+    for (let link: RewindLink | undefined = parent; link !== undefined; link = links.get(link.parent ?? "")) {
+      if (link.abandonedBy !== undefined) restored.add(link.abandonedBy);
+    }
+    // Restore the group's parallel children as well as the ancestors the new prompt named.
+    for (const link of links.values()) {
+      if (link.abandonedBy === undefined || !restored.has(link.abandonedBy)) continue;
+      delete link.abandonedBy;
+      const entry = link.entry?.deref();
+      if (entry === undefined) continue;
+      delete entry.abandoned;
+      changed.add(entry.uuid);
+    }
+  }
+
+  function prompted(link: RewindLink, uuid: string, changed: Set<string>): void {
+    link.typed = true;
+    const parent = link.parent === null ? undefined : links.get(link.parent);
+    if (parent === undefined) {
+      // A null or unknown parent is also how continuation or a clipped read can look.
+      links.clear();
+      links.set(uuid, link);
+      return;
+    }
+    if (parent.abandonedBy !== undefined) restore(parent, changed);
+    else if (parent.promptChild !== undefined) retire(parent.promptChild, uuid, changed);
+    parent.promptChild = uuid;
+  }
+
+  return { remember, prompted };
+}
+
 /**
  * The same reading, one row at a time (see `reduce.ts`).
  *
@@ -1020,6 +1115,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
   // The deliveries already drawn as a message, newest last. A `queued_command` attachment draws once,
   // however often the same row is read (a tail that overlaps, a log copied into a fork).
   const absorbedDrawn = new Set<string>();
+  const rewind = createRewindTracker();
 
   // A nested `function` rather than a method on the returned object: the body below is the old loop
   // body at the indentation it always had, so this refactor is readable as the move it is.
@@ -1039,6 +1135,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // no row shape at all — skip it exactly as an unparseable line is skipped.
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return NO_CHANGE;
     const row: RawRow = parsed;
+    const link = rewind.remember(row);
     // `isMeta`: the operator did not write this row. Measured on Claude Code 2.1.146 to 2.1.283, a
     // meta row that also carries `promptSource: "system"` is a prompt Claude sent on its own: another
     // session's message, a scheduled or /loop wake-up, the continuation after a usage limit. The
@@ -1280,7 +1377,12 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
         : type === "assistant"
           ? "assistant"
           : (roleOverride ?? "user");
-    entries.push({ uuid, ts, role, parts });
+    const entry: TranscriptEntry = { uuid, ts, role, parts };
+    entries.push(entry);
+    if (link !== undefined) {
+      link.entry = new WeakRef(entry);
+      if (isRewindPrompt(row, content, entry)) rewind.prompted(link, uuid, changed);
+    }
     return reduction(entries, changed);
   }
 

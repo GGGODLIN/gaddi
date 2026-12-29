@@ -68,6 +68,9 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A message to Codex with two blank lines in a row is sent.** Codex's input box has no border, so Collie
   took the blank lines, or a line with a middle dot such as "Collie · 1.34", for its end and left the
   message typed but not sent.
+- **Chat and History drop what you took back with Rewind in Claude.** After a rewind, or a quick Stop and a
+  corrected message, the questions and answers Claude had dropped still stood in the thread, as if you had
+  asked twice. Where the log does not say clearly that something was taken back, Collie keeps showing it.
 
 ## [2.20.1] - 2026-12-26
 

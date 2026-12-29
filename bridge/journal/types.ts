@@ -119,9 +119,9 @@ export interface TranscriptEntry {
    *
    * ABSENT when false, never `false`, which is this module's convention everywhere.
    *
-   * One harness needs it. pi keeps every branch in ONE append-only log and every row names its
-   * parent, so a rewind is ANNOUNCED by the row that arrives rather than hidden in a flag that flips
-   * on disk. That is what makes it expressible here at all, and it is the distinction ADR 0073's
+   * pi and Claude keep branches in an append-only log with links to their parents, so a rewind is
+   * ANNOUNCED by a row that arrives rather than hidden in a flag that flips on disk. That is what
+   * makes it expressible here at all, and it is the distinction ADR 0073's
    * addendum turns on: `Reduction` still has no `removed`, because nothing is removed. A turn that
    * left the branch is a turn that CHANGED, reported through `changed` like any other in-place edit,
    * and a rewind back onto it clears the mark the same way.
