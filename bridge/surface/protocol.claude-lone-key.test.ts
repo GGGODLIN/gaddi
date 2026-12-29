@@ -1,9 +1,9 @@
 // A message that is only `?`. Typed into an empty box it is a key of Claude Code's: it opens the shortcut panel
-// and puts nothing in the box (live, 2.1.358 over Herdr, 2026-12-29). The panel is nine rows or more at 80
-// columns, so every later send read an unknown screen and was refused. Pasted, it is text.
+// and puts nothing in the box (live, 2.1.358 over Herdr and herdr-core, 2026-12-29). The panel is nine rows or
+// more at 80 columns, so every later send read an unknown screen and was refused. `? ` in one write is text.
 
 import { describe, expect, test } from "bun:test";
-import { parseProfile, ProfileError, requireProfile } from "../../web/src/lib/surface/profile.ts";
+import { withKeyText } from "./protocol.ts";
 import { FakePane, rig, useScratchDir } from "./protocol.rig.ts";
 
 useScratchDir();
@@ -33,38 +33,31 @@ function helpPane(): FakePane {
   return pane;
 }
 
-/** The rig with Herdr's writes: a line is typed, and only the whole text can be one framed paste. */
-function herdrRig(pane: FakePane) {
-  pane.pasteText = pane.typeText;
-  return rig({ pane, block: true, version: "2.1.358" });
-}
-
 describe("a message Claude Code would take for a key", () => {
-  test("goes in as a paste, is sent, and the next message goes too", async () => {
+  // `false`: herdr-core, which types and has no paste. `true`: Herdr's framed paste of a whole text.
+  test.each([false, true])("is sent as text, and the next message goes too (paste: %p)", async (paste) => {
     const pane = helpPane();
-    const { send } = herdrRig(pane);
+    pane.pasteText = pane.typeText;
+    const { send } = rig({ pane, ...(paste ? { block: true } : { paste: false }), version: "2.1.358" });
     expect((await send("?")).receipt).toMatchObject({ outcome: "sent" });
     expect(pane.transcript.at(-1)).toContain("?");
     expect(pane.status).not.toBe(PANEL);
     expect((await send("go on")).receipt).toMatchObject({ outcome: "sent" });
   });
 
-  test("a question with words is typed as before", async () => {
+  test("a question with words is typed as it is", async () => {
     const pane = helpPane();
-    let pastes = 0;
-    const paste = pane.pasteBlock;
-    pane.pasteBlock = (id, text) => {
-      pastes++;
-      return paste(id, text);
-    };
-    expect((await herdrRig(pane).send("why?")).receipt).toMatchObject({ outcome: "sent" });
-    expect(pastes).toBe(0);
+    const { send } = rig({ pane, paste: false, version: "2.1.358" });
+    expect((await send("why?")).receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.calls.some((call) => call.includes("why? "))).toBe(false);
   });
 
-  test("the profile names the text, and only with a measured paste", () => {
-    const base = JSON.parse(JSON.stringify(requireProfile("claude")));
-    expect(base.paste?.blockTexts).toEqual(["?"]);
-    expect(() => parseProfile({ ...base, paste: { bracketed: true, blockTexts: ["?"] } })).toThrow(ProfileError);
-    expect(() => parseProfile({ ...base, paste: { bracketed: true, block: true, blockTexts: [] } })).toThrow(ProfileError);
+  test("only a message that is the key and nothing else, and only a send", async () => {
+    const match = await rig().deps.profile("claude");
+    const request = { id: "req-key-000001", text: " ? ", mode: "send" } as const;
+    expect(withKeyText(request, match).text).toBe("? ");
+    for (const mode of ["submit", "discard", "append"] as const) expect(withKeyText({ ...request, mode }, match).text).toBe(" ? ");
+    expect(withKeyText({ ...request, text: "??" }, match).text).toBe("??");
+    expect(withKeyText(request, null).text).toBe(" ? ");
   });
 });

@@ -2676,6 +2676,16 @@ export function withMentionEnd(request: SendRequest, match: PaneProfileMatch | n
 }
 
 /**
+ * A send whose whole text is a key of the harness in an empty box (the profile's `keyTexts`): the same request with
+ * one space after it, so the harness reads text. The space is never compared (white space is not) and the harness
+ * drops it from the message. A paste would do the same, but herdr-core writes no paste.
+ */
+export function withKeyText(request: SendRequest, match: PaneProfileMatch | null): SendRequest {
+  if (request.mode !== "send" || match?.profile.keyTexts?.includes(request.text.trim()) !== true) return request;
+  return { ...request, text: `${request.text.trim()} ` };
+}
+
+/**
  * A `command` whose text starts with the sign that opens the harness's file list, on a harness whose profile does
  * not reserve that sign (ADR 0203, ADR 0208): the same request as a plain `send`. A client that cannot see the
  * profile (the web's `COMMAND_LEADS` holds `@` for every harness) marks `@README.md` a command; on such a harness
@@ -2914,7 +2924,7 @@ function isImageFile(path: string): boolean {
  * Whether a text goes as ONE paste, and what the box then shows of it; null for the write per line.
  * Only where the profile measured it (`paste.block`), only for a message of more than one line, of
  * more than {@link WHOLE_PASTE_MIN_CHARS} on one line (a dictation is often one long line), holding
- * a character named in `paste.blockChars`, equal to one of `paste.blockTexts`, or for a lone upload path of any length ({@link uploadAlone}),
+ * a character named in `paste.blockChars`, or for a lone upload path of any length ({@link uploadAlone}),
  * and never for a text that starts with a reserved lead: a slash command, a shell line or a file mention keeps
  * the write it has always had, so the harness reads the lead as typed. With the profile's image
  * token, the pieces that are Collie's own uploads (the shape the web adapter's `liftedPaste` reads)
@@ -2933,8 +2943,7 @@ export function wholePaste(match: ProfileMatch | null, lines: readonly string[],
   if (alone !== null) return alone;
   const text = lines.join("\n");
   const hasBlockChar = paste.blockChars !== undefined && [...paste.blockChars].some((ch) => text.includes(ch));
-  const isKey = paste.blockTexts?.includes(text.trim()) === true;
-  if (lines.length === 1 && text.length <= WHOLE_PASTE_MIN_CHARS && !hasBlockChar && !isKey) return null;
+  if (lines.length === 1 && text.length <= WHOLE_PASTE_MIN_CHARS && !hasBlockChar) return null;
   if (reservedLead(lines[0] ?? "", match.profile.reservedLeads) !== null) return null;
   const counted: Pick<WholePaste, "foldsLines"> = paste.foldLines === "lines" ? { foldsLines: true } : {};
   if (paste.image === undefined) return { images: 0, image: null, lines, literal: lines, ...counted };
@@ -5085,7 +5094,7 @@ export class SendProtocol {
     const state: RunState = {
       // ADR 0203: a text that starts with an unreserved mention lead is a message, and a text that ends on a
       // file mention gets the space its profile's `mention.end` asks for.
-      ...this.bareState(withMentionEnd(mentionAsMessage(request, match), match), record, target, match),
+      ...this.bareState(withKeyText(withMentionEnd(mentionAsMessage(request, match), match), match), record, target, match),
       released: release,
       overDraft,
       starting: own === null ? expected !== null : starting !== null,

@@ -1092,6 +1092,11 @@ export interface Profile {
     readonly status: "verified" | "provisional";
     readonly note: string;
   };
+  /**
+   * Whole messages that are a key of the harness when typed into an empty box, and no text (Claude Code: `?`
+   * opens its shortcut panel). A send writes one with a space after it, in one write, and it is text. Optional.
+   */
+  readonly keyTexts?: readonly string[];
   /** How a send writes its text (M56 spec 05). Optional: a profile without it is written as typed keys. */
   readonly paste?: {
     /** The harness takes a bracketed paste as text, so a send may paste where the multiplexer can. */
@@ -1122,12 +1127,6 @@ export interface Profile {
      * and only with `block`.
      */
     readonly blockChars?: string;
-    /**
-     * Whole messages that go as one bracketed paste (`pasteBlock`), because typed into an empty box they are
-     * a key of the harness and no text (Claude Code: `?` opens its shortcut panel). Optional, and only with
-     * `block`.
-     */
-    readonly blockTexts?: readonly string[];
     /**
      * The token the harness draws for an image file it takes off a whole-text paste, as a regular
      * expression source (Claude Code: `[Image #N]`). Optional, and only with `block`: without it, a
@@ -2213,10 +2212,6 @@ export function parseProfile(raw: JsonValue): Profile {
       if (block !== true) fail("paste.image", "needs paste.block");
       paste = { ...paste, image: pattern(pasteNode.image, "paste.image").source };
     }
-    if (pasteNode.blockTexts !== undefined) {
-      if (block !== true) fail("paste.blockTexts", "needs paste.block");
-      paste = { ...paste, blockTexts: textList(pasteNode.blockTexts, "paste.blockTexts", 1) };
-    }
   }
 
   let ask: Profile["ask"];
@@ -2247,7 +2242,8 @@ export function parseProfile(raw: JsonValue): Profile {
 
   const parsedProfile: Profile = { id, identity: agentNames === undefined ? identity : { ...identity, agentNames }, versions, idle: idleBlock, keys, collapse, reservedLeads, probe, hooks };
   const withNotes = reservedLeadNotes === undefined ? parsedProfile : { ...parsedProfile, reservedLeadNotes };
-  const withPaste = paste === undefined ? withNotes : { ...withNotes, paste };
+  const withKeyTexts: Profile = root.keyTexts === undefined ? withNotes : { ...withNotes, keyTexts: textList(root.keyTexts, "keyTexts", 1) };
+  const withPaste = paste === undefined ? withKeyTexts : { ...withKeyTexts, paste };
   const withAsk = ask === undefined ? withPaste : { ...withPaste, ask };
   const withEdges = edges === undefined ? withAsk : { ...withAsk, edges };
   const withHold = hold === undefined ? withEdges : { ...withEdges, hold };
