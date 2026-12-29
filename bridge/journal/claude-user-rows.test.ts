@@ -62,6 +62,12 @@ describe("a shell command typed with `!`", () => {
     expect(classifyUserText("<bash-input>echo '</bash-input>'</bash-input>")).toEqual({ role: "user", text: "!echo '</bash-input>'" });
   });
 
+  // Claude Code 2.1.358 writes `&`, `<` and `>` of the output as entities, and the command as it was typed.
+  test("reads as the terminal shows it, not with the log's entities", () => {
+    expect(classifyUserText('<bash-stdout>&lt;b&gt; &amp; &amp;amp; &amp;lt; "q"</bash-stdout><bash-stderr></bash-stderr>')).toEqual({ role: "note", text: '<b> & &amp; &lt; "q"' });
+    expect(classifyUserText("<bash-input>echo '&lt;b>'</bash-input>")).toEqual({ role: "user", text: "!echo '&lt;b>'" });
+  });
+
   test("a command that printed nothing leaves no blank turn", () => {
     expect(classifyUserText("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>")).toBeNull();
     expect(classifyUserText("<bash-input></bash-input>")).toBeNull();

@@ -225,6 +225,11 @@ export function unwrapPastes(text: string): string {
 /** Where a shell command's output ends and its errors begin, in the one row that holds both. */
 const BASH_SEAM = "</bash-stdout><bash-stderr>";
 
+/** A shell command's output as it was printed: the log holds its `&`, `<` and `>` as entities (2.1.358). */
+function unescaped(text: string): string {
+  return text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+}
+
 /** What stands between `open` and `close` when they are the text's two ends, else null: a message may quote either. */
 function between(text: string, open: string, close: string): string | null {
   const row = text.trim();
@@ -290,7 +295,7 @@ export function classifyUserText(
   const printed = between(text, "<bash-stdout>", "</bash-stderr>");
   const seam = printed?.indexOf(BASH_SEAM) ?? -1;
   if (printed !== null && seam !== -1) {
-    const streams = [printed.slice(0, seam), printed.slice(seam + BASH_SEAM.length)].map((stream) => stream.trim()).filter((stream) => stream !== "");
+    const streams = [printed.slice(0, seam), printed.slice(seam + BASH_SEAM.length)].map((stream) => unescaped(stream).trim()).filter((stream) => stream !== "");
     return streams.length === 0 ? null : { role: "note", text: streams.join("\n") };
   }
 
