@@ -33,6 +33,9 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A skill you run in Claude reads as the line you typed.** Chat and History drew `/greet Bob` as three
   raw tags (`<command-message>` and two more) when the command was a skill or one of your own command
   files. Built-in commands such as `/compact` were already right.
+- **A shell command you type with `!` in Claude reads as you typed it.** Chat and History showed
+  `<bash-input>` and `<bash-stdout>` tags as two messages of yours. The command is now one message, and
+  what it printed stands under it as a note.
 
 ## [2.20.1] - 2026-12-26
 

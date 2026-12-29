@@ -43,3 +43,27 @@ describe("a skill or a command file, which Claude Code records with its message 
     expect(reducer.queued?.()).toEqual([]);
   });
 });
+
+describe("a shell command typed with `!`", () => {
+  test("reads as the line the person typed, and its output is a note", () => {
+    expect(read(user("<bash-input>echo hi</bash-input>"), user("<bash-stdout>hi</bash-stdout><bash-stderr></bash-stderr>", { uuid: "u2" }))).toEqual([
+      { role: "user", parts: [{ kind: "text", text: "!echo hi" }] },
+      { role: "note", parts: [{ kind: "text", text: "hi" }] },
+    ]);
+  });
+
+  test("what it printed as an error is in the note too", () => {
+    expect(classifyUserText("<bash-stdout>one</bash-stdout><bash-stderr>two</bash-stderr>")).toEqual({ role: "note", text: "one\ntwo" });
+    expect(classifyUserText("<bash-stdout></bash-stdout><bash-stderr>no such file</bash-stderr>")).toEqual({ role: "note", text: "no such file" });
+  });
+
+  test("a command that printed nothing leaves no blank turn", () => {
+    expect(classifyUserText("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>")).toBeNull();
+    expect(classifyUserText("<bash-input></bash-input>")).toBeNull();
+  });
+
+  test("an open tag with no close stays what the person wrote", () => {
+    expect(classifyUserText("<bash-input> is a tag")).toEqual({ role: "user", text: "<bash-input> is a tag" });
+    expect(classifyUserText("<bash-stdout> is a tag")).toEqual({ role: "user", text: "<bash-stdout> is a tag" });
+  });
+});

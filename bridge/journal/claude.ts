@@ -246,6 +246,8 @@ function isCommand(text: string): boolean {
  *  - `command-name` → a slash command the user really did run; shown as `/compact`, args included. A
  *    skill or a command file is the same with `command-message` in front ({@link isCommand}).
  *  - `local-command-stdout` → that command's output. Real, but not speech → a `note`.
+ *  - `bash-input` → a shell command the person typed with `!`; shown as they typed it.
+ *  - `bash-stdout` (with `bash-stderr` after it in the same row) → what that command printed → a `note`.
  *  - `task-notification` → a background agent finishing. Reduced to its `<summary>` line → a `note`.
  *
  * Returns null for "drop this row entirely".
@@ -268,6 +270,19 @@ export function classifyUserText(
   if (isEnvelope("local-command-stdout", text)) {
     const stdout = inner("local-command-stdout", text) ?? "";
     return stdout === "" ? null : { role: "note", text: stdout };
+  }
+
+  if (isEnvelope("bash-input", text)) {
+    const command = inner("bash-input", text);
+    if (command !== null) return command === "" ? null : { role: "user", text: `!${command}` };
+  }
+
+  if (isEnvelope("bash-stdout", text)) {
+    const stdout = inner("bash-stdout", text);
+    if (stdout !== null) {
+      const printed = [stdout, inner("bash-stderr", text) ?? ""].filter((part) => part !== "").join("\n");
+      return printed === "" ? null : { role: "note", text: printed };
+    }
   }
 
   if (isEnvelope("task-notification", text)) {
