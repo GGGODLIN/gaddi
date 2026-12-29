@@ -23,6 +23,12 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+## [2.20.2] - 2026-12-29
+
+### Changed
+
+- **Built on upstream Collie 1.33.3.** AltanS/collie v1.33.3, commit 3ba749cd2. One fix from 1.34.0 is in it too (upstream #980).
+
 ### Fixed
 
 - **The iPhone app's Dynamic Island no longer breaks its words in two.** With the phone on its side, or
@@ -30,52 +36,68 @@ Running a crew? Update the lead first; members follow on their own. Details:
   now shows a symbol and the number there. The expanded island keeps its counts on one line and its text
   clear of the round corners, and the island and the lock-screen card tell each state apart by a symbol
   as well as a colour. Reinstall the IPA over the existing app to get it; your pairing stays.
+  ([0e123b5b8](https://github.com/GGGODLIN/gaddi/commit/0e123b5b8)), ([65563955a](https://github.com/GGGODLIN/gaddi/commit/65563955a))
 - **A skill you run in Claude reads as the line you typed.** Chat and History drew `/greet Bob` as three
   raw tags (`<command-message>` and two more) when the command was a skill or one of your own command
   files. Built-in commands such as `/compact` were already right.
+  ([f50bf3d30](https://github.com/GGGODLIN/gaddi/commit/f50bf3d30))
 - **A shell command you type with `!` in Claude reads as you typed it.** Chat and History showed
   `<bash-input>` and `<bash-stdout>` tags as two messages of yours. The command is now one message, and
   what it printed stands under it as a note.
+  ([eccbe26bb](https://github.com/GGGODLIN/gaddi/commit/eccbe26bb)), ([780d990ca](https://github.com/GGGODLIN/gaddi/commit/780d990ca)), ([51613334a](https://github.com/GGGODLIN/gaddi/commit/51613334a))
 - **Stopping Claude no longer adds a message you never sent.** Chat and History drew Claude's own mark,
   `[Request interrupted by user]`, as a message of yours, and the prompt pinned at the top of Chat became
   that mark. It is now a note, and the pinned prompt stays the one you asked.
+  ([911825c9b](https://github.com/GGGODLIN/gaddi/commit/911825c9b))
 - **A Codex chat no longer opens with your whole AGENTS.md.** Codex sends that file as if you had typed
   it, so Chat and History showed it as your first message, above the question you really asked.
+  ([cebab18db](https://github.com/GGGODLIN/gaddi/commit/cebab18db))
 - **A command's cut output says that it was cut.** Collie keeps the first part of a long output. In Chat,
   "Show the last 10" then showed lines from the middle as if they were the end, so a failed build could
   look finished. The card now ends with "… output truncated", as History already did.
+  ([18f88f5d1](https://github.com/GGGODLIN/gaddi/commit/18f88f5d1))
 - **A file an agent hands you whole copies whole.** When a reply held a README with a command block inside
   it, Chat and History split it into two boxes with the commands between them as plain text, and neither
   Copy button took the commands. It is now one box, copied as the agent wrote it.
+  ([8a39fbb73](https://github.com/GGGODLIN/gaddi/commit/8a39fbb73))
 - **A long message you queue behind a running turn shows once.** Past 200 characters the waiting card
   shows only the start of the message, so Chat did not see that the card had taken over and kept your full
   message above it too, for up to 20 seconds, as if it had gone out twice.
+  ([7d9a3c98b](https://github.com/GGGODLIN/gaddi/commit/7d9a3c98b))
 - **A message a quick Stop puts back in Claude's box gets its card in Chat.** When you stop Claude before it
   answers, your message goes back to the input box. Chat still showed it as sent, with no "Back in the box"
   card to send, edit or discard it, and your next message met a draft you did not expect.
+  ([78a1a1e99](https://github.com/GGGODLIN/gaddi/commit/78a1a1e99))
 - **A Claude command with a long name runs from the phone on a narrow pane.** Claude cuts the start of a
   long name in its list (`…erification-before-completion`), so Collie took the row for another command and
   left yours typed but not sent. Built-in ones such as `/review` hit it too. When the row could still be
   some other command, Collie leaves the last step to you as before.
+  ([4294b29a1](https://github.com/GGGODLIN/gaddi/commit/4294b29a1))
 - **A long message to Claude goes out when your last one is still on the screen.** Once Claude's input box
   scrolls, Collie looks over the rest of the screen for a menu before it presses Enter. It took your own
   previous message, when it had wrapped, or a numbered list in the new one, for that menu, and left the text
   typed but not sent. A numbered list in Claude's answer did the same (upstream #979). A real dialog still
   stops the send.
+  ([903a14839](https://github.com/GGGODLIN/gaddi/commit/903a14839)), ([32971d700](https://github.com/GGGODLIN/gaddi/commit/32971d700))
 - **A reply to Codex that starts with "1. " is sent.** Codex draws a dialog's options that way too, so
   Collie took your numbered answer for a dialog and left it typed but not sent. It now knows the box by the
   exact text it typed, and a real dialog still gets no key.
+  ([db06c78b0](https://github.com/GGGODLIN/gaddi/commit/db06c78b0))
 - **A message to Codex with two blank lines in a row is sent.** Codex's input box has no border, so Collie
   took the blank lines, or a line with a middle dot such as "Collie · 1.34", for its end and left the
   message typed but not sent.
+  ([12a42e413](https://github.com/GGGODLIN/gaddi/commit/12a42e413))
 - **Chat and History drop what you took back with Rewind in Claude.** After a rewind, or a quick Stop and a
   corrected message, the questions and answers Claude had dropped still stood in the thread, as if you had
   asked twice. Where the log does not say clearly that something was taken back, Collie keeps showing it.
+  ([f986163f3](https://github.com/GGGODLIN/gaddi/commit/f986163f3))
 - **A long message to Claude that starts with a file mention is sent.** `@README.md` and a long text behind
   it, or a command such as `/review` with one, was typed and left there once Claude's input box had scrolled.
   A command already standing there is still submitted or discarded only when all of it is in view.
+  ([d80eb216a](https://github.com/GGGODLIN/gaddi/commit/d80eb216a)), ([5fde48704](https://github.com/GGGODLIN/gaddi/commit/5fde48704))
 - **A message that is only "?" reaches Claude.** Typed into an empty box it opened Claude's shortcut list
   instead, and on a narrow pane every message after it was refused until someone pressed Esc.
+  ([a4ceb8f93](https://github.com/GGGODLIN/gaddi/commit/a4ceb8f93)), ([5ed2044b0](https://github.com/GGGODLIN/gaddi/commit/5ed2044b0))
 
 ## [2.20.1] - 2026-12-26
 
