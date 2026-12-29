@@ -1078,6 +1078,20 @@ describe("what is queued, from the receipts", () => {
     expect(body!.queuedSends).toEqual([{ requestId: "req-twice-0002", state: "queued", text: "yes" }]);
   });
 
+  // Claude Code writes the prompt's row at the submit and leaves it there when a Stop early in the turn puts the text
+  // back in the box (2.1.358, 2026-12-29): the row that says it went is not the row that ends its card.
+  test("the prompt a returned send wrote when it first went does not end its card, a later one does", async () => {
+    const back: ReceiptQueued[] = [{ requestId: "req-back-00001", text: "second message", at: AT, backAt: AT + 1_500, state: "returned" }];
+    const fx = fakeJournal([askAt("p1", "second message", AT - 80)]);
+    const live = windows(fx);
+    const first = await live.window(fx.adapter, ref(), { limit: 10 }, back);
+    expect(first!.queuedSends).toEqual([{ requestId: "req-back-00001", state: "returned", text: "second message" }]);
+    fx.append(askAt("p2", "second message", AT + 9_000));
+    fx.settle();
+    const next = await live.window(fx.adapter, ref(), { limit: 10, after: { gen: first!.gen, rev: first!.rev } }, back);
+    expect(next!.queuedSends).toBeUndefined();
+  });
+
   test("a returned send rides `queuedSends` and not `queued`: it is in the box, not waiting", async () => {
     const back: ReceiptQueued[] = [{ requestId: "req-back-00001", text: "second message", at: AT, state: "returned" }];
     const fx = fakeJournal([askAt("p1", "List 120 fruits", AT - 10_000)]);
