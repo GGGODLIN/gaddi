@@ -46,7 +46,7 @@
 // Pure: no DOM, no Bun API, no harness name. One log and one context always give one Surface.
 
 import { signInShown } from "./secret-field";
-import { edgeListHolds, readCuesFor, runningSign, type CueRead } from "./cues";
+import { edgeListHolds, readCuesFor, runningSign, withoutPromptEchoes, type CueRead } from "./cues";
 import { coveredFrame, dialogRowShown, findInputFrame, frameEdge, otherScreenUnder, overlayInRows, pastPrompt, rowText, type Frame, type FrameRow, type IdleProfile } from "./frame";
 import { LOST_STOP_READS, LOST_STOP_SPAN_MS, SETTLE_MS, type EdgeKind } from "./edges";
 import { isFree, type Ask, type Surface, type SurfaceComposer, type SurfaceModal, type SurfaceReason, type SurfaceTurn } from "./surface";
@@ -271,15 +271,35 @@ function composerOf(frame: Frame | null, blocked: boolean): SurfaceComposer {
 
 /**
  * The input frame of a screen read ({@link findInputFrame}), with one more rule for a box scrolled past
- * its prompt row ({@link pastPrompt}): it stands only where the screen read without it shows no dialog
- * cue. Its anchors are an edge with a label and a plain rule, which a transcript row (an echo of such a
+ * its prompt row ({@link pastPrompt}): a numbered answer above it alone is no dialog, nor are the rows the
+ * person wrote ({@link withoutOwnRows}), but any other cue rules it out. Its anchors are an edge with a label and a plain rule, which a transcript row (an echo of such a
  * box) and a rule may also draw over a dialog; there the screen reads as it does with no box at all, so
  * a dialog under it is never read as "no dialog". A box with its prompt row in view is taken as before.
  */
 export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile): Frame | null {
   const found = findInputFrame(rows, idle);
   if (found === null || !pastPrompt(found)) return found;
-  return readCuesFor(rows, null, idle).strength === "none" ? found : null;
+  // A dialog where the box's rows would be: its own key row makes it one, which a list in a draft has not.
+  if (readCuesFor(rows.slice(found.interior.first, found.interior.last + 1), null, idle).strength === "strong") return null;
+  const unread = withoutOwnRows(rows, found, idle);
+  const { strength, cues } = readCuesFor(unread, null, idle);
+  if (strength === "none") return found;
+  if (strength !== "weak" || cues.length !== 1 || cues[0]?.kind !== "numbered-list" || cues[0].row >= found.top) return null;
+  // The cue names only the first item. Check that the answer makes a list on its own and
+  // that it did not mask a second list of options under the box.
+  const above = readCuesFor(unread.slice(0, found.top), null, idle);
+  if (!above.cues.some((cue) => cue.kind === "numbered-list")) return null;
+  return readCuesFor(unread.slice(found.top), null, idle).strength === "none" ? found : null;
+}
+
+/**
+ * The rows with what the person wrote read as blank, for the check of a scrolled box ({@link inputFrameOf}):
+ * the echoes of sent prompts over the box ({@link withoutPromptEchoes}) and the box's own draft. Both draw a
+ * list's shape (`❯ ` over aligned rows, `1.` and `2.`) and neither is a dialog. The dialog the check looks for
+ * stands under the found box, whose rows there stay as they are.
+ */
+function withoutOwnRows(rows: readonly FrameRow[], found: Frame, idle: IdleProfile): readonly FrameRow[] {
+  return withoutPromptEchoes(rows, found, idle).map((row, i) => (i >= found.interior.first && i <= found.interior.last ? { segments: [] } : row));
 }
 
 /** The Surface of one screen read, before time is applied. */

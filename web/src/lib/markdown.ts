@@ -506,14 +506,15 @@ function readRefDef(line: string): [string, string] | null {
 /** First pass: definitions outside code and math. The first definition of a label wins. */
 function collectRefDefs(lines: readonly string[], math: boolean): RefDefs {
   const defs = new Map<string, string>();
-  let fenced = false;
+  let open: string | null = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
-    if (FENCE.test(line)) {
-      fenced = !fenced;
+    if (open !== null) {
+      if (closesFence(open, line)) open = null;
       continue;
     }
-    if (fenced || defs.size >= MAX_REF_DEFS) continue;
+    open = FENCE.exec(line)?.[1] ?? null;
+    if (open !== null || defs.size >= MAX_REF_DEFS) continue;
     const display = math ? readDisplayMath(lines, i) : null;
     if (display !== null) {
       i = display.end - 1;
@@ -526,7 +527,16 @@ function collectRefDefs(lines: readonly string[], math: boolean): RefDefs {
 }
 
 const HEADING = /^(#{1,6})\s+(.*)$/;
-const FENCE = /^\s*(?:```|~~~)\s*(\S*)/;
+const FENCE = /^\s*(`{3,}|~{3,})\s*(\S*)/;
+/**
+ * Whether `line` closes the block the marks `open` opened: its own marks are of the same character, at
+ * least as many, with nothing after them. Any other fence is a line of the block, so a block that shows
+ * a block stays whole. The same rule as `latest-reply.ts`, and CommonMark's.
+ */
+const closesFence = (open: string, line: string): boolean => {
+  const marks = line.trim();
+  return marks.length >= open.length && marks === open[0]!.repeat(marks.length);
+};
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 const UL_ITEM = /^\s*[-*+]\s+(.*)$/;
 const OL_ITEM = /^\s*\d+[.)]\s+(.*)$/;
@@ -687,10 +697,11 @@ function parseBlocks(lines: readonly string[], doc: DocContext, depth: number): 
     // Fenced code first: its body is literal, so nothing inside is parsed as Markdown.
     const fence = FENCE.exec(line);
     if (fence) {
-      const lang = fence[1] ?? "";
+      const open = fence[1]!;
+      const lang = fence[2] ?? "";
       const body: string[] = [];
       i++;
-      while (i < lines.length && !FENCE.test(lines[i]!)) body.push(lines[i++]!);
+      while (i < lines.length && !closesFence(open, lines[i]!)) body.push(lines[i++]!);
       i++; // consume the closing fence (or run off the end on an unterminated block)
       blocks.push({ kind: "code", lang, text: body.join("\n") });
       continue;

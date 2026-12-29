@@ -129,15 +129,19 @@ function paintsFill(row: FrameRow | undefined, text: string, command: string, fi
   return background !== undefined && background !== backgroundAt(fill, column);
 }
 
+/** What a list draws in place of the start of a name too long for its column (Claude Code, `…ode-review`). */
+const CUT = "…";
+
 /**
  * The other name a list row's match carries (the `alias` group), spelled as the command is: the lead
  * and the command's own leading marks (`/` of `/clear`) in front, as a list shows `/clear (new)` for
- * `/new`. Null with none.
+ * `/new`. A command cut at its start has lost its marks, and every such list's mark is `/`. Null with none.
  */
 function aliasOf(match: RegExpExecArray, lead: string): string | null {
   const alias = match.groups?.["alias"];
   if (alias === undefined || alias.length === 0) return null;
-  const marks = /^[^\p{L}\p{N}]*/u.exec(match.groups?.["command"] ?? "")?.[0] ?? "";
+  const command = match.groups?.["command"] ?? "";
+  const marks = command.startsWith(CUT) ? "/" : (/^[^\p{L}\p{N}]*/u.exec(command)?.[0] ?? "");
   return lead + marks + alias;
 }
 
@@ -377,7 +381,7 @@ export function commandListNear(
  * `skill:wrap-up` for a typed `/wrap-up`). The second form holds only while no entry on screen is
  * `typed` itself: a list that shows both spellings has two commands of that name, and Enter might run
  * the other one. The pointed entry's other name (`pointedAlias`) stands for `typed` too, under the same
- * condition. False with no pointer.
+ * condition, and so does a pointed name cut at its start ({@link pointsAtCut}). False with no pointer.
  */
 export function pointsAt(read: CommandListRead, typed: string, list: CommandListRows | undefined): boolean {
   const text = typed.trim();
@@ -386,6 +390,7 @@ export function pointsAt(read: CommandListRead, typed: string, list: CommandList
   // The pointed entry's other name (`/clear (new)` for a typed `/new`): Enter runs the one command both
   // names stand for. Not while an entry on screen is the typed text itself: that is another command.
   if (read.pointedAlias === text && !read.entries.includes(text)) return true;
+  if (pointsAtCut(read, text)) return true;
   if (list === undefined) return false;
   if (pointsAtPathEnd(read, text, list)) return true;
   if (list.argumentList === true && pointsAtArgument(read, text, list.lead ?? "")) return true;
@@ -394,6 +399,30 @@ export function pointsAt(read: CommandListRead, typed: string, list: CommandList
   const bare = text.slice(patterns.lead.length);
   if (bare.length === 0) return false;
   return patterns.namespaces.some((namespace) => !bare.startsWith(namespace) && read.pointed === patterns.lead + namespace + bare);
+}
+
+/** How much of a cut name must show before it can stand for a typed command ({@link pointsAtCut}). */
+const CUT_MIN_CHARS = 16;
+
+/**
+ * Whether the pointed name is `text` with its start cut off, as a narrow pane draws a long one
+ * (`…erification-before-completion` for `/verification-before-completion`). The list then shows only the
+ * tail, so this says yes only where the tail can be no other command on it: `text` is one word and ends in
+ * the whole tail, at least {@link CUT_MIN_CHARS} characters; more than the slash is hidden, since the
+ * ellipsis took a column too; no plugin name (`one:`) is hidden, because two plugins may hold the same
+ * command; and no second entry is `text` or could be it. Anything else waits for the person, as before.
+ *
+ * The pointer itself is the other half of the proof: for a name that is no command (`/xerification-…`, one
+ * letter off) Claude Code 2.1.358 lists the same cut row with no pointer on it, and Enter then answers
+ * "Unknown command" (live, 2026-12-29).
+ */
+function pointsAtCut(read: CommandListRead, text: string): boolean {
+  if (read.pointed === null || /\s/u.test(text)) return false;
+  const couldBe = (entry: string): boolean => entry === text || (entry.startsWith(CUT) && text.endsWith(entry.slice(CUT.length)));
+  if (!read.pointed.startsWith(CUT) || !couldBe(read.pointed)) return false;
+  const tail = read.pointed.length - CUT.length;
+  const hidden = text.slice(0, text.length - tail);
+  return tail >= CUT_MIN_CHARS && hidden.length > CUT.length && !hidden.includes(":") && read.entries.filter(couldBe).length === 1;
 }
 
 /**

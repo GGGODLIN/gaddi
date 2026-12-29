@@ -127,7 +127,9 @@ function promptOf(entry: TranscriptEntry): { text: string; at: number } | null {
  * The sends still open after the journal: each send, oldest first, loses its card to the first
  * unclaimed prompt with its text (or the harness's spelling of it, {@link SpellsSend}) written no
  * earlier than its submit key less {@link PROMPT_SKEW_MS}. A returned send counts too: its text
- * landing as a prompt (sent at the desk, or from the card) ends it.
+ * landing as a prompt (sent at the desk, or from the card) ends it. That prompt is written after the text
+ * came back ({@link ReceiptQueued.backAt}): Claude Code writes a row at the submit and leaves it in the log
+ * when a Stop puts the text back in the box, and that row says only that the send went out.
  */
 export function stillOpen(sends: readonly ReceiptQueued[], entries: readonly TranscriptEntry[], spells: SpellsSend = LITERAL): ReceiptQueued[] {
   if (sends.length === 0) return [];
@@ -138,7 +140,8 @@ export function stillOpen(sends: readonly ReceiptQueued[], entries: readonly Tra
   const claimed = new Set<number>();
   const open: ReceiptQueued[] = [];
   for (const send of sends.toSorted((a, b) => a.at - b.at)) {
-    const after = (prompt: { at: number }, i: number) => !claimed.has(i) && prompt.at >= send.at - PROMPT_SKEW_MS;
+    const from = send.state === "returned" && send.backAt !== undefined ? send.backAt : send.at - PROMPT_SKEW_MS;
+    const after = (prompt: { at: number }, i: number) => !claimed.has(i) && prompt.at >= from;
     const equal = prompts.findIndex((prompt, i) => after(prompt, i) && meets(send.text, prompt.text, LITERAL) === "equal");
     const landed = equal !== -1 ? equal : prompts.findIndex((prompt, i) => after(prompt, i) && meets(send.text, prompt.text, spells) === "spelled");
     if (landed === -1) open.push(send);

@@ -101,7 +101,7 @@ describe("QueuedSends", () => {
     expect(m.sends.panes("main")).toEqual(["%1"]);
     m.clock.now += 7_000;
     expect(m.sends.boxRead("main", "%1", { box: "P text", at: m.clock.now, turn: "idle", poll: false })).toEqual(["queued-sub-0001"]);
-    expect(m.sends.of("main", "%1")).toMatchObject([{ requestId: "queued-sub-0001", text: "P text", state: "returned" }]);
+    expect(m.sends.of("main", "%1")).toMatchObject([{ requestId: "queued-sub-0001", text: "P text", state: "returned", backAt: expect.any(Number) }]);
     expect(m.sends.returnedText("main", "%1", "queued-sub-0001")).toBe("P text");
   });
 

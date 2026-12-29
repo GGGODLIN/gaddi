@@ -229,6 +229,28 @@ describe("parseMarkdown", () => {
     ]);
   });
 
+  // A README an agent hands over whole: the outer block holds a command block of its own. The copy buttons
+  // gave the title and the last line, and the commands stood between them as prose.
+  it("a fence shown inside a longer one, or inside one of the other character, stays in the block", () => {
+    const file = "# Setup\n\n```sh\nnpm ci\n```\n\nThen read the output.";
+    for (const outer of ["````", "~~~"]) {
+      expect(parseMarkdown(`Save this:\n\n${outer}markdown\n${file}\n${outer}\n\nDone.`)).toEqual([
+        expect.objectContaining({ kind: "paragraph" }),
+        { kind: "code", lang: "markdown", text: file },
+        expect.objectContaining({ kind: "paragraph" }),
+      ]);
+    }
+  });
+
+  it("a longer closing fence, an indented one and one with spaces after it all close the block", () => {
+    for (const close of ["````", "  ```", "```  "]) {
+      expect(parseMarkdown(`\`\`\`js\nx\n${close}\nafter`)).toEqual([
+        { kind: "code", lang: "js", text: "x" },
+        expect.objectContaining({ kind: "paragraph" }),
+      ]);
+    }
+  });
+
   it("an unterminated fence still yields a code block rather than eating the rest as prose", () => {
     expect(parseMarkdown("```\nno closing fence")).toEqual([
       { kind: "code", lang: "", text: "no closing fence" },
@@ -657,6 +679,11 @@ describe("reference links", () => {
       kind: "paragraph",
       spans: [link("https://one.example", "a")],
     });
+  });
+
+  it("a definition inside a block that shows another block is code too", () => {
+    const blocks = parseMarkdown("[a]\n\n````\n```sh\n[a]: https://x.example\n```\n````");
+    expect(JSON.stringify(blocks[0])).not.toContain("https://x.example");
   });
 
   it("a definition inside a fenced block is code, not a definition", () => {

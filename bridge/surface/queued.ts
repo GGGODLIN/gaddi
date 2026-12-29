@@ -90,6 +90,8 @@ interface Entry {
   busyAt: number;
   /** The newest read that showed it in the box: the returned clock. */
   seenAt?: number;
+  /** The first read that showed it back in the box ({@link ReceiptQueued.backAt}). */
+  backAt?: number;
   /** When it turned unconfirmed: the unconfirmed clock. */
   unconfirmedAt?: number;
   /** Poll reads in a row that found the pane idle with an empty box, and the newest one's time. */
@@ -122,6 +124,11 @@ export interface ReceiptQueued {
   readonly text: string;
   readonly at: number;
   readonly state: QueuedSendState;
+  /**
+   * On a `returned` card: the read that first saw the text back in the box, epoch ms. A prompt the journal
+   * wrote before it is the send going out, not the text landing after it came back.
+   */
+  readonly backAt?: number;
   /** Every text of the card is its request's own text, whole (see `Entry.whole`); absent means not known whole. */
   readonly whole?: true;
 }
@@ -237,7 +244,8 @@ export class QueuedSends {
       // A steer that nobody gave back is no card: the harness took it, it does not wait.
       if (entry.steer && entry.state !== "returned") continue;
       const run = this.runOf(entry, mine);
-      const card: ReceiptQueued = { requestId: entry.id, text: run.map((e) => e.text).join("\n"), at: entry.at, state: entry.state };
+      const base: ReceiptQueued = { requestId: entry.id, text: run.map((e) => e.text).join("\n"), at: entry.at, state: entry.state };
+      const card: ReceiptQueued = entry.state === "returned" && entry.backAt !== undefined ? { ...base, backAt: entry.backAt } : base;
       // Said on a returned card only, the one card Edit may act on.
       cards.push(entry.state === "returned" && run.every((e) => e.whole) ? { ...card, whole: true } : card);
     }
@@ -335,6 +343,7 @@ export class QueuedSends {
       entry.group = leader;
       if (entry.state === "returned") continue;
       entry.state = "returned";
+      entry.backAt = readAt;
       entry.unconfirmedAt = undefined;
       try {
         this.deps.store.markReturned(entry.id);

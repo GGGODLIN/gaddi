@@ -319,7 +319,7 @@ import { commandListAnyText, commandListAt, isRunningRow, noticeOver, ownCommand
 import { loadProfiles } from "../../web/src/lib/surface/profile.ts";
 import { silhouetteAnswer, type ReaderSource, type SilhouetteAnswer, type SilhouetteRing } from "../report-shape.ts";
 import { inputFrameOf, surfaceOfScreen } from "../../web/src/lib/surface/fold.ts";
-import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
+import { boxInk, findInputFrame, readIsUnstyled, rowText, spanInk, typedIdle, type Frame, type FrameRow } from "../../web/src/lib/surface/frame.ts";
 import { CODE_REJECTED_PLAIN, fieldShows, rejectionDetail, signInPending, signInRejections } from "../../web/src/lib/surface/secret-field.ts";
 import { liftAsk, liftDialog, readerBlocks } from "../../web/src/lib/surface/lift.ts";
 import type { AboveNotice } from "../../web/src/lib/surface/notice.ts";
@@ -2579,7 +2579,7 @@ function listPointsElsewhere(snap: Snap, prefix: string, lines: readonly string[
   // never from this check: a pointer on a row that is no entry of the path itself would be pressed by Enter.
   const list = snap.commandList ?? snap.listAnyText;
   if (list === null || list.pointed === null || snap.frame === null) return false;
-  if (!commandBoxMatches(boxText(snap.frame), prefix, lines, collapse)) return false;
+  if (commandHolds(snap.frame, prefix, lines, collapse) === null) return false;
   return !pointsAt(list, prefix + lines.join(""), rows);
 }
 
@@ -2673,6 +2673,16 @@ export function withMentionEnd(request: SendRequest, match: PaneProfileMatch | n
   const mention = match?.profile.mention;
   if (mention?.end !== "space" || !MENTION_TYPED.has(request.mode) || request.secret === true) return request;
   return endsOnMention(request.text, mention.opens) ? { ...request, text: `${request.text} ` } : request;
+}
+
+/**
+ * A send whose whole text is a key of the harness in an empty box (the profile's `keyTexts`): the same request with
+ * one space after it, so the harness reads text. The space is never compared (white space is not) and the harness
+ * drops it from the message. A paste would do the same, but herdr-core writes no paste.
+ */
+export function withKeyText(request: SendRequest, match: PaneProfileMatch | null): SendRequest {
+  if (request.mode !== "send" || match?.profile.keyTexts?.includes(request.text.trim()) !== true) return request;
+  return { ...request, text: `${request.text.trim()} ` };
 }
 
 /**
@@ -2828,6 +2838,20 @@ export function commandBoxMatches(box: string, prefix: string, lines: readonly s
   if (boxMatches(box, prefix, rest, collapse)) return true;
   const marker = MODE_MARKER.exec(box);
   return marker !== null && boxMatches(box.slice(marker[0].length), prefix, rest, collapse);
+}
+
+/**
+ * {@link boxHolds} for a command: `all` of its text ({@link commandBoxMatches}), or, on a box at its scroll
+ * height, the `tail` in view. A long message that starts with a file mention runs as a command, and so does a
+ * command with a long text behind it; the lead that makes them one has scrolled out of view. Only for the run
+ * that typed the text into a box it had proved empty: the tail does not say which command stands in a box.
+ */
+function commandHolds(frame: Frame, prefix: string, lines: readonly string[], collapse: RegExp | null): "all" | "tail" | null {
+  const box = boxText(frame);
+  if (frame.scrolled !== true) return commandBoxMatches(box, prefix, lines, collapse) ? "all" : null;
+  if (wsFree(box).length === 0) return null;
+  if (commandBoxMatches(box, prefix, lines, collapse)) return "all";
+  return boxMatchesTail(box, prefix, lines) ? "tail" : null;
 }
 
 function isSpace(ch: string | undefined): boolean {
@@ -3426,6 +3450,8 @@ interface RunState {
    * Discard's own check) compared those rows with the end of the text (boxHolds). The receipt says so.
    */
   tailOnly: boolean;
+  /** All the box should hold once the text is written: a draft it is added to, then the text. Set at S1. */
+  typedText?: string;
   /** S0 read a running turn on a harness that queues, or S2 saw the harness's queued row with the text: the receipt says `queued`. */
   queued: boolean;
   /**
@@ -5068,7 +5094,7 @@ export class SendProtocol {
     const state: RunState = {
       // ADR 0203: a text that starts with an unreserved mention lead is a message, and a text that ends on a
       // file mention gets the space its profile's `mention.end` asks for.
-      ...this.bareState(withMentionEnd(mentionAsMessage(request, match), match), record, target, match),
+      ...this.bareState(withKeyText(withMentionEnd(mentionAsMessage(request, match), match), match), record, target, match),
       released: release,
       overDraft,
       starting: own === null ? expected !== null : starting !== null,
@@ -5681,6 +5707,7 @@ export class SendProtocol {
     const { whole } = state;
     // On a box at its scroll height the text Collie typed is compared by the rows in view (boxHolds).
     const holds = (frame: Frame): boolean => {
+      // Never a command's tail: two commands with one text behind them end alike, and the box may hold the other one now.
       if (state.command) return commandBoxMatches(boxText(frame), "", lines, collapseOf(match));
       const held = boxHolds(frame, "", whole?.lines ?? lines, collapseOf(match), whole);
       state.tailOnly = held === "tail";
@@ -6919,7 +6946,9 @@ export class SendProtocol {
       return null;
     }
     const rows = readRows(grid.value.text);
-    const idle = state.match?.profile.idle ?? null;
+    const own = state.match?.profile.idle ?? null;
+    // Once the text is written, a box it made look like a dialog is still known by the text (typedIdle).
+    const idle = own !== null && (step === "s1" || step === "s2") ? (typedIdle(rows, own, state.typedText ?? state.request.text) ?? own) : own;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
     const frame = idle === null ? null : inputFrameOf(rows, idle);
     const blocks = readerBlocks(rows, harness);
@@ -7477,6 +7506,7 @@ export class SendProtocol {
   private async awaitTyped(state: RunState, s0: Snap, landing: Landing | null, prefix: string, lines: readonly string[]): Promise<Snap> {
     const collapse = collapseOf(state.match);
     const { command, manual } = state;
+    state.typedText = prefix + lines.join("\n");
     let why: SendReason = "mismatch";
     // The other screen that owns the box, when a read showed one (typedBoxVerdict): the detail names it.
     let otherScreen: string | null = null;
@@ -7545,7 +7575,7 @@ export class SendProtocol {
       }
       if (s0.frame !== null) {
         if (snap.frame === null) return "wait";
-        const held = command ? (commandBoxMatches(boxText(snap.frame), prefix, lines, collapse) ? "all" : null) : boxHolds(snap.frame, prefix, lines, collapse, state.whole);
+        const held = command ? commandHolds(snap.frame, prefix, lines, collapse) : boxHolds(snap.frame, prefix, lines, collapse, state.whole);
         if (held === null) {
           why = "mismatch";
           return "wait";
@@ -7775,7 +7805,8 @@ export class SendProtocol {
         // Queued: the running sign showed before Enter, so only the box letting go of the text is
         // evidence that the harness took it.
         if (queued) return boxText(snap.frame).length === 0 ? "pass" : "wait";
-        if (command && !wsFree(boxText(snap.frame)).includes(wsFree(withoutLead(lines).join("")))) return "pass";
+        // A scrolled box still holds the command when it shows its end, as S1 read it (commandHolds).
+        if (command && !wsFree(boxText(snap.frame)).includes(wsFree(withoutLead(lines).join(""))) && commandHolds(snap.frame, "", lines, null) === null) return "pass";
         // Submit keys the multiplexer did not confirm: only the box letting go of the text says they
         // landed. A running sign beside the text still in the box may be a turn of its own.
         if (state.enterUnconfirmed !== null) return boxText(snap.frame).length === 0 ? "pass" : "wait";

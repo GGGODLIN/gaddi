@@ -134,14 +134,14 @@ export function describePane(input: DescribeInput): PaneDescription | undefined 
 }
 
 /**
- * The facts off a parsed journal tail. The newest `user` entry with text is the prompt; the newest
- * `assistant` entry's last result-less tool call is the pending one.
+ * The facts off the current branch of a parsed journal tail. The newest `user` entry with text is
+ * the prompt; the newest `assistant` entry's last result-less tool call is the pending one.
  */
 export function journalFacts(entries: readonly TranscriptEntry[], undatedAt?: number): JournalFacts {
   const facts: JournalFacts = {};
   for (let i = entries.length - 1; i >= 0; i--) {
     const e = entries[i];
-    if (e === undefined || e.role !== "user") continue;
+    if (e === undefined || e.role !== "user" || e.abandoned === true) continue;
     const text = e.parts
       .flatMap((p) => (p.kind === "text" ? [p.text] : []))
       .join(" ")
@@ -152,7 +152,7 @@ export function journalFacts(entries: readonly TranscriptEntry[], undatedAt?: nu
     facts.prompt = { text: clipLine(text, PROMPT_MAX * 2), at };
     break;
   }
-  const assistant = entries.findLast((e) => e.role === "assistant");
+  const assistant = entries.findLast((e) => e.role === "assistant" && e.abandoned !== true);
   const tool = assistant?.parts.findLast((p) => p.kind === "tool" && p.result === undefined);
   if (tool?.kind === "tool") facts.pendingTool = { name: tool.name, summary: tool.summary };
   return facts;

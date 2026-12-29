@@ -189,3 +189,96 @@ describe("a send into a Claude box that scrolls while Collie types", () => {
     expect(pane.box).toBe(draft);
   });
 });
+
+// Claude Code 2.1.358 at 80 columns (live, 2026-12-29): after a two-row prompt, a long message was typed and never
+// submitted. The prompt's echo, `\u276f ` and its wrapped row, read as a list with a pointer once the box had scrolled.
+describe("a long send with the person's own rows on the screen", () => {
+  const ECHO = ["\u276f I am working on the release notes for the", "  project. Please just say ready now.", "", "\u25cf Ready.", ""];
+  const sent = async (above: readonly string[], text: string) => {
+    const pane = new ScrolledClaudePane("claude");
+    pane.transcript = [...above];
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000001", text, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    return { receipt, pane };
+  };
+
+  test("under the echo of a prompt that wrapped: Enter goes, sent", async () => {
+    const { receipt, pane } = await sent(ECHO, LONG);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.keysSeen.filter((key) => key === "Enter")).toHaveLength(1);
+  });
+
+  test("under a command's echo and its result: Enter goes, sent", async () => {
+    const { receipt } = await sent(["\u276f /compact", "  \u23bf  Compacted (ctrl+o to see full summary)", ""], LONG);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+  });
+
+  test("a message that is a list of its own: Enter goes, sent", async () => {
+    const list = "Please do these in order, and stop at the first one that fails:\n1. Update the docs.\n2. Run the tests.\n3. Tell me the result.";
+    const { receipt } = await sent(["\u25cf Ready.", ""], list);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+  });
+});
+
+// A text that starts with a file mention, a `/` or a `!` runs as a command, and a command was compared whole: once the
+// box had scrolled, the rows in view were never the whole text, and Enter was held back.
+describe("a long text that runs as a command into a box that scrolls", () => {
+  const run = async (text: string, draw?: (pane: ScrolledClaudePane) => void) => {
+    const pane = new ScrolledClaudePane("claude");
+    // Claude Code folds a paste past 800 characters, not before (ADR 0010).
+    pane.collapseOver = 800;
+    pane.transcript = ["\u25cf Ready.", ""];
+    draw?.(pane);
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "long-command-0001", text, mode: "command" }, { session: "main", paneId: "%1", harness: "claude" });
+    return { receipt, enters: pane.keysSeen.filter((key) => key === "Enter").length };
+  };
+
+  test.each([`@README.md ${LONG}`, `/review ${LONG}`])("%s: the rows in view are its end, Enter goes, sent", async (text) => {
+    const { receipt, enters } = await run(text);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+    expect(enters).toBe(1);
+  });
+
+  test("a word changed in the view: no Enter", async () => {
+    const { receipt, enters } = await run(`@README.md ${LONG}`, (pane) => {
+      const draw = pane.render.bind(pane);
+      pane.render = () => draw().replace("scrolls", "scrawls");
+    });
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "mismatch" });
+    expect(enters).toBe(0);
+  });
+
+  test("a list that opens at the scrolled box and points at another command: no Enter", async () => {
+    const { receipt, enters } = await run(`/review ${LONG}`, (pane) => {
+      const draw = pane.render.bind(pane);
+      const footer = pane.status;
+      pane.render = () => {
+        pane.status = pane.box.length > 1 ? ["  \u276f /resume    Resume a conversation"] : footer;
+        return draw();
+      };
+    });
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted", reason: "modal_cue" });
+    expect(enters).toBe(0);
+  });
+
+  test("an Enter the program did not take is never reported as sent", async () => {
+    const { receipt, enters } = await run(`/review ${LONG}`, (pane) => {
+      pane.enterSubmits = false;
+    });
+    expect(receipt).toMatchObject({ outcome: "unknown", reason: "no_evidence" });
+    expect(enters).toBe(1);
+  });
+
+  // The rows in view are the same for both commands: the end of the text says nothing about which one it is.
+  test.each(["submit", "discard"] as const)("%s of a scrolled command is refused: another command may stand there with the same end", async (mode) => {
+    const pane = new ScrolledClaudePane("claude");
+    pane.collapseOver = 800;
+    pane.box = `/rename ${LONG}`;
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "other-command-01", text: `/review ${LONG}`, mode }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(receipt?.outcome).toBe("refused");
+    expect(pane.keysSeen).toEqual([]);
+    expect(pane.box).toBe(`/rename ${LONG}`);
+  });
+});

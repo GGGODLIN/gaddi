@@ -17,6 +17,7 @@ import { displayWidth, widePieces } from "../text-width";
 import { anyListRow, edgeRunListRow, insideList, listedBottoms, openListUnder } from "./command-list";
 import { popupUnder } from "./popup";
 import { readAboveNotice } from "./notice";
+import { wsFree } from "./send";
 import type { FrameAnchor, Profile, SecretMask } from "./profile";
 
 /** The profile block this module reads. */
@@ -803,11 +804,15 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
 
   const strict = blankTop(idle);
   const budget = idle.frame.maxDraftRows;
+  // The text says where the box is ({@link typedIdle}), so its own blank rows and edge-shaped rows do not end it.
+  const known = idle.frame.knownText !== undefined;
   // The width an edge row must reach ({@link spansBox}); a blank top edge measures nothing.
   const span = c.top.blank ? null : bottomText;
   /** The edge a row is, a prompt row or a row as wide as the box: a narrower rule is the draft's. */
   const edgeAt = (row: string): "prompt" | "bottom" | "top" | null => {
     const edge = frameEdge(row, idle);
+    // Of a known text only the prompt row is an edge: a row of it may have the status row's shape.
+    if (known) return edge === "prompt" ? edge : null;
     return edge === null || edge === "prompt" || spansBox(row, span, c.top) ? edge : null;
   };
   let crossed = 0;
@@ -818,7 +823,7 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
     // it, and so do two blank rows in a row (a blank edge is one row, so a second one is outside).
     if (strict && !interiorRow(texts[i]!, idle)) return null;
     blankRun = isBlank(texts[i]!) ? blankRun + 1 : 0;
-    if (strict && blankRun > 1) return null;
+    if (strict && !known && blankRun > 1) return null;
     crossed++;
     i--;
   }
@@ -876,6 +881,7 @@ export function frameAt(rows: readonly FrameRow[], bottom: number, idle: IdlePro
     if (piece !== null) pieces.push(piece);
   }
   const text = draftText(rows, texts, pieces, c.hint);
+  if (idle.frame.knownText !== undefined && wsFree(text) !== idle.frame.knownText) return null;
   anchorsHit.push("bottom");
 
   const placeholder = promptScrolled ? false : readPlaceholder(rows, prompt, holeStart, bottom - 1, text, idle, c.placeholderFg, c.placeholderPatterns, anchorsHit);
@@ -1268,6 +1274,22 @@ function atScroll(rows: readonly FrameRow[], frame: Frame, idle: IdleProfile): F
   let drawn = 0;
   for (let j = frame.interior.prompt; j <= frame.interior.last && j < rows.length; j++) if (!isBlank(rowText(rows[j]!))) drawn++;
   return drawn >= scroll.rows ? { ...frame, scrolled: true } : frame;
+}
+
+/**
+ * The profile to read a screen with when Collie typed `typed` into the box, or null to read it as usual.
+ *
+ * A box with no edge glyphs is told from a dialog by the shape of its rows, so a draft can have a dialog's
+ * shape, and the usual read finds no box then ({@link FrameLayout.typedPrompt}). The text is what tells the two
+ * apart: this read takes the refused prompt row, walks past blank rows and rows shaped like an edge, and finds
+ * a box only when that box holds exactly `typed`, white space aside. A dialog holds its own words, so it is still no box. Null when the usual read finds a box.
+ */
+export function typedIdle(rows: readonly FrameRow[], idle: IdleProfile, typed: string): IdleProfile | null {
+  const { typedPrompt, prompt } = idle.frame;
+  const knownText = wsFree(typed);
+  if (typedPrompt === undefined || knownText === "" || findInputFrame(rows, idle) !== null) return null;
+  const known: IdleProfile = { ...idle, frame: { ...idle.frame, prompt: { ...prompt, pattern: typedPrompt }, knownText } };
+  return findInputFrame(rows, known) === null ? null : known;
 }
 
 const compiledAlternates = new WeakMap<IdleProfile, readonly IdleProfile[]>();

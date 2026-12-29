@@ -305,12 +305,21 @@ function enrichCall(call: ToolCall, raw: JsonValue | undefined): void {
   if (typeof code === "number" && Number.isFinite(code)) call.exitCode = code;
 }
 
+const ENVIRONMENT_OPEN = "<environment_context>";
+/** The heading and the open tag Codex puts over an AGENTS.md it sends (0.163.0 and 0.179.0; the folder is named since). */
+const PROJECT_INSTRUCTIONS = /^# AGENTS\.md instructions[^\n]*\n+<INSTRUCTIONS>\n/;
+
 /**
  * Injected context Codex sends as a user turn. Rendering it as "You" would be actively wrong — the
- * operator never typed it — so it is dropped exactly like Claude's `system-reminder`.
+ * operator never typed it — so it is dropped exactly like Claude's `system-reminder`. Two kinds, each a
+ * block of its own and often both in one row: the environment, and the text of AGENTS.md. The second is
+ * matched from its heading to its closing tag, so a message that quotes the file stays the operator's.
  */
-function isInjectedContext(text: string): boolean {
-  return text.trimStart().startsWith("<environment_context>");
+function isInjectedContext(content: JsonValue | undefined): boolean {
+  const texts = Array.isArray(content) ? content.map((block) => blockText([block])) : [blockText(content)];
+  const blocks = texts.map((text) => stripAnsi(text).trim()).filter((text) => text !== "");
+  if (blocks[0]?.startsWith(ENVIRONMENT_OPEN) === true) return true;
+  return blocks.length > 0 && blocks.every((text) => text.startsWith(ENVIRONMENT_OPEN) || (PROJECT_INSTRUCTIONS.test(text) && text.endsWith("</INSTRUCTIONS>")));
 }
 
 /** A rollout line, once JSON.parse has admitted it is an object at all. */
@@ -438,7 +447,7 @@ export function createCodexReducer(): RowReducer {
       const role = p.role;
       const body = stripAnsi(blockText(p.content));
       if (body.trim() === "") return NO_CHANGE;
-      if (role === "user" && isInjectedContext(body)) return NO_CHANGE;
+      if (role === "user" && isInjectedContext(p.content)) return NO_CHANGE;
       entries.push({ uuid, ts, role, parts: [{ kind: "text", ...clamp(body, MAX_TEXT_CHARS) }] });
       return reduction(entries, changed);
     }

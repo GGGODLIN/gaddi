@@ -202,6 +202,8 @@
     "status": "verified",
     "note": "M56 spec 01 lab, 2026-10-15: inert after the type and after Backspace in every dialog without a text field, on Herdr, tmux and zellij; fallback ¤"
   },
+  "keyTexts": ["?"],
+  "keyTextsNote": "Live 2026-12-29, Claude Code 2.1.358 over Herdr and herdr-core, lab over tmux: a lone `?` typed into an empty box opens the shortcut panel and puts nothing in the box; `? ` in one write is text, and Enter sends it as `?`. The panel takes nine rows or more at 80 columns, past `volatile.below.maxRows`, so every later send was refused until someone pressed Esc.",
   "paste": {
     "bracketed": true,
     "block": true,

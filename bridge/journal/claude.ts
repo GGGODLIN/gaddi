@@ -222,6 +222,32 @@ export function unwrapPastes(text: string): string {
   return (out + text.slice(copied)).trim();
 }
 
+/** Where a shell command's output ends and its errors begin, in the one row that holds both. */
+const BASH_SEAM = "</bash-stdout><bash-stderr>";
+
+/** A shell command's output as it was printed: the log holds its `&`, `<` and `>` as entities (2.1.358). */
+function unescaped(text: string): string {
+  return text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+}
+
+/** What stands between `open` and `close` when they are the text's two ends, else null: a message may quote either. */
+function between(text: string, open: string, close: string): string | null {
+  const row = text.trim();
+  return row.startsWith(open) && row.endsWith(close) && row.length >= open.length + close.length ? row.slice(open.length, -close.length) : null;
+}
+
+/**
+ * Whether a string content is a slash command the person ran. A built-in one (`/compact`) opens with
+ * `<command-name>`; a skill or a command file (`/greet Bob`) opens with `<command-message>` and carries
+ * the same `<command-name>` and `<command-args>` after it (Claude Code 2.1.346 and 2.1.358). The message
+ * tag alone names no command, so it is not one.
+ */
+function isCommand(text: string): boolean {
+  if (isEnvelope("command-name", text)) return true;
+  // The whole row is tags; words after them make it a message that quotes one.
+  return isEnvelope("command-message", text) && /<\/(?:command-[a-z]+|skill-format)>$/u.test(text.trimEnd()) && (inner("command-name", text) ?? "") !== "";
+}
+
 /**
  * Classify a `user` row's string content.
  *
@@ -233,8 +259,11 @@ export function unwrapPastes(text: string): string {
  *
  *  - `system-reminder` / `local-command-caveat` → DROPPED. Both are addressed to the model, never
  *    shown to the operator in the TUI (the caveat literally says "DO NOT respond to these").
- *  - `command-name` → a slash command the user really did run; shown as `/compact`, args included.
+ *  - `command-name` → a slash command the user really did run; shown as `/compact`, args included. A
+ *    skill or a command file is the same with `command-message` in front ({@link isCommand}).
  *  - `local-command-stdout` → that command's output. Real, but not speech → a `note`.
+ *  - `bash-input` → a shell command the person typed with `!`; shown as they typed it.
+ *  - `bash-stdout` (with `bash-stderr` after it in the same row) → what that command printed → a `note`.
  *  - `task-notification` → a background agent finishing. Reduced to its `<summary>` line → a `note`.
  *
  * Returns null for "drop this row entirely".
@@ -247,7 +276,7 @@ export function classifyUserText(
   if (isEnvelope("system-reminder", text)) return null;
   if (isEnvelope("local-command-caveat", text)) return null;
 
-  if (isEnvelope("command-name", text)) {
+  if (isCommand(text)) {
     const name = inner("command-name", text) ?? "";
     const args = inner("command-args", text) ?? "";
     const line = `${name} ${args}`.trim();
@@ -257,6 +286,17 @@ export function classifyUserText(
   if (isEnvelope("local-command-stdout", text)) {
     const stdout = inner("local-command-stdout", text) ?? "";
     return stdout === "" ? null : { role: "note", text: stdout };
+  }
+
+  const command = between(text, "<bash-input>", "</bash-input>")?.trim();
+  if (command !== undefined) return command === "" ? null : { role: "user", text: `!${command}` };
+
+  // One row holds both streams, so its two ends and the seam between them are what is read.
+  const printed = between(text, "<bash-stdout>", "</bash-stderr>");
+  const seam = printed?.indexOf(BASH_SEAM) ?? -1;
+  if (printed !== null && seam !== -1) {
+    const streams = [printed.slice(0, seam), printed.slice(seam + BASH_SEAM.length)].map((stream) => unescaped(stream).trim()).filter((stream) => stream !== "");
+    return streams.length === 0 ? null : { role: "note", text: streams.join("\n") };
   }
 
   if (isEnvelope("task-notification", text)) {
@@ -288,6 +328,19 @@ function awaySummary(row: RawRow): string | null {
   if (row.subtype !== "away_summary" || typeof row.content !== "string") return null;
   const text = stripAnsi(row.content).replace(/\s*\(turn off recaps in \/config\)\s*$/, "").trim();
   return text === "" ? null : text;
+}
+
+/**
+ * What Claude Code writes as a `user` row of its own when the person stops a turn: a text block, where a
+ * typed message is a string (2.1.346 and 2.1.358). Matched whole, so a message that quotes it stays the
+ * person's.
+ */
+const STOP_MARKS: ReadonlySet<string> = new Set(["[Request interrupted by user]", "[Request interrupted by user for tool use]"]);
+
+/** Whether a turn holds the stop mark and nothing else. */
+function isStopMark(parts: readonly TranscriptPart[]): boolean {
+  const only = parts[0];
+  return parts.length === 1 && only?.kind === "text" && STOP_MARKS.has(only.text.trim());
 }
 
 /** Flatten a `tool_result.content`, which is either a plain string or a list of text blocks. */
@@ -608,7 +661,7 @@ function firstText(content: JsonValue | undefined): string | null {
  * {@link classifyUserText} already reads back into the line the operator typed.
  */
 function deliveredAs(said: string): string {
-  if (!isEnvelope("command-name", stripAnsi(said))) return said;
+  if (!isCommand(stripAnsi(said))) return said;
   return classifyUserText(said)?.text ?? said;
 }
 
@@ -958,6 +1011,109 @@ const CLAUDE_KNOWN: KnownTypes = {
   parts: ["text", "thinking", "tool_use", "tool_result", "image"],
 };
 
+interface RewindLink {
+  readonly parent: string | null;
+  // A live window can drop the entry to release a large image or tool result before this link ages out.
+  entry?: WeakRef<TranscriptEntry>;
+  typed?: true;
+  promptChild?: string;
+  abandonedBy?: string;
+}
+
+/** Only prompts typed straight into Claude can prove a rewind, not delivered or local commands. */
+function isRewindPrompt(row: RawRow, content: JsonValue | undefined, entry: TranscriptEntry): boolean {
+  if (row.type !== "user" || row.promptSource !== "typed" || entry.role !== "user" || typeof content !== "string") return false;
+  const raw = stripAnsi(content).trimStart();
+  // An envelope can draw as a user row (a slash command, a shell command), without starting a turn.
+  return !raw.startsWith("<") && !QUEUE_NOTICES.some((prefix) => raw.startsWith(prefix));
+}
+
+/**
+ * Claude's parent links are not a single chain: tool calls and results can have live siblings.
+ * Only a second directly typed prompt with the SAME known parent retires the earlier prompt's
+ * subtree. A missing link or another live typed prompt outside that subtree leaves the doubt visible.
+ */
+function createRewindTracker() {
+  const links = new Map<string, RewindLink>();
+  let session: string | undefined;
+
+  function remember(row: RawRow): RewindLink | undefined {
+    if (row.isSidechain === true) return undefined;
+    if (row.type !== "user" && row.type !== "assistant" && row.type !== "system" && row.type !== "attachment") return undefined;
+    if (typeof row.sessionId === "string") {
+      if (session !== undefined && row.sessionId !== session) links.clear();
+      session = row.sessionId;
+    }
+    // Compaction starts a new segment, not a rewind. Never follow its logicalParentUuid back across it.
+    if (row.subtype === "compact_boundary" || row.isCompactSummary === true) links.clear();
+    if (typeof row.uuid !== "string" || row.uuid === "" || links.has(row.uuid)) return undefined;
+    // Only record edges seen in file order. An evicted or missing parent is not evidence.
+    const parent = typeof row.parentUuid === "string" && links.has(row.parentUuid) ? row.parentUuid : null;
+    const link: RewindLink = { parent };
+    rememberPending(links, row.uuid, link);
+    return link;
+  }
+
+  function retire(old: string, replacement: string, changed: Set<string>): void {
+    if (links.get(old)?.abandonedBy !== undefined) return;
+    const descendants = new Set<string>();
+    for (const [id, link] of links) {
+      if (id === replacement) break;
+      if (id === old || (link.parent !== null && descendants.has(link.parent))) descendants.add(id);
+      else if (descendants.size > 0 && link.typed === true && link.abandonedBy === undefined) return;
+    }
+    for (const id of descendants) {
+      const link = links.get(id);
+      if (link === undefined || link.abandonedBy !== undefined) continue;
+      link.abandonedBy = old;
+      const entry = link.entry?.deref();
+      if (entry === undefined) continue;
+      entry.abandoned = true;
+      changed.add(entry.uuid);
+    }
+  }
+
+  /** Whether a row stands on a hidden branch, itself or through a row written after the branch was hidden. */
+  function hidden(row: RewindLink): boolean {
+    for (let link: RewindLink | undefined = row; link !== undefined; link = links.get(link.parent ?? "")) {
+      if (link.abandonedBy !== undefined) return true;
+    }
+    return false;
+  }
+
+  function restore(parent: RewindLink, changed: Set<string>): void {
+    const restored = new Set<string>();
+    for (let link: RewindLink | undefined = parent; link !== undefined; link = links.get(link.parent ?? "")) {
+      if (link.abandonedBy !== undefined) restored.add(link.abandonedBy);
+    }
+    // Restore the group's parallel children as well as the ancestors the new prompt named.
+    for (const link of links.values()) {
+      if (link.abandonedBy === undefined || !restored.has(link.abandonedBy)) continue;
+      delete link.abandonedBy;
+      const entry = link.entry?.deref();
+      if (entry === undefined) continue;
+      delete entry.abandoned;
+      changed.add(entry.uuid);
+    }
+  }
+
+  function prompted(link: RewindLink, uuid: string, changed: Set<string>): void {
+    link.typed = true;
+    const parent = link.parent === null ? undefined : links.get(link.parent);
+    if (parent === undefined) {
+      // A null or unknown parent is also how continuation or a clipped read can look.
+      links.clear();
+      links.set(uuid, link);
+      return;
+    }
+    if (hidden(parent)) restore(parent, changed);
+    else if (parent.promptChild !== undefined) retire(parent.promptChild, uuid, changed);
+    parent.promptChild = uuid;
+  }
+
+  return { remember, prompted };
+}
+
 /**
  * The same reading, one row at a time (see `reduce.ts`).
  *
@@ -981,6 +1137,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
   // The deliveries already drawn as a message, newest last. A `queued_command` attachment draws once,
   // however often the same row is read (a tail that overlaps, a log copied into a fork).
   const absorbedDrawn = new Set<string>();
+  const rewind = createRewindTracker();
 
   // A nested `function` rather than a method on the returned object: the body below is the old loop
   // body at the indentation it always had, so this refactor is readable as the move it is.
@@ -1000,6 +1157,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // no row shape at all — skip it exactly as an unparseable line is skipped.
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return NO_CHANGE;
     const row: RawRow = parsed;
+    const link = rewind.remember(row);
     // `isMeta`: the operator did not write this row. Measured on Claude Code 2.1.146 to 2.1.283, a
     // meta row that also carries `promptSource: "system"` is a prompt Claude sent on its own: another
     // session's message, a scheduled or /loop wake-up, the continuation after a usage limit. The
@@ -1234,13 +1392,19 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // turn of its own and has still changed one. `NO_CHANGE` here would drop that report on the floor
     // and leave the folded result invisible to a tail, which is the one fault this spec exists to fix.
     if (parts.length === 0) return reduction(entries, changed);
+    if (type === "user" && Array.isArray(content) && isStopMark(parts)) roleOverride = "note";
     const role: TranscriptEntry["role"] =
       row.isCompactSummary === true
         ? "summary"
         : type === "assistant"
           ? "assistant"
           : (roleOverride ?? "user");
-    entries.push({ uuid, ts, role, parts });
+    const entry: TranscriptEntry = { uuid, ts, role, parts };
+    entries.push(entry);
+    if (link !== undefined) {
+      link.entry = new WeakRef(entry);
+      if (isRewindPrompt(row, content, entry)) rewind.prompted(link, uuid, changed);
+    }
     return reduction(entries, changed);
   }
 
