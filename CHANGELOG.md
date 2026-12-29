@@ -73,6 +73,8 @@ Running a crew? Update the lead first; members follow on their own. Details:
   asked twice. Where the log does not say clearly that something was taken back, Collie keeps showing it.
 - **A long message to Claude that starts with a file mention is sent.** `@README.md` and a long text behind
   it, or a command such as `/review` with one, was typed and left there once Claude's input box had scrolled.
+- **A message that is only "?" reaches Claude.** Typed into an empty box it opened Claude's shortcut list
+  instead, and on a narrow pane every message after it was refused until someone pressed Esc.
 
 ## [2.20.1] - 2026-12-26
 

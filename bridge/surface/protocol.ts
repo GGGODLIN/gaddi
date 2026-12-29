@@ -2913,7 +2913,7 @@ function isImageFile(path: string): boolean {
  * Whether a text goes as ONE paste, and what the box then shows of it; null for the write per line.
  * Only where the profile measured it (`paste.block`), only for a message of more than one line, of
  * more than {@link WHOLE_PASTE_MIN_CHARS} on one line (a dictation is often one long line), holding
- * a character named in `paste.blockChars`, or for a lone upload path of any length ({@link uploadAlone}),
+ * a character named in `paste.blockChars`, equal to one of `paste.blockTexts`, or for a lone upload path of any length ({@link uploadAlone}),
  * and never for a text that starts with a reserved lead: a slash command, a shell line or a file mention keeps
  * the write it has always had, so the harness reads the lead as typed. With the profile's image
  * token, the pieces that are Collie's own uploads (the shape the web adapter's `liftedPaste` reads)
@@ -2932,7 +2932,8 @@ export function wholePaste(match: ProfileMatch | null, lines: readonly string[],
   if (alone !== null) return alone;
   const text = lines.join("\n");
   const hasBlockChar = paste.blockChars !== undefined && [...paste.blockChars].some((ch) => text.includes(ch));
-  if (lines.length === 1 && text.length <= WHOLE_PASTE_MIN_CHARS && !hasBlockChar) return null;
+  const isKey = paste.blockTexts?.includes(text.trim()) === true;
+  if (lines.length === 1 && text.length <= WHOLE_PASTE_MIN_CHARS && !hasBlockChar && !isKey) return null;
   if (reservedLead(lines[0] ?? "", match.profile.reservedLeads) !== null) return null;
   const counted: Pick<WholePaste, "foldsLines"> = paste.foldLines === "lines" ? { foldsLines: true } : {};
   if (paste.image === undefined) return { images: 0, image: null, lines, literal: lines, ...counted };

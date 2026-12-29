@@ -1123,6 +1123,12 @@ export interface Profile {
      */
     readonly blockChars?: string;
     /**
+     * Whole messages that go as one bracketed paste (`pasteBlock`), because typed into an empty box they are
+     * a key of the harness and no text (Claude Code: `?` opens its shortcut panel). Optional, and only with
+     * `block`.
+     */
+    readonly blockTexts?: readonly string[];
+    /**
      * The token the harness draws for an image file it takes off a whole-text paste, as a regular
      * expression source (Claude Code: `[Image #N]`). Optional, and only with `block`: without it, a
      * send that names an image file is not modelled, so such a box stays unproven. With `block`, this
@@ -2206,6 +2212,10 @@ export function parseProfile(raw: JsonValue): Profile {
     if (pasteNode.image !== undefined) {
       if (block !== true) fail("paste.image", "needs paste.block");
       paste = { ...paste, image: pattern(pasteNode.image, "paste.image").source };
+    }
+    if (pasteNode.blockTexts !== undefined) {
+      if (block !== true) fail("paste.blockTexts", "needs paste.block");
+      paste = { ...paste, blockTexts: textList(pasteNode.blockTexts, "paste.blockTexts", 1) };
     }
   }
 
