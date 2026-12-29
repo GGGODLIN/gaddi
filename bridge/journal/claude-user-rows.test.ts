@@ -67,3 +67,27 @@ describe("a shell command typed with `!`", () => {
     expect(classifyUserText("<bash-stdout> is a tag")).toEqual({ role: "user", text: "<bash-stdout> is a tag" });
   });
 });
+
+describe("the mark Claude Code leaves when a turn is stopped", () => {
+  const stopped = (text: string) =>
+    user([{ type: "text", text }], { uuid: "u2", rowSource: "harness", interruptedMessageId: "msg_1" });
+
+  test("is a note, never a message the person sent", () => {
+    for (const text of ["[Request interrupted by user]", "[Request interrupted by user for tool use]"]) {
+      expect(read(user("Write a long text."), stopped(text))).toEqual([
+        { role: "user", parts: [{ kind: "text", text: "Write a long text." }] },
+        { role: "note", parts: [{ kind: "text", text }] },
+      ]);
+    }
+  });
+
+  test("a message that quotes the mark is still the person's", () => {
+    const text = "What does [Request interrupted by user] mean?";
+    expect(read(user(text), user([{ type: "text", text }], { uuid: "u2" })).map((e) => e.role)).toEqual(["user", "user"]);
+  });
+
+  test("a message with a picture beside the words is still the person's", () => {
+    const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } };
+    expect(read(user([{ type: "text", text: "[Request interrupted by user]" }, image])).map((e) => e.role)).toEqual(["user"]);
+  });
+});

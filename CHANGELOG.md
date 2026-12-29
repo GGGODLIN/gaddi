@@ -36,6 +36,9 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **A shell command you type with `!` in Claude reads as you typed it.** Chat and History showed
   `<bash-input>` and `<bash-stdout>` tags as two messages of yours. The command is now one message, and
   what it printed stands under it as a note.
+- **Stopping Claude no longer adds a message you never sent.** Chat and History drew Claude's own mark,
+  `[Request interrupted by user]`, as a message of yours, and the prompt pinned at the top of Chat became
+  that mark. It is now a note, and the pinned prompt stays the one you asked.
 
 ## [2.20.1] - 2026-12-26
 

@@ -316,6 +316,19 @@ function awaySummary(row: RawRow): string | null {
   return text === "" ? null : text;
 }
 
+/**
+ * What Claude Code writes as a `user` row of its own when the person stops a turn: a text block, where a
+ * typed message is a string (2.1.346 and 2.1.358). Matched whole, so a message that quotes it stays the
+ * person's.
+ */
+const STOP_MARKS: ReadonlySet<string> = new Set(["[Request interrupted by user]", "[Request interrupted by user for tool use]"]);
+
+/** Whether a turn holds the stop mark and nothing else. */
+function isStopMark(parts: readonly TranscriptPart[]): boolean {
+  const only = parts[0];
+  return parts.length === 1 && only?.kind === "text" && STOP_MARKS.has(only.text.trim());
+}
+
 /** Flatten a `tool_result.content`, which is either a plain string or a list of text blocks. */
 function toolResultText(content: JsonValue | undefined): string {
   if (typeof content === "string") return content;
@@ -1260,6 +1273,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // turn of its own and has still changed one. `NO_CHANGE` here would drop that report on the floor
     // and leave the folded result invisible to a tail, which is the one fault this spec exists to fix.
     if (parts.length === 0) return reduction(entries, changed);
+    if (type === "user" && isStopMark(parts)) roleOverride = "note";
     const role: TranscriptEntry["role"] =
       row.isCompactSummary === true
         ? "summary"
