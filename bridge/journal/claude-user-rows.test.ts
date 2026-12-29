@@ -57,6 +57,11 @@ describe("a shell command typed with `!`", () => {
     expect(classifyUserText("<bash-stdout></bash-stdout><bash-stderr>no such file</bash-stderr>")).toEqual({ role: "note", text: "no such file" });
   });
 
+  test("output that holds one of these tags keeps every word", () => {
+    expect(classifyUserText("<bash-stdout>one</bash-stdout>two</bash-stdout><bash-stderr>three</bash-stderr>")).toEqual({ role: "note", text: "one</bash-stdout>two\nthree" });
+    expect(classifyUserText("<bash-input>echo '</bash-input>'</bash-input>")).toEqual({ role: "user", text: "!echo '</bash-input>'" });
+  });
+
   test("a command that printed nothing leaves no blank turn", () => {
     expect(classifyUserText("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>")).toBeNull();
     expect(classifyUserText("<bash-input></bash-input>")).toBeNull();
@@ -97,6 +102,7 @@ describe("a message that quotes one of these tags keeps every word", () => {
     "<bash-stdout></bash-stdout> explain this",
     "<bash-input>hello</bash-input> what is this?",
     `${SKILL}\nwhat does this mean?`,
+    `${SKILL} explain <b>why</b>`,
     "[Request interrupted by user]",
   ])("%j", (text) => {
     expect(read(user(text))).toEqual([{ role: "user", parts: [{ kind: "text", text }] }]);

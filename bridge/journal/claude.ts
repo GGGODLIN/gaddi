@@ -222,16 +222,13 @@ export function unwrapPastes(text: string): string {
   return (out + text.slice(copied)).trim();
 }
 
-/** Whether a text is these envelopes, one after the other, and not a word more: a message may quote one. */
-function whole(text: string, ...tags: string[]): boolean {
-  let rest = text.trim();
-  for (const tag of tags) {
-    if (!rest.startsWith(`<${tag}>`)) return false;
-    const end = rest.indexOf(`</${tag}>`);
-    if (end === -1) return false;
-    rest = rest.slice(end + tag.length + 3).trimStart();
-  }
-  return rest === "";
+/** Where a shell command's output ends and its errors begin, in the one row that holds both. */
+const BASH_SEAM = "</bash-stdout><bash-stderr>";
+
+/** What stands between `open` and `close` when they are the text's two ends, else null: a message may quote either. */
+function between(text: string, open: string, close: string): string | null {
+  const row = text.trim();
+  return row.startsWith(open) && row.endsWith(close) && row.length >= open.length + close.length ? row.slice(open.length, -close.length) : null;
 }
 
 /**
@@ -243,7 +240,7 @@ function whole(text: string, ...tags: string[]): boolean {
 function isCommand(text: string): boolean {
   if (isEnvelope("command-name", text)) return true;
   // The whole row is tags; words after them make it a message that quotes one.
-  return isEnvelope("command-message", text) && /<\/[\w-]+>$/u.test(text.trimEnd()) && (inner("command-name", text) ?? "") !== "";
+  return isEnvelope("command-message", text) && /<\/(?:command-[a-z]+|skill-format)>$/u.test(text.trimEnd()) && (inner("command-name", text) ?? "") !== "";
 }
 
 /**
@@ -286,17 +283,15 @@ export function classifyUserText(
     return stdout === "" ? null : { role: "note", text: stdout };
   }
 
-  if (isEnvelope("bash-input", text)) {
-    const command = whole(text, "bash-input") ? inner("bash-input", text) : null;
-    if (command !== null) return command === "" ? null : { role: "user", text: `!${command}` };
-  }
+  const command = between(text, "<bash-input>", "</bash-input>")?.trim();
+  if (command !== undefined) return command === "" ? null : { role: "user", text: `!${command}` };
 
-  if (isEnvelope("bash-stdout", text)) {
-    const stdout = whole(text, "bash-stdout", "bash-stderr") ? inner("bash-stdout", text) : null;
-    if (stdout !== null) {
-      const printed = [stdout, inner("bash-stderr", text) ?? ""].filter((part) => part !== "").join("\n");
-      return printed === "" ? null : { role: "note", text: printed };
-    }
+  // One row holds both streams, so its two ends and the seam between them are what is read.
+  const printed = between(text, "<bash-stdout>", "</bash-stderr>");
+  const seam = printed?.indexOf(BASH_SEAM) ?? -1;
+  if (printed !== null && seam !== -1) {
+    const streams = [printed.slice(0, seam), printed.slice(seam + BASH_SEAM.length)].map((stream) => stream.trim()).filter((stream) => stream !== "");
+    return streams.length === 0 ? null : { role: "note", text: streams.join("\n") };
   }
 
   if (isEnvelope("task-notification", text)) {
