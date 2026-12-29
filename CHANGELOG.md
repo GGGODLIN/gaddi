@@ -30,6 +30,9 @@ Running a crew? Update the lead first; members follow on their own. Details:
   now shows a symbol and the number there. The expanded island keeps its counts on one line and its text
   clear of the round corners, and the island and the lock-screen card tell each state apart by a symbol
   as well as a colour.
+- **A skill you run in Claude reads as the line you typed.** Chat and History drew `/greet Bob` as three
+  raw tags (`<command-message>` and two more) when the command was a skill or one of your own command
+  files. Built-in commands such as `/compact` were already right.
 
 ## [2.20.1] - 2026-12-26
 

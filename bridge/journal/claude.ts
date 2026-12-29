@@ -223,6 +223,16 @@ export function unwrapPastes(text: string): string {
 }
 
 /**
+ * Whether a string content is a slash command the person ran. A built-in one (`/compact`) opens with
+ * `<command-name>`; a skill or a command file (`/greet Bob`) opens with `<command-message>` and carries
+ * the same `<command-name>` and `<command-args>` after it (Claude Code 2.1.346 and 2.1.358). The message
+ * tag alone names no command, so it is not one.
+ */
+function isCommand(text: string): boolean {
+  return isEnvelope("command-name", text) || (isEnvelope("command-message", text) && (inner("command-name", text) ?? "") !== "");
+}
+
+/**
  * Classify a `user` row's string content.
  *
  * Only about half of these are things a human typed — Claude Code reuses the user role as the
@@ -233,7 +243,8 @@ export function unwrapPastes(text: string): string {
  *
  *  - `system-reminder` / `local-command-caveat` → DROPPED. Both are addressed to the model, never
  *    shown to the operator in the TUI (the caveat literally says "DO NOT respond to these").
- *  - `command-name` → a slash command the user really did run; shown as `/compact`, args included.
+ *  - `command-name` → a slash command the user really did run; shown as `/compact`, args included. A
+ *    skill or a command file is the same with `command-message` in front ({@link isCommand}).
  *  - `local-command-stdout` → that command's output. Real, but not speech → a `note`.
  *  - `task-notification` → a background agent finishing. Reduced to its `<summary>` line → a `note`.
  *
@@ -247,7 +258,7 @@ export function classifyUserText(
   if (isEnvelope("system-reminder", text)) return null;
   if (isEnvelope("local-command-caveat", text)) return null;
 
-  if (isEnvelope("command-name", text)) {
+  if (isCommand(text)) {
     const name = inner("command-name", text) ?? "";
     const args = inner("command-args", text) ?? "";
     const line = `${name} ${args}`.trim();
@@ -608,7 +619,7 @@ function firstText(content: JsonValue | undefined): string | null {
  * {@link classifyUserText} already reads back into the line the operator typed.
  */
 function deliveredAs(said: string): string {
-  if (!isEnvelope("command-name", stripAnsi(said))) return said;
+  if (!isCommand(stripAnsi(said))) return said;
   return classifyUserText(said)?.text ?? said;
 }
 
