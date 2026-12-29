@@ -189,3 +189,34 @@ describe("a send into a Claude box that scrolls while Collie types", () => {
     expect(pane.box).toBe(draft);
   });
 });
+
+// Claude Code 2.1.358 at 80 columns (live, 2026-12-29): after a two-row prompt, a long message was typed and never
+// submitted. The prompt's echo, `\u276f ` and its wrapped row, read as a list with a pointer once the box had scrolled.
+describe("a long send with the person's own rows on the screen", () => {
+  const ECHO = ["\u276f I am working on the release notes for the", "  project. Please just say ready now.", "", "\u25cf Ready.", ""];
+  const sent = async (above: readonly string[], text: string) => {
+    const pane = new ScrolledClaudePane("claude");
+    pane.transcript = [...above];
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000001", text, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    return { receipt, pane };
+  };
+
+  test("under the echo of a prompt that wrapped: Enter goes, sent", async () => {
+    const { receipt, pane } = await sent(ECHO, LONG);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.keysSeen.filter((key) => key === "Enter")).toHaveLength(1);
+  });
+
+  test("under a command's echo and its result: Enter goes, sent", async () => {
+    const { receipt } = await sent(["\u276f /compact", "  \u23bf  Compacted (ctrl+o to see full summary)", ""], LONG);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+  });
+
+  test("a message that is a list of its own: Enter goes, sent", async () => {
+    const list = "Please do these in order, and stop at the first one that fails:\n1. Update the docs.\n2. Run the tests.\n3. Tell me the result.";
+    const { receipt } = await sent(["\u25cf Ready.", ""], list);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+  });
+});
+

@@ -57,6 +57,11 @@ Running a crew? Update the lead first; members follow on their own. Details:
   long name in its list (`…erification-before-completion`), so Collie took the row for another command and
   left yours typed but not sent. Built-in ones such as `/review` hit it too. When the row could still be
   some other command, Collie leaves the last step to you as before.
+- **A long message to Claude goes out when your last one is still on the screen.** Once Claude's input box
+  scrolls, Collie looks over the rest of the screen for a menu before it presses Enter. It took your own
+  previous message, when it had wrapped, or a numbered list in the new one, for that menu, and left the text
+  typed but not sent. A numbered list in Claude's answer did the same (upstream #979). A real dialog still
+  stops the send.
 
 ## [2.20.1] - 2026-12-26
 
