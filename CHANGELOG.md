@@ -41,6 +41,9 @@ Running a crew? Update the lead first; members follow on their own. Details:
   that mark. It is now a note, and the pinned prompt stays the one you asked.
 - **A Codex chat no longer opens with your whole AGENTS.md.** Codex sends that file as if you had typed
   it, so Chat and History showed it as your first message, above the question you really asked.
+- **A command's cut output says that it was cut.** Collie keeps the first part of a long output. In Chat,
+  "Show the last 10" then showed lines from the middle as if they were the end, so a failed build could
+  look finished. The card now ends with "… output truncated", as History already did.
 
 ## [2.20.1] - 2026-12-26
 
