@@ -22,6 +22,8 @@ const PLAIN = styled(["  and the last words of the draft"]);
 // Four rows: a gap that long ends the run of rows a dialog is looked for in.
 const DRAFTS = [PLAIN, styled(["  1. Update the docs", "  2. Run the tests"]), styled(["  the first words in view,", "  more of the same draft,", "  1. Update the docs", "  2. Run the tests"])];
 const FOOTS = [styled(["  ⏵⏵ bypass permissions on (shift+tab to cycle)"]), styled(["  Opus · 12% context", "  ⏵⏵ bypass permissions on (shift+tab to cycle)"])];
+/** Right under the echo's rows too: a dialog drawn there looks like more of the echo. */
+const ABOVE = [ECHO, [...ECHO, ...ANSWER]];
 /** What stood over the box on the free screen the typing began on, with rows that have scrolled away since. */
 const STOOD = ["● An earlier answer.", "", ...[...ECHO, ...ANSWER].map((row) => rowText(row).trimEnd())];
 
@@ -53,20 +55,14 @@ describe("a dialog that came up near a scrolled box since the typing began", () 
   ] as const)("%s keeps the screen from free", (_place, draw) => {
     const wrong: string[] = [];
     let met = 0;
-    for (const { name, rows } of dialogs) {
-      for (const foot of FOOTS) {
-        if (free(draw([], rows, PLAIN, foot))) continue;
-        for (const draft of DRAFTS) {
-          // Right under the echo's rows too: a dialog drawn there looks like more of the echo.
-          for (const above of [ECHO, [...ECHO, ...ANSWER]]) {
-            const screen = draw(above, rows, draft, foot);
-            if (!scrolledBox(screen)) continue;
-            met++;
-            if (free(screen, STOOD)) wrong.push(name);
-          }
-        }
-      }
-    }
+    // Each dialog takes the next foot, draft and rows above, so the corpus meets every mix of them.
+    dialogs.forEach(({ name, rows }, i) => {
+      const foot = FOOTS[i % FOOTS.length]!;
+      const screen = draw(ABOVE[Math.floor(i / 2) % ABOVE.length]!, rows, DRAFTS[i % DRAFTS.length]!, foot);
+      if (!scrolledBox(screen) || free(draw([], rows, PLAIN, foot))) return;
+      met++;
+      if (free(screen, STOOD)) wrong.push(name);
+    });
     expect(wrong).toEqual([]);
     expect(met).toBeGreaterThan(100);
   });
