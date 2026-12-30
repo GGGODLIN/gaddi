@@ -111,7 +111,8 @@ describe("a full screen, whose first row does not scroll with the rest (Claude C
     expect(free([...styled(left), ...box], ["  the end of an older message", ...stood.slice(1)])).toBe(true);
   });
 
-  it("holds a dialog that begins on that row", () => {
+  it("holds a dialog that begins on that row, though its next row reads like an old one", () => {
+    expect(free([...styled(["❯ Allow", "  Deny", ""]), ...box], ["", "● You may", "  Deny", "", "● Fine.", ""])).toBe(false);
     expect(free([...styled(["❯ Allow", "  Deny", "  Enter to confirm · Esc to cancel", ...left.slice(1)]), ...box], stood)).toBe(false);
   });
 

@@ -312,8 +312,8 @@ function nothingNew(rows: readonly FrameRow[], found: Frame, idle: IdleProfile, 
  * is left of them stands first, in order: the longest run that `stood` holds from some row on. The screen's first row
  * does not scroll with the rest (Claude Code 2.1.358 on a full screen: it stays, or turns blank), so the run may
  * start under it, and then that row counts as new. All below the run is new, a row that reads like an old one too.
- * New text with no blank row between it and the run is read with the run's last block, since a dialog's own first
- * row may be the one that matched. Blank rows are left out: a few in a row end the run of rows a dialog is looked for in.
+ * New text with no blank row between it and the run, at either end, is read with that block of the run, since one of
+ * a dialog's own rows may be the one that matched. Blank rows are left out: a few in a row end the run of rows a dialog is looked for in.
  */
 function rowsSince(above: readonly FrameRow[], stood: readonly string[]): readonly FrameRow[] {
   const texts = above.map((row) => rowText(row).trimEnd());
@@ -327,6 +327,7 @@ function rowsSince(above: readonly FrameRow[], stood: readonly string[]): readon
     }
   }
   if (texts.slice(end).some((text) => text !== "")) while (end > start && texts[end - 1] !== "") end--;
+  if (start > 0 && texts[0] !== "") while (start < end && texts[start] !== "") start++;
   return above.filter((_row, i) => (i < start || i >= end) && texts[i] !== "");
 }
 
