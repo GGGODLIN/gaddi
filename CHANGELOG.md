@@ -23,6 +23,10 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Changed
+
+- **The iPhone app is offered its newer build.** Gaddi now asks an older app to install build 5 from v2.20.2, which no longer breaks the words in the Dynamic Island in two.
+
 ### Fixed
 
 - **A dialog that opens while a long message is being typed gets no key.** 2.20.2 let a long message through under your own wrapped prompt, and in some screens that also hid a dialog above or inside the scrolled input box. The screen is now held against the one before the typing, and anything new that looks like a dialog stops the key.

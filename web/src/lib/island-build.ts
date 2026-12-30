@@ -4,7 +4,7 @@ export interface IslandBuildRecommendation {
 }
 
 // Raise this only in the release AFTER this tag's IPA is confirmed downloadable (CLAUDE.md).
-export const RECOMMENDED_ISLAND_BUILD: IslandBuildRecommendation = { build: 4, tag: "v2.1.0" };
+export const RECOMMENDED_ISLAND_BUILD: IslandBuildRecommendation = { build: 5, tag: "v2.20.2" };
 
 export function islandUpdateTag(
   app: { build?: number } | undefined,
