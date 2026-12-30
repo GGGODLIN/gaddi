@@ -39,7 +39,7 @@ test("the model draws the real capture", () => {
 });
 
 describe("a message that starts with a number", () => {
-  test.each(["Go ahead with your plan", "1. Go ahead with your plan", "1. Fix the title\n2. Add a test", "12. Yes"])("%j: the submit key goes, once", async (text) => {
+  test.each(["Go ahead with your plan", "1. Go ahead with your plan", "1. Fix the title\n2. Add a test", "12. Yes", "1. Fix the tab focus bug, then press enter to confirm"])("%j: the submit key goes, once", async (text) => {
     const { receipt, pane } = await send(text);
     expect(receipt).toMatchObject({ outcome: "sent" });
     expect(pressed(pane)).toEqual(["Tab"]);
@@ -54,6 +54,20 @@ describe("a message that starts with a number", () => {
       expect(pressed(pane)).toEqual([]);
     },
   );
+});
+
+describe("a dialog whose option has the message's own words gets no key", () => {
+  const OPTIONS = ["", "\u203a 1. Trust and continue", "  2. Quit", ""];
+  // The top of the dialog is out of view, so only its options and the row under them say what it is.
+  test.each([
+    ["a real one, cut at its top", capture("codex--v0156-trust.txt").slice(-7)],
+    ["one whose key row is not the usual one", [...OPTIONS, "  enter default \u00b7 s session"]],
+    ["one over a status row that is not the box's", [...OPTIONS, "  model low \u00b7 /tmp/project"]],
+  ])("%s", async (_name, dialog) => {
+    const { receipt, pane } = await send("1. Trust and continue 2. Quit", codexPane(dialog));
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pressed(pane)).toEqual([]);
+  });
 });
 
 describe("a message with rows that end a Codex box or draw its status row", () => {

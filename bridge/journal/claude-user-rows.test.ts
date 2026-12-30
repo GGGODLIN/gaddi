@@ -30,6 +30,11 @@ describe("a skill or a command file, which Claude Code records with its message 
     expect(classifyUserText("<command-message>tidy</command-message>\n<command-name>/tidy</command-name>")).toEqual({ role: "user", text: "/tidy" });
   });
 
+  test("a long paste behind it is still its arguments", () => {
+    const pasted = "a < b, ".repeat(200_000).trim();
+    expect(classifyUserText(SKILL.replace("Bob", () => pasted))?.text).toBe(`/greet ${pasted}`);
+  });
+
   test("a message tag with no command name beside it stays what the person wrote", () => {
     const text = "<command-message>is a tag I am asking about";
     expect(classifyUserText(text)).toEqual({ role: "user", text });
@@ -38,6 +43,9 @@ describe("a skill or a command file, which Claude Code records with its message 
   test("a queued one leaves the queue when it is delivered in this shape", () => {
     const reducer = createClaudeReducer();
     reducer.push(JSON.stringify({ type: "queue-operation", operation: "enqueue", timestamp: "2026-12-29T08:00:50.000Z", content: "/greet Bob" }));
+    expect(reducer.queued?.()).toEqual(["/greet Bob"]);
+    // A message about it is not its delivery.
+    reducer.push(JSON.stringify(user(`${SKILL}\nWhy did this run?`, { uuid: "u0" })));
     expect(reducer.queued?.()).toEqual(["/greet Bob"]);
     reducer.push(JSON.stringify(user(SKILL)));
     expect(reducer.queued?.()).toEqual([]);
@@ -53,12 +61,12 @@ describe("a shell command typed with `!`", () => {
   });
 
   test("what it printed as an error is in the note too", () => {
-    expect(classifyUserText("<bash-stdout>one</bash-stdout><bash-stderr>two</bash-stderr>")).toEqual({ role: "note", text: "one\ntwo" });
+    expect(classifyUserText("<bash-stdout>one</bash-stdout><bash-stderr>two</bash-stderr>")).toEqual({ role: "note", text: "```\none\ntwo\n```" });
     expect(classifyUserText("<bash-stdout></bash-stdout><bash-stderr>no such file</bash-stderr>")).toEqual({ role: "note", text: "no such file" });
   });
 
   test("output that holds one of these tags keeps every word", () => {
-    expect(classifyUserText("<bash-stdout>one</bash-stdout>two</bash-stdout><bash-stderr>three</bash-stderr>")).toEqual({ role: "note", text: "one</bash-stdout>two\nthree" });
+    expect(classifyUserText("<bash-stdout>one&lt;/bash-stdout&gt;two</bash-stdout><bash-stderr></bash-stderr>")).toEqual({ role: "note", text: "one</bash-stdout>two" });
     expect(classifyUserText("<bash-input>echo '</bash-input>'</bash-input>")).toEqual({ role: "user", text: "!echo '</bash-input>'" });
   });
 
@@ -66,6 +74,16 @@ describe("a shell command typed with `!`", () => {
   test("reads as the terminal shows it, not with the log's entities", () => {
     expect(classifyUserText('<bash-stdout>&lt;b&gt; &amp; &amp;amp; &amp;lt; "q"</bash-stdout><bash-stderr></bash-stderr>')).toEqual({ role: "note", text: '<b> & &amp; &lt; "q"' });
     expect(classifyUserText("<bash-input>echo '&lt;b>'</bash-input>")).toEqual({ role: "user", text: "!echo '&lt;b>'" });
+  });
+
+  test("several lines keep their shape: a note is drawn as Markdown, and a diff is not a list", () => {
+    expect(classifyUserText("<bash-stdout>\n  a: 1\n- b: 2\n+ b: 3\n</bash-stdout><bash-stderr></bash-stderr>")).toEqual({ role: "note", text: "```\n  a: 1\n- b: 2\n+ b: 3\n```" });
+  });
+
+  test("a line of output that looks like a fence does not end the block", () => {
+    const text = classifyUserText("<bash-stdout>- a\n  ~~~~ here\n```\n+ b</bash-stdout><bash-stderr></bash-stderr>")?.text ?? "";
+    expect(text.split("\n").filter((line) => /^\s*(?:```|~~~)/.test(line))).toEqual(["```", "```"]);
+    expect(text.replaceAll("\u200b", "")).toBe("```\n- a\n  ~~~~ here\n```\n+ b\n```");
   });
 
   test("a command that printed nothing leaves no blank turn", () => {
@@ -98,8 +116,11 @@ describe("the mark Claude Code leaves when a turn is stopped", () => {
   });
 
   test("a message with a picture beside the words is still the person's", () => {
-    const image = { type: "image", source: { type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" } };
-    expect(read(user([{ type: "text", text: "[Request interrupted by user]" }, image])).map((e) => e.role)).toEqual(["user"]);
+    const mark = { type: "text", text: "[Request interrupted by user]" };
+    // A picture by address is left out of the turn, so only the mark's words are in it.
+    for (const source of [{ type: "base64", media_type: "image/png", data: "iVBORw0KGgo=" }, { type: "url", url: "https://example.org/i.png" }]) {
+      expect(read(user([mark, { type: "image", source }])).map((e) => e.role)).toEqual(["user"]);
+    }
   });
 });
 
@@ -109,6 +130,11 @@ describe("a message that quotes one of these tags keeps every word", () => {
     "<bash-input>hello</bash-input> what is this?",
     `${SKILL}\nwhat does this mean?`,
     `${SKILL} explain <b>why</b>`,
+    `${SKILL}\nWhat closes it, <command-args> or </command-args>`,
+    "<command-message>greet</command-message> why is this <command-name>/greet</command-name>",
+    "<command-message>keep this</command-message><command-name> </command-name>",
+    "<bash-input>echo a</bash-input> or <bash-input>echo b</bash-input>",
+    "<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr> or <bash-stdout>b</bash-stdout><bash-stderr></bash-stderr>",
     "[Request interrupted by user]",
   ])("%j", (text) => {
     expect(read(user(text))).toEqual([{ role: "user", parts: [{ kind: "text", text }] }]);
