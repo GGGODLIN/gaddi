@@ -7,59 +7,78 @@ import { inputFrameOf, surfaceOfScreen } from "./fold";
 import { findInputFrame, pastPrompt } from "./frame";
 import { requireProfile } from "./profile";
 
-// THE RULE A SCROLLED BOX MAY NEVER BREAK: a screen with a dialog on it is not free, whatever stands around the
-// dialog. A box past its prompt row is known by its edges alone, which a transcript can hold too, so every Claude
-// Code dialog in the corpus is put under such a box, and between its two edges, with the rows a person writes
-// (a wrapped prompt's echo, a list in the draft) in the places the check leaves out.
+// THE RULE A SCROLLED BOX MAY NEVER BREAK: the rows a person wrote never free a screen that a dialog holds. A box
+// past its prompt row is known by its edges alone, which a transcript can hold too, so every Claude Code dialog in
+// the corpus is put over such a box, under it and between its edges, with a wrapped prompt's echo over it all and
+// drafts of several lengths in it. Each screen is judged against the same one without the person's rows.
 
 const IDLE = requireProfile("claude").idle;
-const RULE = "─".repeat(60);
 const styled = (lines: readonly string[]): StyledLine[] => splitLines(parseAnsi(lines.join("\n")));
 const ECHO = styled(["❯ I am working on the release notes for the new", "  desktop app. Please just say ready now.", "", "● Ready.", ""]);
 const EDGE = styled([`─── ↑ 5 more ${"─".repeat(47)}`]);
-const TAILS = [styled(["  and the last words of the draft"]), styled(["  1. Update the docs", "  2. Run the tests"])];
-const BOTTOM = styled([RULE]);
-const STATUS = styled(["  ⏵⏵ bypass permissions on (shift+tab to cycle)"]);
-const free = (rows: StyledLine[]): boolean => surfaceOfScreen({ seq: 0, source: "screen", at: 0, revision: 1, rows, ask: null }, IDLE).surface.modal === "none";
+const BOTTOM = styled(["─".repeat(60)]);
+const PLAIN = styled(["  and the last words of the draft"]);
+// Four rows: a gap that long ends the run of rows a dialog is looked for in.
+const DRAFTS = [styled(["  1. Update the docs", "  2. Run the tests"]), styled(["  the first words in view,", "  more of the same draft,", "  1. Update the docs", "  2. Run the tests"])];
+const FOOTS = [styled(["  ⏵⏵ bypass permissions on (shift+tab to cycle)"]), styled(["  Opus · 12% context", "  ⏵⏵ bypass permissions on (shift+tab to cycle)"])];
+const read = (rows: StyledLine[]) => surfaceOfScreen({ seq: 0, source: "screen", at: 0, revision: 1, rows, ask: null }, IDLE);
+const free = (rows: StyledLine[]): boolean => inputFrameOf(rows, IDLE) !== null && read(rows).surface.modal === "none";
+const scrolledBox = (rows: StyledLine[]): boolean => {
+  const found = findInputFrame(rows, IDLE);
+  return found !== null && pastPrompt(found);
+};
 
 const blank = (row: StyledLine): boolean => row.segments.every((segment) => segment.text.trim() === "");
-/** The dialog's own rows: the capture's last rows, from each start down, since a dialog may be cut at its top. */
-function tails(rows: StyledLine[]): StyledLine[][] {
+/** The dialog's own rows: the capture's last rows, from two starts down, since a dialog may be cut at its top. */
+function cuts(rows: StyledLine[]): StyledLine[][] {
   let end = rows.length;
   while (end > 0 && blank(rows[end - 1]!)) end--;
-  return [4, 6, 9, 14, 24].filter((n) => n <= end).map((n) => rows.slice(end - n, end));
+  return [4, 14].filter((n) => n <= end).map((n) => rows.slice(end - n, end));
 }
 
-const dialogs = Object.entries(loadLabels().fixtures).filter(([name, label]) => name.startsWith("claude") && label.state === "dialog");
+const dialogs = Object.entries(loadLabels().fixtures)
+  .filter(([name, label]) => name.startsWith("claude") && label.state === "dialog")
+  .flatMap(([name]) => cuts(fixtureRows(name)).map((rows) => ({ name: `${name} ${String(rows.length)}`, rows })))
+  .filter(({ rows }) => read(rows).surface.modal !== "none");
 
-describe("a dialog near the edges of a scrolled box", () => {
-  it("is never read as a free box, under it or between its edges", () => {
+describe("a dialog near a scrolled box", () => {
+  it.each([
+    ["over the box", (dialog: StyledLine[], draft: StyledLine[], foot: StyledLine[]) => [...dialog, ...EDGE, ...draft, ...BOTTOM, ...foot]],
+    ["under the box", (dialog: StyledLine[], draft: StyledLine[]) => [...EDGE, ...draft, ...BOTTOM, ...dialog]],
+  ] as const)("%s is hidden by no echo and no draft of the person's", (_place, draw) => {
     const wrong: string[] = [];
-    const met = { under: 0, inside: 0 };
-    for (const [name] of dialogs) {
-      for (const dialog of tails(fixtureRows(name))) {
-        // A cut that no longer reads as a dialog on its own says nothing about the rule.
-        if (free(dialog) || surfaceOfScreen({ seq: 0, source: "screen", at: 0, revision: 1, rows: dialog, ask: null }, IDLE).cues?.strength !== "strong") continue;
-        for (const tail of TAILS) {
-          const under = [...ECHO, ...EDGE, ...tail, ...BOTTOM, ...dialog];
-          const inside = [...ECHO, ...EDGE, ...dialog, ...BOTTOM, ...STATUS];
-          for (const [place, rows] of [["under", under], ["inside", inside]] as const) {
-            const found = findInputFrame(rows, IDLE);
-            // A cut can hold a whole box of its own, with its prompt row in view: another rule's screen.
-            if (found === null || !pastPrompt(found)) continue;
-            met[place]++;
-            if (free(rows)) wrong.push(`${place} ${name} ${String(dialog.length)}`);
-          }
+    let met = 0;
+    for (const { name, rows } of dialogs) {
+      for (const foot of FOOTS) {
+        if (free(draw(rows, PLAIN, foot))) continue;
+        for (const draft of DRAFTS) {
+          const screen = [...ECHO, ...draw(rows, draft, foot)];
+          if (!scrolledBox(screen)) continue;
+          met++;
+          if (free(screen)) wrong.push(name);
         }
       }
     }
     expect(wrong).toEqual([]);
-    // The case is real: the edges did make a box around or over these dialogs.
-    expect(met.under).toBeGreaterThan(20);
-    expect(met.inside).toBeGreaterThan(20);
+    expect(met).toBeGreaterThan(100);
   });
 
-  it("the same edges with no dialog make the box, under the person's own echo and around their own list", () => {
-    for (const tail of TAILS) expect(inputFrameOf([...ECHO, ...EDGE, ...tail, ...BOTTOM, ...STATUS], IDLE)?.scrolled).toBe(true);
+  it("between its edges is a dialog by any sign but bare numbered rows, which a draft may hold", () => {
+    const wrong: string[] = [];
+    let met = 0;
+    for (const { name, rows } of dialogs) {
+      const cues = read(rows).cues?.cues ?? [];
+      if (cues.every((cue) => cue.kind === "numbered-list")) continue;
+      const screen = [...ECHO, ...EDGE, ...rows, ...BOTTOM, ...FOOTS[0]!];
+      if (!scrolledBox(screen)) continue;
+      met++;
+      if (free(screen)) wrong.push(name);
+    }
+    expect(wrong).toEqual([]);
+    expect(met).toBeGreaterThan(50);
+  });
+
+  it("with no dialog on the screen the same rows are the box", () => {
+    for (const draft of [PLAIN, ...DRAFTS]) for (const foot of FOOTS) expect(inputFrameOf([...ECHO, ...EDGE, ...draft, ...BOTTOM, ...foot], IDLE)?.scrolled).toBe(true);
   });
 });

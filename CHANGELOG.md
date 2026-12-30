@@ -23,6 +23,13 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **A dialog that opens while a long message is being typed gets no key.** 2.20.2 let a long message through under your own wrapped prompt, and in some screens that also hid a dialog above or inside the scrolled input box. The rows over the box, in it and under it are now read apart.
+- **A numbered message to Codex never answers a dialog with the same words.** A message typed as the dialog's own option could be taken for the input box when the top of the dialog was out of view. A dialog's key row now rules it out.
+- **A shell command's output of several lines keeps its shape.** Chat drew what a `!` command printed as formatted text, so a diff lost its plus and minus signs. It is a code block now.
+- **A message that quotes a skill, a shell command or an AGENTS.md stays yours.** Some messages that held those tags were shortened or left out of Chat.
+
 ## [2.20.2] - 2026-12-29
 
 ### Changed

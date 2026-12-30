@@ -272,34 +272,43 @@ function composerOf(frame: Frame | null, blocked: boolean): SurfaceComposer {
 /**
  * The input frame of a screen read ({@link findInputFrame}), with one more rule for a box scrolled past
  * its prompt row ({@link pastPrompt}): a numbered answer above it alone is no dialog, nor are the rows the
- * person wrote ({@link withoutOwnRows}), but any other cue rules it out. Its anchors are an edge with a label and a plain rule, which a transcript row (an echo of such a
- * box) and a rule may also draw over a dialog; there the screen reads as it does with no box at all, so
- * a dialog under it is never read as "no dialog". A box with its prompt row in view is taken as before.
+ * person wrote ({@link onlyOwnLists}), but any other cue rules it out. Its anchors are an edge with a label and
+ * a plain rule, which a transcript row (an echo of such a box) and a rule may also draw over a dialog; there the
+ * screen reads as it does with no box at all, so a dialog under it is never read as "no dialog". A box with its
+ * prompt row in view is taken as before.
  */
 export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile): Frame | null {
   const found = findInputFrame(rows, idle);
   if (found === null || !pastPrompt(found)) return found;
-  // A dialog where the box's rows would be: its own key row makes it one, which a list in a draft has not.
-  if (readCuesFor(rows.slice(found.interior.first, found.interior.last + 1), null, idle).strength === "strong") return null;
-  const unread = withoutOwnRows(rows, found, idle);
-  const { strength, cues } = readCuesFor(unread, null, idle);
+  const { strength, cues } = readCuesFor(rows, null, idle);
   if (strength === "none") return found;
-  if (strength !== "weak" || cues.length !== 1 || cues[0]?.kind !== "numbered-list" || cues[0].row >= found.top) return null;
-  // The cue names only the first item. Check that the answer makes a list on its own and
-  // that it did not mask a second list of options under the box.
-  const above = readCuesFor(unread.slice(0, found.top), null, idle);
-  if (!above.cues.some((cue) => cue.kind === "numbered-list")) return null;
-  return readCuesFor(unread.slice(found.top), null, idle).strength === "none" ? found : null;
+  if (strength === "weak" && cues.length === 1 && cues[0]?.kind === "numbered-list" && cues[0].row < found.top) {
+    // The cue names only the first item. Check that the answer makes a list on its own and
+    // that it did not mask a second list of options under the box.
+    const above = readCuesFor(rows.slice(0, found.top), null, idle);
+    if (above.cues.some((cue) => cue.kind === "numbered-list") && readCuesFor(rows.slice(found.top), null, idle).strength === "none") return found;
+  }
+  return onlyOwnLists(rows, found, idle) ? found : null;
+}
+
+/** Whether these rows hold no sign of a dialog: no cue at all, or a numbered list with no pointer and no key row. */
+function plainRows(rows: readonly FrameRow[], idle: IdleProfile): boolean {
+  const { strength, cues } = readCuesFor(rows, null, idle);
+  return strength === "none" || (strength === "weak" && cues.every((cue) => cue.kind === "numbered-list"));
 }
 
 /**
- * The rows with what the person wrote read as blank, for the check of a scrolled box ({@link inputFrameOf}):
- * the echoes of sent prompts over the box ({@link withoutPromptEchoes}) and the box's own draft. Both draw a
- * list's shape (`❯ ` over aligned rows, `1.` and `2.`) and neither is a dialog. The dialog the check looks for
- * stands under the found box, whose rows there stay as they are.
+ * Whether the list shapes around a scrolled box are the person's own: the echoes of sent prompts over it
+ * ({@link withoutPromptEchoes}, `❯ ` over aligned rows) and a numbered list in its draft. The rows over the
+ * box, the rows in it and the rows under it are read apart, so none of the three hides a dialog in another.
  */
-function withoutOwnRows(rows: readonly FrameRow[], found: Frame, idle: IdleProfile): readonly FrameRow[] {
-  return withoutPromptEchoes(rows, found, idle).map((row, i) => (i >= found.interior.first && i <= found.interior.last ? { segments: [] } : row));
+function onlyOwnLists(rows: readonly FrameRow[], found: Frame, idle: IdleProfile): boolean {
+  const { first, last } = found.interior;
+  return (
+    readCuesFor(rows.slice(last + 1), null, idle).strength === "none" &&
+    plainRows(rows.slice(first, last + 1), idle) &&
+    plainRows(withoutPromptEchoes(rows, found, idle).slice(0, found.top), idle)
+  );
 }
 
 /** The Surface of one screen read, before time is applied. */

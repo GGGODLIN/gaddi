@@ -56,6 +56,15 @@ describe("a message that starts with a number", () => {
   );
 });
 
+describe("a message with an option's own words", () => {
+  // The top of the dialog is out of view, so only its options and its key row say what it is.
+  test.each(["codex--v0156-trust.txt", "codex--v0166-trust--w120.txt"])("%s, cut at its top, gets no key", async (name) => {
+    const { receipt, pane } = await send("1. Trust and continue 2. Quit", codexPane(capture(name).slice(-7)));
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pressed(pane)).toEqual([]);
+  });
+});
+
 describe("a message with rows that end a Codex box or draw its status row", () => {
   test.each([
     ["two blank lines", "First change the title.\n\n\nThen add a test."],

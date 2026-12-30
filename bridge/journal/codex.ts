@@ -305,21 +305,28 @@ function enrichCall(call: ToolCall, raw: JsonValue | undefined): void {
   if (typeof code === "number" && Number.isFinite(code)) call.exitCode = code;
 }
 
+/** The kinds Codex gives the blocks it writes itself; a block the person typed is `user.text` (0.163.0 to 0.179.0). */
+const INJECTED_KINDS: ReadonlySet<JsonValue> = new Set(["agents_md.instructions", "environments.environment_context"]);
 const ENVIRONMENT_OPEN = "<environment_context>";
-/** The heading and the open tag Codex puts over an AGENTS.md it sends (0.163.0 and 0.179.0; the folder is named since). */
-const PROJECT_INSTRUCTIONS = /^# AGENTS\.md instructions[^\n]*\n+<INSTRUCTIONS>\n/;
+/** An AGENTS.md as Codex sends it, whole: its heading (0.179.0 names the folder in it) and its tags. */
+const PROJECT_INSTRUCTIONS = /^# AGENTS\.md instructions(?: for [^\n]+)?\n+<INSTRUCTIONS>\n[\s\S]*<\/INSTRUCTIONS>$/;
 
 /**
  * Injected context Codex sends as a user turn. Rendering it as "You" would be actively wrong — the
- * operator never typed it — so it is dropped exactly like Claude's `system-reminder`. Two kinds, each a
- * block of its own and often both in one row: the environment, and the text of AGENTS.md. The second is
- * matched from its heading to its closing tag, so a message that quotes the file stays the operator's.
+ * operator never typed it — so it is dropped exactly like Claude's `system-reminder`. Two kinds, often both
+ * in one row, a block each: the environment, and the text of AGENTS.md. Codex names the kind of every block,
+ * and that decides. A row without the names is read by its text, whole blocks only, so a message that quotes
+ * the file stays the operator's.
  */
-function isInjectedContext(content: JsonValue | undefined): boolean {
+function isInjectedContext(message: JsonObject): boolean {
+  const meta = message.internal_chat_message_metadata_passthrough;
+  const kinds = meta !== null && typeof meta === "object" && !Array.isArray(meta) ? meta.content_item_kinds : undefined;
+  if (Array.isArray(kinds) && kinds.length > 0) return kinds.every((kind) => INJECTED_KINDS.has(kind));
+  const { content } = message;
   const texts = Array.isArray(content) ? content.map((block) => blockText([block])) : [blockText(content)];
   const blocks = texts.map((text) => stripAnsi(text).trim()).filter((text) => text !== "");
   if (blocks[0]?.startsWith(ENVIRONMENT_OPEN) === true) return true;
-  return blocks.length > 0 && blocks.every((text) => text.startsWith(ENVIRONMENT_OPEN) || (PROJECT_INSTRUCTIONS.test(text) && text.endsWith("</INSTRUCTIONS>")));
+  return blocks.length > 0 && blocks.every((text) => PROJECT_INSTRUCTIONS.test(text) || (text.startsWith(ENVIRONMENT_OPEN) && text.endsWith("</environment_context>")));
 }
 
 /** A rollout line, once JSON.parse has admitted it is an object at all. */
@@ -447,7 +454,7 @@ export function createCodexReducer(): RowReducer {
       const role = p.role;
       const body = stripAnsi(blockText(p.content));
       if (body.trim() === "") return NO_CHANGE;
-      if (role === "user" && isInjectedContext(p.content)) return NO_CHANGE;
+      if (role === "user" && isInjectedContext(p)) return NO_CHANGE;
       entries.push({ uuid, ts, role, parts: [{ kind: "text", ...clamp(body, MAX_TEXT_CHARS) }] });
       return reduction(entries, changed);
     }

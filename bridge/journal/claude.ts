@@ -222,30 +222,31 @@ export function unwrapPastes(text: string): string {
   return (out + text.slice(copied)).trim();
 }
 
-/** Where a shell command's output ends and its errors begin, in the one row that holds both. */
-const BASH_SEAM = "</bash-stdout><bash-stderr>";
-
-/** A shell command's output as it was printed: the log holds its `&`, `<` and `>` as entities (2.1.358). */
-function unescaped(text: string): string {
-  return text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
-}
-
-/** What stands between `open` and `close` when they are the text's two ends, else null: a message may quote either. */
-function between(text: string, open: string, close: string): string | null {
-  const row = text.trim();
-  return row.startsWith(open) && row.endsWith(close) && row.length >= open.length + close.length ? row.slice(open.length, -close.length) : null;
-}
-
 /**
- * Whether a string content is a slash command the person ran. A built-in one (`/compact`) opens with
- * `<command-name>`; a skill or a command file (`/greet Bob`) opens with `<command-message>` and carries
- * the same `<command-name>` and `<command-args>` after it (Claude Code 2.1.346 and 2.1.358). The message
- * tag alone names no command, so it is not one.
+ * A skill or a command file the person ran (`/greet Bob`), as Claude Code writes it: these tags one after the
+ * other and nothing else (2.1.346 and 2.1.358). A message that quotes them has words before, between or after.
  */
+const SKILL_ROW =
+  /^<command-message>[^<]*<\/command-message>\s*<command-name>[^<]+<\/command-name>(?:\s*<command-args>(?:(?!<\/command-args>)[\s\S])*<\/command-args>)?(?:\s*<skill-format>[^<]*<\/skill-format>)?$/u;
+/** What a `!` command printed, both streams in one row. The log holds their `<` as an entity, so a bare one is a person's. */
+const BASH_OUTPUT_ROW = /^<bash-stdout>([^<]*)<\/bash-stdout><bash-stderr>([^<]*)<\/bash-stderr>$/u;
+
+/** Whether a string content is a slash command the person ran: a built-in one opens with its name, a skill with its message. */
 function isCommand(text: string): boolean {
-  if (isEnvelope("command-name", text)) return true;
-  // The whole row is tags; words after them make it a message that quotes one.
-  return isEnvelope("command-message", text) && /<\/(?:command-[a-z]+|skill-format)>$/u.test(text.trimEnd()) && (inner("command-name", text) ?? "") !== "";
+  return isEnvelope("command-name", text) || SKILL_ROW.test(text.trim());
+}
+
+/** The shell command of a `bash-input` row, or null when the text is no such row. A second open tag makes it a message. */
+function shellCommand(text: string): string | null {
+  const row = text.trim();
+  const [open, close] = ["<bash-input>", "</bash-input>"];
+  if (!row.startsWith(open) || !row.endsWith(close) || row.includes(open, open.length)) return null;
+  return row.slice(open.length, -close.length).trim();
+}
+
+/** One stream of a shell command as it was printed, without the blank lines around it. */
+function printed(stream: string): string {
+  return stream.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&").replace(/^(?:[ \t]*\n)+/u, "").trimEnd();
 }
 
 /**
@@ -288,15 +289,15 @@ export function classifyUserText(
     return stdout === "" ? null : { role: "note", text: stdout };
   }
 
-  const command = between(text, "<bash-input>", "</bash-input>")?.trim();
-  if (command !== undefined) return command === "" ? null : { role: "user", text: `!${command}` };
+  const command = shellCommand(text);
+  if (command !== null) return command === "" ? null : { role: "user", text: `!${command}` };
 
-  // One row holds both streams, so its two ends and the seam between them are what is read.
-  const printed = between(text, "<bash-stdout>", "</bash-stderr>");
-  const seam = printed?.indexOf(BASH_SEAM) ?? -1;
-  if (printed !== null && seam !== -1) {
-    const streams = [printed.slice(0, seam), printed.slice(seam + BASH_SEAM.length)].map((stream) => unescaped(stream).trim()).filter((stream) => stream !== "");
-    return streams.length === 0 ? null : { role: "note", text: streams.join("\n") };
+  const output = BASH_OUTPUT_ROW.exec(text.trim());
+  if (output !== null) {
+    const said = [output[1]!, output[2]!].map(printed).filter((stream) => stream !== "").join("\n");
+    if (said === "") return null;
+    // A note is drawn as Markdown, which would take a diff's `-` and `+` for bullets.
+    return { role: "note", text: said.includes("\n") && !said.includes("```") ? `\`\`\`\n${said}\n\`\`\`` : said };
   }
 
   if (isEnvelope("task-notification", text)) {
@@ -337,10 +338,9 @@ function awaySummary(row: RawRow): string | null {
  */
 const STOP_MARKS: ReadonlySet<string> = new Set(["[Request interrupted by user]", "[Request interrupted by user for tool use]"]);
 
-/** Whether a turn holds the stop mark and nothing else. */
-function isStopMark(parts: readonly TranscriptPart[]): boolean {
-  const only = parts[0];
-  return parts.length === 1 && only?.kind === "text" && STOP_MARKS.has(only.text.trim());
+/** Whether a row's content is one text block that holds the stop mark and nothing else. */
+function isStopMark(content: JsonValue | undefined): boolean {
+  return Array.isArray(content) && content.length === 1 && STOP_MARKS.has((firstText(content) ?? "").trim());
 }
 
 /** Flatten a `tool_result.content`, which is either a plain string or a list of text blocks. */
@@ -1392,7 +1392,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
     // turn of its own and has still changed one. `NO_CHANGE` here would drop that report on the floor
     // and leave the folded result invisible to a tail, which is the one fault this spec exists to fix.
     if (parts.length === 0) return reduction(entries, changed);
-    if (type === "user" && Array.isArray(content) && isStopMark(parts)) roleOverride = "note";
+    if (type === "user" && isStopMark(content)) roleOverride = "note";
     const role: TranscriptEntry["role"] =
       row.isCompactSummary === true
         ? "summary"
