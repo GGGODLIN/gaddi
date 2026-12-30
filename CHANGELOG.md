@@ -23,16 +23,19 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+## [2.20.3] - 2026-12-30
+
 ### Changed
 
-- **The iPhone app is offered its newer build.** Gaddi now asks an older app to install build 5 from v2.20.2, which no longer breaks the words in the Dynamic Island in two.
+- **Built on upstream Collie 1.33.3.** AltanS/collie v1.33.3, commit 3ba749cd2. One fix from 1.34.0 is in it too (upstream #980).
+- **The iPhone app is offered its newer build.** Gaddi now asks an older app to install build 5 from v2.20.2, which no longer breaks the words in the Dynamic Island in two. ([b36ea5d00](https://github.com/GGGODLIN/gaddi/commit/b36ea5d00))
 
 ### Fixed
 
-- **A dialog that opens while a long message is being typed gets no key.** 2.20.2 let a long message through under your own wrapped prompt, and in some screens that also hid a dialog above or inside the scrolled input box. The screen is now held against the one before the typing, and anything new that looks like a dialog stops the key.
-- **A numbered message to Codex never answers a dialog with the same words.** A message typed as the dialog's own option could be taken for the input box when the top of the dialog was out of view. The status row under the box must now be the one that was there before the typing.
-- **A shell command's output of several lines keeps its shape.** Chat drew what a `!` command printed as formatted text, so a diff lost its plus and minus signs. It is a code block now.
-- **A message that quotes a skill, a shell command or an AGENTS.md stays yours.** Some messages that held those tags were shortened or left out of Chat.
+- **A dialog that opens while a long message is being typed gets no key.** 2.20.2 let a long message through under your own wrapped prompt, and in some screens that also hid a dialog above or inside the scrolled input box. The screen is now held against the one before the typing, and anything new that looks like a dialog stops the key. ([944c5bf73](https://github.com/GGGODLIN/gaddi/commit/944c5bf73)) ([ef0561e69](https://github.com/GGGODLIN/gaddi/commit/ef0561e69)) ([c3b0e7309](https://github.com/GGGODLIN/gaddi/commit/c3b0e7309)) ([95558bef1](https://github.com/GGGODLIN/gaddi/commit/95558bef1))
+- **A numbered message to Codex never answers a dialog with the same words.** A message typed as the dialog's own option could be taken for the input box when the top of the dialog was out of view. The status row under the box must now be the one that was there before the typing. ([944c5bf73](https://github.com/GGGODLIN/gaddi/commit/944c5bf73)) ([ef0561e69](https://github.com/GGGODLIN/gaddi/commit/ef0561e69))
+- **A shell command's output of several lines keeps its shape.** Chat drew what a `!` command printed as formatted text, so a diff lost its plus and minus signs. It is a code block now. ([944c5bf73](https://github.com/GGGODLIN/gaddi/commit/944c5bf73)) ([c3b0e7309](https://github.com/GGGODLIN/gaddi/commit/c3b0e7309))
+- **A message that quotes a skill, a shell command or an AGENTS.md stays yours.** Some messages that held those tags were shortened or left out of Chat. ([944c5bf73](https://github.com/GGGODLIN/gaddi/commit/944c5bf73)) ([ef0561e69](https://github.com/GGGODLIN/gaddi/commit/ef0561e69)) ([c3b0e7309](https://github.com/GGGODLIN/gaddi/commit/c3b0e7309))
 
 ## [2.20.2] - 2026-12-29
 
