@@ -277,11 +277,11 @@ function composerOf(frame: Frame | null, blocked: boolean): SurfaceComposer {
  * a dialog under it is never read as "no dialog". A box with its prompt row in view is taken as before.
  *
  * `stood` is for a caller that proved the screen free, then typed into its box: the texts of the rows that screen
- * had. The box scrolls as it fills, and the rows it had above it (the echo of a wrapped prompt, `❯ ` over an
+ * had over its box, top to bottom. The box scrolls as it fills, and the rows it had above it (the echo of a wrapped prompt, `❯ ` over an
  * aligned row) and the list the caller typed then read as a dialog. With `stood`, only what is new counts
  * ({@link nothingNew}).
  */
-export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile, stood?: ReadonlySet<string>): Frame | null {
+export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile, stood?: readonly string[]): Frame | null {
   const found = findInputFrame(rows, idle);
   if (found === null || !pastPrompt(found)) return found;
   const { strength, cues } = readCuesFor(rows, null, idle);
@@ -296,24 +296,42 @@ export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile, stood
 }
 
 /**
- * Whether no dialog came up around a scrolled box since `stood`: the rows over it that were not on that screen and
- * the rows under it hold no cue, and the box itself holds at most a bare numbered list. The three are read apart,
- * and the known rows are taken out rather than blanked, so neither a gap nor a neighbour hides a dialog.
+ * Whether no dialog came up around a scrolled box since `stood`: the rows new over it ({@link rowsSince}) and the
+ * rows under it hold no cue, and the box itself holds at most a bare numbered list. The three are read apart, so
+ * neither a gap nor a neighbour hides a dialog.
  */
-function nothingNew(rows: readonly FrameRow[], found: Frame, idle: IdleProfile, stood: ReadonlySet<string>): boolean {
+function nothingNew(rows: readonly FrameRow[], found: Frame, idle: IdleProfile, stood: readonly string[]): boolean {
   const none = (part: readonly FrameRow[]): boolean => readCuesFor(part, null, idle).strength === "none";
   const { first, last } = found.interior;
   const typed = readCuesFor(rows.slice(first, last + 1), null, idle);
-  return (
-    none(rows.slice(0, found.top).filter((row) => !stood.has(rowText(row).trimEnd()))) &&
-    none(rows.slice(last + 1)) &&
-    typed.strength !== "strong" &&
-    typed.cues.every((cue) => cue.kind === "numbered-list")
-  );
+  return none(rowsSince(rows.slice(0, found.top), stood)) && none(rows.slice(last + 1)) && typed.strength !== "strong" && typed.cues.every((cue) => cue.kind === "numbered-list");
+}
+
+/**
+ * The rows over a box that came after `stood`. A box that grows pushes the rows over it up and off the top, so what
+ * is left of them stands first, in order: the longest run that `stood` holds from some row on. The screen's first row
+ * does not scroll with the rest (Claude Code 2.1.358 on a full screen: it stays, or turns blank), so the run may
+ * start under it, and then that row counts as new. All below the run is new, a row that reads like an old one too.
+ * New text with no blank row between it and the run is read with the run's last block, since a dialog's own first
+ * row may be the one that matched. Blank rows are left out: a few in a row end the run of rows a dialog is looked for in.
+ */
+function rowsSince(above: readonly FrameRow[], stood: readonly string[]): readonly FrameRow[] {
+  const texts = above.map((row) => rowText(row).trimEnd());
+  let start = 0;
+  let end = 0;
+  for (const first of [0, 1]) {
+    for (let from = 0; from < stood.length; from++) {
+      let run = 0;
+      while (first + run < texts.length && from + run < stood.length && texts[first + run] === stood[from + run]) run++;
+      if (run > end - start) [start, end] = [first, first + run];
+    }
+  }
+  if (texts.slice(end).some((text) => text !== "")) while (end > start && texts[end - 1] !== "") end--;
+  return above.filter((_row, i) => (i < start || i >= end) && texts[i] !== "");
 }
 
 /** The Surface of one screen read, before time is applied. `stood`: see {@link inputFrameOf}. */
-export function surfaceOfScreen(input: ScreenInput, idle: IdleProfile | null, stood?: ReadonlySet<string>): SurfaceRead {
+export function surfaceOfScreen(input: ScreenInput, idle: IdleProfile | null, stood?: readonly string[]): SurfaceRead {
   if (input.rows === null) {
     return { surface: { revision: input.revision, turn: "unknown", modal: "unknown", composer: "unreachable" }, frame: null, cues: null };
   }

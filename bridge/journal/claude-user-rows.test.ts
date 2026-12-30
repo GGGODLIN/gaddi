@@ -80,6 +80,12 @@ describe("a shell command typed with `!`", () => {
     expect(classifyUserText("<bash-stdout>\n  a: 1\n- b: 2\n+ b: 3\n</bash-stdout><bash-stderr></bash-stderr>")).toEqual({ role: "note", text: "```\n  a: 1\n- b: 2\n+ b: 3\n```" });
   });
 
+  test("a line of output that looks like a fence does not end the block", () => {
+    const text = classifyUserText("<bash-stdout>- a\n  ~~~~ here\n```\n+ b</bash-stdout><bash-stderr></bash-stderr>")?.text ?? "";
+    expect(text.split("\n").filter((line) => /^\s*(?:```|~~~)/.test(line))).toEqual(["```", "```"]);
+    expect(text.replaceAll("\u200b", "")).toBe("```\n- a\n  ~~~~ here\n```\n+ b\n```");
+  });
+
   test("a command that printed nothing leaves no blank turn", () => {
     expect(classifyUserText("<bash-stdout></bash-stdout><bash-stderr></bash-stderr>")).toBeNull();
     expect(classifyUserText("<bash-input></bash-input>")).toBeNull();

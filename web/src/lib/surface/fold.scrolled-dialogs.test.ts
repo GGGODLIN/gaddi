@@ -22,11 +22,11 @@ const PLAIN = styled(["  and the last words of the draft"]);
 // Four rows: a gap that long ends the run of rows a dialog is looked for in.
 const DRAFTS = [PLAIN, styled(["  1. Update the docs", "  2. Run the tests"]), styled(["  the first words in view,", "  more of the same draft,", "  1. Update the docs", "  2. Run the tests"])];
 const FOOTS = [styled(["  ⏵⏵ bypass permissions on (shift+tab to cycle)"]), styled(["  Opus · 12% context", "  ⏵⏵ bypass permissions on (shift+tab to cycle)"])];
-/** The rows of the free screen the typing began on. */
-const STOOD = new Set([...ECHO, ...ANSWER, ...FOOTS.flat()].map((row) => rowText(row).trimEnd()));
+/** What stood over the box on the free screen the typing began on, with rows that have scrolled away since. */
+const STOOD = ["● An earlier answer.", "", ...[...ECHO, ...ANSWER].map((row) => rowText(row).trimEnd())];
 
-const read = (rows: StyledLine[], stood?: ReadonlySet<string>) => surfaceOfScreen({ seq: 0, source: "screen", at: 0, revision: 1, rows, ask: null }, IDLE, stood);
-const free = (rows: StyledLine[], stood?: ReadonlySet<string>): boolean => inputFrameOf(rows, IDLE, stood) !== null && read(rows, stood).surface.modal === "none";
+const read = (rows: StyledLine[], stood?: readonly string[]) => surfaceOfScreen({ seq: 0, source: "screen", at: 0, revision: 1, rows, ask: null }, IDLE, stood);
+const free = (rows: StyledLine[], stood?: readonly string[]): boolean => inputFrameOf(rows, IDLE, stood) !== null && read(rows, stood).surface.modal === "none";
 const scrolledBox = (rows: StyledLine[]): boolean => {
   const found = findInputFrame(rows, IDLE);
   return found !== null && pastPrompt(found);
@@ -84,6 +84,39 @@ describe("a dialog that came up near a scrolled box since the typing began", () 
     }
     expect(wrong).toEqual([]);
     expect(met).toBeGreaterThan(50);
+  });
+});
+
+describe("a dialog whose rows also stand in the transcript", () => {
+  const LIST = styled(["❯ Allow", "  Deny"]);
+  const box = [...EDGE, ...PLAIN, ...BOTTOM, ...FOOTS[0]!];
+  const stood = ["❯ Allow", "", "● Which one do you mean?", ""];
+
+  it("is new when it comes up below them, and when it takes their place", () => {
+    expect(free([...styled(stood.slice(0, 3)), ...styled([""]), ...LIST, ...styled([""]), ...box], stood)).toBe(false);
+    expect(free([...styled(["● Which one do you mean?", ""]), ...LIST, ...styled([""]), ...box], stood)).toBe(false);
+    expect(free([...LIST, ...styled([""]), ...box], stood)).toBe(false);
+  });
+});
+
+describe("a full screen, whose first row does not scroll with the rest (Claude Code 2.1.358, 53 columns)", () => {
+  const stood = ["", "✻ Cogitated for 0s · done 10:07", "", "❯ /greet Bob", "", "⏺ Fine.", "", "✻ Worked for 0s · done 10:07", "", "❯ 1. Update the docs", "  2. Run the tests", "", "⏺ Fine.", "", "✻ Crunched for 0s · done 10:07", ""];
+  const box = [...EDGE, ...PLAIN, ...BOTTOM, ...FOOTS[0]!];
+  const left = ["", ...stood.slice(6)];
+
+  it("holds nothing new after the scroll: a sent message that is a list is no dialog", () => {
+    expect(free([...styled(left), ...box])).toBe(false);
+    expect(free([...styled(left), ...box], stood)).toBe(true);
+    // The row was text before the box grew, and blank after.
+    expect(free([...styled(left), ...box], ["  the end of an older message", ...stood.slice(1)])).toBe(true);
+  });
+
+  it("holds a dialog that begins on that row", () => {
+    expect(free([...styled(["❯ Allow", "  Deny", "  Enter to confirm · Esc to cancel", ...left.slice(1)]), ...box], stood)).toBe(false);
+  });
+
+  it("holds a new list under the old rows", () => {
+    expect(free([...styled([...left, "❯ 1. Update the docs", "  2. Run the tests", ""]), ...box], stood)).toBe(false);
   });
 });
 

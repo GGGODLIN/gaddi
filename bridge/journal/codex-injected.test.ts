@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { JsonObject } from "../json.ts";
 import { parseCodexTranscript } from "./codex.ts";
 
-// The first `user` row of a Codex session in a folder with an AGENTS.md, as codex-cli 0.179.0 wrote it
+// The first `user` row of a Codex session in a folder with an AGENTS.md, as codex-cli 0.180.0 wrote it
 // (2026-12-29, a session of its own): the file's text and the environment, one block each, in one row.
 // codex-cli 0.163.0 wrote the same first block (fixtures/codex-rewind).
 
@@ -54,5 +54,6 @@ describe("the project instructions Codex sends as a user turn", () => {
   test("words of the person's in the same row keep the row", () => {
     expect(said(row(AGENTS, "hello"))).toEqual([expect.stringMatching(/hello$/)]);
     expect(said(row(AGENTS, `${ENVIRONMENT}\n\nWhy is this set?`))).toEqual([expect.stringMatching(/Why is this set\?$/)]);
+    expect(said(row(AGENTS, `${ENVIRONMENT}\n\nWhich one is used?\n\n${ENVIRONMENT}`))).toEqual([expect.stringMatching(/Which one is used\?/)]);
   });
 });

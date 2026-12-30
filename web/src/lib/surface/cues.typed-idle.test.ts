@@ -41,10 +41,14 @@ describe("a Codex box found by the text Collie typed", () => {
         if (!POINTED.test(rowText(row))) return;
         // The cut keeps one row over the options: a box needs a blank row there.
         for (const cut of [rows, [{ segments: [] }, ...rows.slice(from)]]) {
+          const texts = cut.map((shown) => rowText(shown).trimEnd());
+          const last = texts.findLast((text) => text !== "") ?? "";
+          // An edge the screen does not show refuses whichever it is, so one of those stands for all.
+          const edges = ["  a status row \u00b7 of another screen", ...texts.filter((text) => EDGES.has(text))];
           for (const text of textsOf(cut, cut === rows ? from : 1)) {
-            for (const edge of EDGES) if (typedIdle(cut, IDLE, text, edge) !== null) wrong.push(`${name}: ${JSON.stringify(text)}`);
+            for (const edge of edges) if (typedIdle(cut, IDLE, text, edge) !== null) wrong.push(`${name}: ${JSON.stringify(text)}`);
             // With its own last row as the edge the dialog does pass: the edge is what refuses it.
-            if (cut.some((last) => typedIdle(cut, IDLE, text, rowText(last).trimEnd()) !== null)) alike++;
+            if (typedIdle(cut, IDLE, text, last) !== null) alike++;
           }
         }
       });
@@ -52,7 +56,7 @@ describe("a Codex box found by the text Collie typed", () => {
     expect(wrong).toEqual([]);
     expect(EDGES.size).toBeGreaterThan(5);
     expect(alike).toBeGreaterThan(10);
-  }, 20_000);
+  });
 
   it("is the box when it holds a numbered draft over the same status row, and not when a word of it is another", () => {
     const rows = fixtureRows("codex--v0156-draft-blank-line.txt");

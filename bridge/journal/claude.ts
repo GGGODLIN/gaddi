@@ -72,7 +72,7 @@ import {
   statFile,
   tailBytes,
 } from "./files.ts";
-import { clamp, type Clamped, MAX_RESULT_CHARS, MAX_TEXT_CHARS, stripAnsi, summarizeToolInput } from "./text.ts";
+import { clamp, fenced, MAX_RESULT_CHARS, MAX_TEXT_CHARS, stripAnsi, summarizeToolInput, type Clamped } from "./text.ts";
 import { classifyToolCall, type Hunk, type ToolCall } from "./tool-call.ts";
 import type {
   AgentSessionRef,
@@ -299,7 +299,7 @@ export function classifyUserText(
     const said = [output[1]!, output[2]!].map(printed).filter((stream) => stream !== "").join("\n");
     if (said === "") return null;
     // A note is drawn as Markdown, which would take a diff's `-` and `+` for bullets.
-    return { role: "note", text: said.includes("\n") && !said.includes("```") ? `\`\`\`\n${said}\n\`\`\`` : said };
+    return { role: "note", text: said.includes("\n") ? fenced(said) : said };
   }
 
   if (isEnvelope("task-notification", text)) {
