@@ -46,7 +46,7 @@
 // Pure: no DOM, no Bun API, no harness name. One log and one context always give one Surface.
 
 import { signInShown } from "./secret-field";
-import { edgeListHolds, readCuesFor, runningSign, withoutPromptEchoes, type CueRead } from "./cues";
+import { edgeListHolds, readCuesFor, runningSign, type CueRead } from "./cues";
 import { coveredFrame, dialogRowShown, findInputFrame, frameEdge, otherScreenUnder, overlayInRows, pastPrompt, rowText, type Frame, type FrameRow, type IdleProfile } from "./frame";
 import { LOST_STOP_READS, LOST_STOP_SPAN_MS, SETTLE_MS, type EdgeKind } from "./edges";
 import { isFree, type Ask, type Surface, type SurfaceComposer, type SurfaceModal, type SurfaceReason, type SurfaceTurn } from "./surface";
@@ -271,13 +271,17 @@ function composerOf(frame: Frame | null, blocked: boolean): SurfaceComposer {
 
 /**
  * The input frame of a screen read ({@link findInputFrame}), with one more rule for a box scrolled past
- * its prompt row ({@link pastPrompt}): a numbered answer above it alone is no dialog, nor are the rows the
- * person wrote ({@link onlyOwnLists}), but any other cue rules it out. Its anchors are an edge with a label and
- * a plain rule, which a transcript row (an echo of such a box) and a rule may also draw over a dialog; there the
- * screen reads as it does with no box at all, so a dialog under it is never read as "no dialog". A box with its
- * prompt row in view is taken as before.
+ * its prompt row ({@link pastPrompt}): a numbered answer above it alone is no dialog, but any other
+ * cue rules it out. Its anchors are an edge with a label and a plain rule, which a transcript row (an echo of such a
+ * box) and a rule may also draw over a dialog; there the screen reads as it does with no box at all, so
+ * a dialog under it is never read as "no dialog". A box with its prompt row in view is taken as before.
+ *
+ * `stood` is for a caller that proved the screen free, then typed into its box: the texts of the rows that screen
+ * had. The box scrolls as it fills, and the rows it had above it (the echo of a wrapped prompt, `❯ ` over an
+ * aligned row) and the list the caller typed then read as a dialog. With `stood`, only what is new counts
+ * ({@link nothingNew}).
  */
-export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile): Frame | null {
+export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile, stood?: ReadonlySet<string>): Frame | null {
   const found = findInputFrame(rows, idle);
   if (found === null || !pastPrompt(found)) return found;
   const { strength, cues } = readCuesFor(rows, null, idle);
@@ -288,36 +292,33 @@ export function inputFrameOf(rows: readonly FrameRow[], idle: IdleProfile): Fram
     const above = readCuesFor(rows.slice(0, found.top), null, idle);
     if (above.cues.some((cue) => cue.kind === "numbered-list") && readCuesFor(rows.slice(found.top), null, idle).strength === "none") return found;
   }
-  return onlyOwnLists(rows, found, idle) ? found : null;
-}
-
-/** Whether these rows hold no sign of a dialog: no cue at all, or a numbered list with no pointer and no key row. */
-function plainRows(rows: readonly FrameRow[], idle: IdleProfile): boolean {
-  const { strength, cues } = readCuesFor(rows, null, idle);
-  return strength === "none" || (strength === "weak" && cues.every((cue) => cue.kind === "numbered-list"));
+  return stood !== undefined && nothingNew(rows, found, idle, stood) ? found : null;
 }
 
 /**
- * Whether the list shapes around a scrolled box are the person's own: the echoes of sent prompts over it
- * ({@link withoutPromptEchoes}, `❯ ` over aligned rows) and a numbered list in its draft. The rows over the
- * box, the rows in it and the rows under it are read apart, so none of the three hides a dialog in another.
+ * Whether no dialog came up around a scrolled box since `stood`: the rows over it that were not on that screen and
+ * the rows under it hold no cue, and the box itself holds at most a bare numbered list. The three are read apart,
+ * and the known rows are taken out rather than blanked, so neither a gap nor a neighbour hides a dialog.
  */
-function onlyOwnLists(rows: readonly FrameRow[], found: Frame, idle: IdleProfile): boolean {
+function nothingNew(rows: readonly FrameRow[], found: Frame, idle: IdleProfile, stood: ReadonlySet<string>): boolean {
+  const none = (part: readonly FrameRow[]): boolean => readCuesFor(part, null, idle).strength === "none";
   const { first, last } = found.interior;
+  const typed = readCuesFor(rows.slice(first, last + 1), null, idle);
   return (
-    readCuesFor(rows.slice(last + 1), null, idle).strength === "none" &&
-    plainRows(rows.slice(first, last + 1), idle) &&
-    plainRows(withoutPromptEchoes(rows, found, idle).slice(0, found.top), idle)
+    none(rows.slice(0, found.top).filter((row) => !stood.has(rowText(row).trimEnd()))) &&
+    none(rows.slice(last + 1)) &&
+    typed.strength !== "strong" &&
+    typed.cues.every((cue) => cue.kind === "numbered-list")
   );
 }
 
-/** The Surface of one screen read, before time is applied. */
-export function surfaceOfScreen(input: ScreenInput, idle: IdleProfile | null): SurfaceRead {
+/** The Surface of one screen read, before time is applied. `stood`: see {@link inputFrameOf}. */
+export function surfaceOfScreen(input: ScreenInput, idle: IdleProfile | null, stood?: ReadonlySet<string>): SurfaceRead {
   if (input.rows === null) {
     return { surface: { revision: input.revision, turn: "unknown", modal: "unknown", composer: "unreachable" }, frame: null, cues: null };
   }
   const rows = input.rows;
-  const found = idle === null ? null : inputFrameOf(rows, idle);
+  const found = idle === null ? null : inputFrameOf(rows, idle, stood);
   const cues = readCuesFor(rows, found, idle);
   // A dialog drawn in the box's place (`idle.dialogsInBox`) hides the box: the screen makes no claim about it.
   const frame = idle?.dialogsInBox === true && cues.strength === "strong" ? null : found;

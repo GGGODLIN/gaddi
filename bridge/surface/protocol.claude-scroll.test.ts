@@ -213,6 +213,24 @@ describe("a long send with the person's own rows on the screen", () => {
     expect(receipt).toMatchObject({ outcome: "sent" });
   });
 
+  // Rows of real dialogs (claude--plan-approval, claude--v2283-fullscreen-plugin-marketplaces-pending), drawn over the
+  // box while the text goes in: right under the echo, where they look like more of it, and under a later answer.
+  test.each([
+    ["a plan's options under the echo", ECHO.slice(0, 2), ["   \u276f 1. Yes, and use auto mode", "     2. Yes, manually approve edits", "     3. Tell Claude what to change", "        shift+tab to approve with this feedback", "", "   ctrl+g to edit in nano"]],
+    ["a list with a plain pointer", ECHO, ["\u276f Allow", "  Deny", "", "  Enter to confirm \u00b7 Esc to cancel"]],
+    ["a wrapped key row alone", ECHO, ["   \u25cf Update 1 marketplace", "", "   Enter to apply changes \u00b7 Esc to", "   cancel"]],
+  ])("%s came up while Collie typed: no Enter", async (_name, above, dialog) => {
+    const pane = new ScrolledClaudePane("claude");
+    pane.transcript = [...above];
+    pane.afterInput = (p) => {
+      p.transcript = [...above, ...dialog];
+    };
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000002", text: LONG, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(receipt?.outcome).not.toBe("sent");
+    expect(pane.keysSeen).not.toContain("Enter");
+  });
+
   test("a message that is a list of its own: Enter goes, sent", async () => {
     const list = "Please do these in order, and stop at the first one that fails:\n1. Update the docs.\n2. Run the tests.\n3. Tell me the result.";
     const { receipt } = await sent(["\u25cf Ready.", ""], list);

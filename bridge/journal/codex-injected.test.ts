@@ -34,12 +34,14 @@ describe("the project instructions Codex sends as a user turn", () => {
     // The person pasted the whole block, to ask about it later.
     expect(said(named(["user.text"], AGENTS))).toEqual([`user: ${AGENTS}`]);
     expect(said(named(["agents_md.instructions", "user.text"], AGENTS, "hello"))).toEqual([expect.stringMatching(/hello$/)]);
-    expect(said(named(["unknown"], "<user_action>review</user_action>"))).toHaveLength(1);
+    expect(said(named(["agents_md.instructions"], AGENTS, "hello"))).toEqual([expect.stringMatching(/hello$/)]);
+    expect(said(named(["agents_md.instructions"], "rules in words of another version"))).toEqual([]);
+    expect(said(named(["unknown"], ENVIRONMENT))).toEqual([`user: ${ENVIRONMENT}`]);
   });
 
   test("a message about the file is still the person's", () => {
     const heading = "# AGENTS.md instructions are too long, cut them";
-    for (const text of [heading, `${heading}\n\n<INSTRUCTIONS>\nBe short.\n</INSTRUCTIONS>`, `Why does this say so?\n\n${AGENTS}`, `${AGENTS}\n\nShorten this for me.`]) {
+    for (const text of [heading, `${heading}\n\n<INSTRUCTIONS>\nBe short.\n</INSTRUCTIONS>`, `Why does this say so?\n\n${AGENTS}`, `${AGENTS}\n\nShorten this for me.`, `${AGENTS}\n\nWhich of the two is better?\n\n${AGENTS}`]) {
       expect(said(row(text))).toEqual([`user: ${text}`]);
     }
   });

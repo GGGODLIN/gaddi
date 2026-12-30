@@ -30,6 +30,11 @@ describe("a skill or a command file, which Claude Code records with its message 
     expect(classifyUserText("<command-message>tidy</command-message>\n<command-name>/tidy</command-name>")).toEqual({ role: "user", text: "/tidy" });
   });
 
+  test("a long paste behind it is still its arguments", () => {
+    const pasted = "a < b, ".repeat(200_000).trim();
+    expect(classifyUserText(SKILL.replace("Bob", () => pasted))?.text).toBe(`/greet ${pasted}`);
+  });
+
   test("a message tag with no command name beside it stays what the person wrote", () => {
     const text = "<command-message>is a tag I am asking about";
     expect(classifyUserText(text)).toEqual({ role: "user", text });
@@ -121,6 +126,7 @@ describe("a message that quotes one of these tags keeps every word", () => {
     `${SKILL} explain <b>why</b>`,
     `${SKILL}\nWhat closes it, <command-args> or </command-args>`,
     "<command-message>greet</command-message> why is this <command-name>/greet</command-name>",
+    "<command-message>keep this</command-message><command-name> </command-name>",
     "<bash-input>echo a</bash-input> or <bash-input>echo b</bash-input>",
     "<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr> or <bash-stdout>b</bash-stdout><bash-stderr></bash-stderr>",
     "[Request interrupted by user]",

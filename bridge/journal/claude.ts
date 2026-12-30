@@ -227,13 +227,15 @@ export function unwrapPastes(text: string): string {
  * other and nothing else (2.1.346 and 2.1.358). A message that quotes them has words before, between or after.
  */
 const SKILL_ROW =
-  /^<command-message>[^<]*<\/command-message>\s*<command-name>[^<]+<\/command-name>(?:\s*<command-args>(?:(?!<\/command-args>)[\s\S])*<\/command-args>)?(?:\s*<skill-format>[^<]*<\/skill-format>)?$/u;
+  /^<command-message>[^<]*<\/command-message>\s*<command-name>\/[^<\s][^<]*<\/command-name>(?:\s*<command-args>([\s\S]*)<\/command-args>)?$/u;
 /** What a `!` command printed, both streams in one row. The log holds their `<` as an entity, so a bare one is a person's. */
 const BASH_OUTPUT_ROW = /^<bash-stdout>([^<]*)<\/bash-stdout><bash-stderr>([^<]*)<\/bash-stderr>$/u;
 
 /** Whether a string content is a slash command the person ran: a built-in one opens with its name, a skill with its message. */
 function isCommand(text: string): boolean {
-  return isEnvelope("command-name", text) || SKILL_ROW.test(text.trim());
+  if (isEnvelope("command-name", text)) return true;
+  const skill = SKILL_ROW.exec(text.trim());
+  return skill !== null && skill[1]?.includes("</command-args>") !== true;
 }
 
 /** The shell command of a `bash-input` row, or null when the text is no such row. A second open tag makes it a message. */

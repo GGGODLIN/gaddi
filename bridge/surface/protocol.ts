@@ -6947,16 +6947,21 @@ export class SendProtocol {
     }
     const rows = readRows(grid.value.text);
     const own = state.match?.profile.idle ?? null;
-    // Once the text is written, a box it made look like a dialog is still known by the text (typedIdle).
-    const idle = own !== null && (step === "s1" || step === "s2") ? (typedIdle(rows, own, state.typedText ?? state.request.text) ?? own) : own;
+    // The screen S0 read, before anything was typed: what S1 and S2 read is held against it.
+    const s0 = step === "s1" || step === "s2" ? state.marks.s0 : null;
+    // Once the text is written, a box it made look like a dialog is still known by the text and the row S0 read under it.
+    const edge = s0?.frame == null ? null : s0.texts[s0.frame.bottom]!;
+    const idle = own !== null && edge !== null ? (typedIdle(rows, own, state.typedText ?? state.request.text, edge) ?? own) : own;
+    // The rows of a free screen S0 read are known: only new ones can be a dialog's.
+    const stood = s0?.frame != null && s0.surface.modal === "none" ? new Set(s0.texts) : undefined;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
-    const frame = idle === null ? null : inputFrameOf(rows, idle);
+    const frame = idle === null ? null : inputFrameOf(rows, idle, stood);
     const blocks = readerBlocks(rows, harness);
     const ask =
       this.deps.asks === undefined
         ? liftAsk(blocks, grid.value.revision)
         : this.deps.asks.publish(paneId, this.deps.generation(paneId) ?? "gone", liftDialog(blocks), askLifetimeOf(state.match));
-    const folded = surfaceOfScreen({ seq: 0, source: "screen", at: this.now(), revision: grid.value.revision, rows, ask }, idle).surface;
+    const folded = surfaceOfScreen({ seq: 0, source: "screen", at: this.now(), revision: grid.value.revision, rows, ask }, idle, stood).surface;
     const surface = this.deps.surfaceSeam === undefined ? folded : this.deps.surfaceSeam(folded, paneId);
     const texts = rows.map((row) => rowText(row).trimEnd());
     const plainRaw = rows.map(plainOf);

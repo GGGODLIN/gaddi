@@ -308,8 +308,13 @@ function enrichCall(call: ToolCall, raw: JsonValue | undefined): void {
 /** The kinds Codex gives the blocks it writes itself; a block the person typed is `user.text` (0.163.0 to 0.179.0). */
 const INJECTED_KINDS: ReadonlySet<JsonValue> = new Set(["agents_md.instructions", "environments.environment_context"]);
 const ENVIRONMENT_OPEN = "<environment_context>";
-/** An AGENTS.md as Codex sends it, whole: its heading (0.179.0 names the folder in it) and its tags. */
-const PROJECT_INSTRUCTIONS = /^# AGENTS\.md instructions(?: for [^\n]+)?\n+<INSTRUCTIONS>\n[\s\S]*<\/INSTRUCTIONS>$/;
+const INSTRUCTIONS_OPEN = /^# AGENTS\.md instructions(?: for [^\n]+)?\n+<INSTRUCTIONS>\n/;
+const INSTRUCTIONS_CLOSE = "</INSTRUCTIONS>";
+
+/** An AGENTS.md as Codex sends it, whole: its heading (0.179.0 names the folder in it), then one pair of tags. */
+function isInstructions(text: string): boolean {
+  return INSTRUCTIONS_OPEN.test(text) && text.indexOf(INSTRUCTIONS_CLOSE) === text.length - INSTRUCTIONS_CLOSE.length;
+}
 
 /**
  * Injected context Codex sends as a user turn. Rendering it as "You" would be actively wrong — the
@@ -321,12 +326,13 @@ const PROJECT_INSTRUCTIONS = /^# AGENTS\.md instructions(?: for [^\n]+)?\n+<INST
 function isInjectedContext(message: JsonObject): boolean {
   const meta = message.internal_chat_message_metadata_passthrough;
   const kinds = meta !== null && typeof meta === "object" && !Array.isArray(meta) ? meta.content_item_kinds : undefined;
-  if (Array.isArray(kinds) && kinds.length > 0) return kinds.every((kind) => INJECTED_KINDS.has(kind));
   const { content } = message;
+  // Fewer kinds than blocks leave a block unnamed, and it may be the person's.
+  if (Array.isArray(kinds) && kinds.length > 0) return kinds.every((kind) => INJECTED_KINDS.has(kind)) && !(Array.isArray(content) && content.length > kinds.length);
   const texts = Array.isArray(content) ? content.map((block) => blockText([block])) : [blockText(content)];
   const blocks = texts.map((text) => stripAnsi(text).trim()).filter((text) => text !== "");
   if (blocks[0]?.startsWith(ENVIRONMENT_OPEN) === true) return true;
-  return blocks.length > 0 && blocks.every((text) => PROJECT_INSTRUCTIONS.test(text) || (text.startsWith(ENVIRONMENT_OPEN) && text.endsWith("</environment_context>")));
+  return blocks.length > 0 && blocks.every((text) => isInstructions(text) || (text.startsWith(ENVIRONMENT_OPEN) && text.endsWith("</environment_context>")));
 }
 
 /** A rollout line, once JSON.parse has admitted it is an object at all. */
