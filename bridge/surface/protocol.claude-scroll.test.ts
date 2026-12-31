@@ -248,6 +248,24 @@ describe("a long send with the person's own rows on the screen", () => {
     expect(pane.keysSeen).not.toContain("Enter");
   });
 
+  // An answer had quoted the dialog word for word, so none of its rows is new when the real one opens.
+  test("a dialog whose rows all stood on the screen before the typing: no Enter", async () => {
+    const dialog = ["  shell \u00b7 sleep 600", "", "\u276f 1. Exit and stop tasks", "  2. Move to background and exit", "  3. Stay", "", "  Enter to confirm \u00b7 Esc to cancel", "", "\u25cf Ready.", ""];
+    const pane = new ScrolledClaudePane("claude");
+    pane.transcript = ["", ...ECHO, "", ...dialog];
+    let open = false;
+    pane.afterInput = (p) => {
+      if (p.box.length < LONG.length) return;
+      open = true;
+      p.transcript = ["", ...dialog];
+    };
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000006", text: LONG, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(open).toBe(true);
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.keysSeen).not.toContain("Enter");
+  });
+
   // Claude Code lets snow fall over a fresh chat (protocol.snow.test.ts): the rows over the echo differ in every read.
   const snow = (n: number): string[] => [` \u2590\u259b\u2588\u2588\u2588\u259b\u2588   Claude Code v2.1.358${" ".repeat(n)}\u2804 \u273b`, `${" ".repeat(n)}\u2808\u2880  *   /snow to turn off`];
 
