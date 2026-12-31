@@ -522,7 +522,7 @@ function canvasDataUrl(canvas: HTMLCanvasElement | undefined, mime: string | und
   if (canvas === undefined || canvas.width === 0 || canvas.height === 0) return null;
   try {
     // A photo goes back out as the JPEG it was: a 12 MP PNG is past the bridge's size cap.
-    return usableDataUrl(mime === "image/jpeg" ? canvas.toDataURL(mime, 0.92) : canvas.toDataURL("image/png"));
+    return usableDataUrl(mime === "image/jpeg" || mime === "image/jpg" ? canvas.toDataURL("image/jpeg", 0.92) : canvas.toDataURL("image/png"));
   } catch {
     return null;
   }

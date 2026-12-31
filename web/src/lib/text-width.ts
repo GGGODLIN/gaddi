@@ -235,15 +235,16 @@ function isEmojiPresentation(cluster: string, cp: number): boolean {
   return inRanges(cp, EMOJI_TEXT_DEFAULT_RANGES) || cluster.codePointAt(cluster.length - 1) === KEYCAP;
 }
 
-/** The width of a text made only of printable ASCII, box drawing (U+2500 to U+257F) and CJK ideographs
- *  (U+4E00 to U+9FFF), or null for any other text. No two of these join into one cluster, so the code
- *  units are the clusters and the segmenter is not needed; most rows of a terminal screen are such text. */
+/** Plain rows can mix narrow glyphs and CJK ideographs, each a cluster of its own. */
 function plainWidth(text: string): number | null {
-  let width = 0;
+  let width = text.length;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
-    if ((c >= 0x20 && c <= 0x7e) || (c >= 0x2500 && c <= 0x257f)) width += 1;
-    else if (c >= 0x4e00 && c <= 0x9fff) width += 2;
+    if (c >= 0x20 && c <= 0x7e) continue;
+    if (c >= 0x2500 && c <= 0x25fc) continue;
+    if (c >= 0xa0 && c <= 0x2ff && c !== 0xad) continue;
+    if ((c >= 0x2010 && c <= 0x2027) || (c >= 0x2190 && c <= 0x21ff)) continue;
+    if (c >= 0x4e00 && c <= 0x9fff) width++;
     else return null;
   }
   return width;

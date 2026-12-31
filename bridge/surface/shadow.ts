@@ -183,6 +183,7 @@ interface ParsedScreen {
   readonly profile: Profile | null;
   readonly rows: ReturnType<typeof readRows>;
   readonly blocks: readonly Block[];
+  readonly legacyFree: boolean;
 }
 
 function emptyCounters(): ShadowCounters {
@@ -488,9 +489,10 @@ export class SurfaceShadow {
     } else {
       readKey = `${String(grid.value.revision)}:${shortHash(grid.value.text)}`;
       state.lastRevision = grid.value.revision;
-      const { rows, blocks } = this.parse(state, grid.value.text, harness, profile);
+      const parsed = this.parse(state, grid.value.text, harness, profile);
+      const { rows, blocks } = parsed;
       this.push(state, { seq: ++state.seq, source: "screen", at, revision: grid.value.revision, rows, ask: this.askOf(agent.paneId, blocks, grid.value.revision, profile) });
-      state.lastLegacy = this.options.compare === false ? false : legacyFree(rows, blocks, harness);
+      state.lastLegacy = parsed.legacyFree;
     }
 
     const askBefore = askIdOf(state.read);
@@ -512,7 +514,8 @@ export class SurfaceShadow {
     const last = state.parsed;
     if (last !== null && last.text === text && last.harness === harness && last.profile === profile) return last;
     const rows = readRows(text);
-    state.parsed = { text, harness, profile, rows, blocks: readerBlocks(rows, harness) };
+    const blocks = readerBlocks(rows, harness);
+    state.parsed = { text, harness, profile, rows, blocks, legacyFree: this.options.compare === false ? false : legacyFree(rows, blocks, harness) };
     return state.parsed;
   }
 

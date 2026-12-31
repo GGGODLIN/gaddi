@@ -117,6 +117,18 @@ test("agrees with whole-file parsing at every prefix and reports Stop/re-send vi
   expect(shown(rows)).toEqual(["first", "reply", "corrected", "new-reply"]);
 });
 
+test("takes back a subagent's report that was delivered on the discarded branch", () => {
+  const command = (origin: JsonObject, prompt: string): JsonObject => ({ type: "queued_command", commandMode: "task-notification", origin, prompt });
+  const rows = [
+    ...old,
+    attachment("report", "old-reply", command({ kind: "task-notification" }, "<task-notification><task-id>a0123456789abcdef</task-id><summary>Done</summary><result>All good</result></task-notification>")),
+    attachment("handback", "report", command({ kind: "peer", from: "a1", handback: true, handbackReportText: "All good" }, "A subagent sent: All good")),
+    assistant("after-report", "handback"),
+  ];
+  expect(shown(rows)).toEqual(["first", "reply", "old", "old-reply", "report", "handback", "after-report"]);
+  expect(shown([...rows, user("replacement", "anchor")])).toEqual(["first", "reply", "replacement"]);
+});
+
 test("can rewind twice without reviving the first discarded branch", () => {
   const rows = [...old, user("second", "anchor"), assistant("second-reply", "second"), user("third", "anchor")];
   expect(shown(rows)).toEqual(["first", "reply", "third"]);

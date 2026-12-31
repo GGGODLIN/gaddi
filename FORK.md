@@ -122,7 +122,9 @@ Each entry says what it is, where it lives, and what it assumes.
   [`web/e2e/pane-glide.spec.ts`](/web/e2e/pane-glide.spec.ts) sets the claude pane working, because
   a blocked row here opens the list approval first (`web/src/hooks/use-list-approval.tsx`).
 - **Assumes.** This fork cuts its own releases on `main` (CLAUDE.md → *Fork branches and
-  releases*).
+  releases*). The systemd downgrade guard in [`cli/update.ts`](/cli/update.ts) uses `2.20.3`
+  as the last fork version that can take over a unit another manager owns. A configured upstream
+  update source uses the `1.33.3` cutoff instead.
 - **To upstream.** Leave it out. `bridge/index.ts` reading `updateRepoOf` instead of its own copy of
   the default is general and could go on its own.
 

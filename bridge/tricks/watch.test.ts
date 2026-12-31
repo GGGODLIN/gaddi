@@ -34,6 +34,18 @@ interface Probe {
   closed: string[];
 }
 
+/**
+ * Wait until a watch that was just opened reports, and has nothing old left to tell. macOS starts an FSEvents stream
+ * after `fs.watch` returned, so a write that lands before that is never told; and it then tells of the files the test
+ * made before the watch, which puts the debounce on and names them ahead of the change under test.
+ */
+async function live(p: Probe): Promise<void> {
+  if (process.platform !== "darwin") return;
+  const idle = p.watch.open().timers;
+  await Bun.sleep(300);
+  await until(() => p.watch.open().timers === idle);
+}
+
 // The production factory is not exported on purpose; a test needs one that opens a real `fs.watch`.
 const realFactory: WatchFactory = (dir, onEvent, onError) => {
   const handle = fsWatch(dir, { persistent: false, encoding: "utf8" }, (_type, name) => onEvent(name === "" || name === null ? null : name));
@@ -88,6 +100,7 @@ describe("one file", () => {
     const file = join(dir, "todo.md");
     await writeFile(file, "a");
     const p = probe([file]);
+    await live(p);
     await writeFile(file, "ab");
     await until(() => p.fires.length >= 1);
     expect(p.fires).toEqual([{ path: file, count: 1 }]);
@@ -99,14 +112,17 @@ describe("one file", () => {
     const file = join(dir, "todo.md");
     await writeFile(file, "first");
     const p = probe([file]);
+    await live(p);
     await writeFile(join(dir, ".todo.md.swp"), "second");
     await rename(join(dir, ".todo.md.swp"), file);
-    await Bun.sleep(250);
+    await until(() => p.fires.length >= 1);
+    await Bun.sleep(100);
     expect(p.fires).toEqual([{ path: file, count: 1 }]);
     // And the next save of the replaced file is seen too: the watch is on the folder, not on the old inode.
     await writeFile(join(dir, ".todo.md.swp"), "third");
     await rename(join(dir, ".todo.md.swp"), file);
-    await Bun.sleep(250);
+    await until(() => p.fires.length >= 2);
+    await Bun.sleep(100);
     expect(p.fires.length).toBe(2);
     p.watch.close();
   });
@@ -116,6 +132,7 @@ describe("one file", () => {
     const file = join(dir, "todo.md");
     await writeFile(file, "a");
     const p = probe([file]);
+    await live(p);
     await writeFile(join(dir, "other.md"), "x");
     await Bun.sleep(200);
     expect(p.fires).toEqual([]);
@@ -126,12 +143,15 @@ describe("one file", () => {
     const dir = await tempDir();
     const file = join(dir, "later.md");
     const p = probe([file]);
+    await live(p);
     expect(p.watch.open().handles).toBe(1);
     await writeFile(file, "now");
-    await Bun.sleep(250);
+    await until(() => p.fires.length >= 1);
+    await Bun.sleep(100);
     expect(p.fires).toEqual([{ path: file, count: 1 }]);
     await unlink(file);
-    await Bun.sleep(250);
+    await until(() => p.fires.length >= 2);
+    await Bun.sleep(100);
     // The file going away is a change as well.
     expect(p.fires.length).toBe(2);
     p.watch.close();
@@ -141,11 +161,15 @@ describe("one file", () => {
     const dir = await tempDir();
     const file = join(dir, "deep", "later.md");
     const p = probe([file]);
+    await live(p);
     expect(p.watch.open().handles).toBe(0);
     expect(p.watch.open().timers).toBe(1);
-    await mkdir(join(dir, "deep"));
-    await writeFile(file, "now");
-    await Bun.sleep(250);
+    // The folder comes with its file: a poll between the two would open the watch, and miss a write made as it opens.
+    await mkdir(join(dir, "made"));
+    await writeFile(join(dir, "made", "later.md"), "now");
+    await rename(join(dir, "made"), join(dir, "deep"));
+    await until(() => p.fires.length >= 1);
+    await Bun.sleep(100);
     expect(p.fires).toEqual([{ path: file, count: 1 }]);
     // The folder exists now: the watch is open and the poll has stopped.
     expect(p.watch.open()).toEqual({ handles: 1, timers: 0 });
@@ -158,13 +182,16 @@ describe("debounce", () => {
     const dir = await tempDir();
     const file = join(dir, "burst.md");
     await writeFile(file, "0");
-    // Wider than FAST: with a 40 ms debounce the burst became two fires on a loaded Windows VM.
-    const p = probe([file], { debounceMs: 150, maxWaitMs: 1000 });
+    // Wider than FAST: with a 40 ms debounce the burst became two fires on a loaded Windows VM, and macOS tells
+    // one burst in two parts that can stand more than 150 ms apart.
+    const p = probe([file], { debounceMs: 500, maxWaitMs: 3000 });
+    await live(p);
     for (const text of ["1", "22", "333", "4444", "55555"]) {
       await writeFile(file, text);
       await Bun.sleep(5);
     }
-    await Bun.sleep(600);
+    await until(() => p.fires.length >= 1);
+    await Bun.sleep(700);
     expect(p.fires.length).toBe(1);
     p.watch.close();
   });
@@ -175,6 +202,7 @@ describe("debounce", () => {
     await writeFile(file, "0");
     // A debounce longer than the gap between writes would wait for ever without the longest wait.
     const p = probe([file], { debounceMs: 100, maxWaitMs: 200 });
+    await live(p);
     const started = Date.now();
     let n = 0;
     while (Date.now() - started < 650) {
@@ -199,6 +227,7 @@ describe("links", () => {
     const link = join(dir, "current.md");
     await symlink(join(dir, "a", "one.md"), link);
     const p = probe([link]);
+    await live(p);
     // Two folders: the real file's and the link's own.
     expect(p.opened.toSorted()).toEqual([join(dir, "a"), dir].toSorted());
     await writeFile(join(dir, "a", "one.md"), "one, changed");
@@ -215,6 +244,8 @@ describe("links", () => {
     expect(p.closed).toContain(join(dir, "a"));
     expect(p.opened).toContain(join(dir, "b"));
 
+    // Its watch was opened just now.
+    await live(p);
     await writeFile(join(dir, "b", "two.md"), "two, changed");
     await until(() => p.fires.length >= 3);
     expect(p.fires.length).toBe(3);
@@ -232,6 +263,7 @@ describe("a trick that writes the file it watches", () => {
     const file = join(dir, "state.json");
     await writeFile(file, "{}");
     const p = probe([file]);
+    await live(p);
     // A change from outside: one fire.
     await writeFile(file, '{"a":1}');
     await until(() => p.fires.length >= 1);
@@ -253,6 +285,7 @@ describe("a trick that writes the file it watches", () => {
     const file = join(dir, "state.json");
     await writeFile(file, "{}");
     const p = probe([file]);
+    await live(p);
     // The events of this write are still waiting out the debounce when the run ends.
     await writeFile(file, "outside, during the run");
     p.watch.recordOwn();
@@ -266,8 +299,10 @@ describe("a trick that writes the file it watches", () => {
     const file = join(dir, "t.md");
     await writeFile(file, "x");
     const p = probe([file]);
+    await live(p);
     await utimes(file, new Date(2030, 0, 1), new Date(2030, 0, 1));
-    await Bun.sleep(200);
+    await until(() => p.fires.length >= 1);
+    await Bun.sleep(100);
     expect(p.fires.length).toBe(1);
     await utimes(file, new Date(2030, 0, 1), new Date(2030, 0, 1));
     await Bun.sleep(200);
@@ -283,10 +318,15 @@ describe("several files", () => {
     const two = join(dir, "two.md");
     await writeFile(one, "1");
     await writeFile(two, "2");
-    const p = probe([one, two]);
+    // Wider than FAST, for the same reason as the burst of five.
+    const p = probe([one, two], { debounceMs: 500, maxWaitMs: 3000 });
+    await live(p);
     await writeFile(one, "11");
+    // macOS tells one batch in no fixed order, so `two` waits until `one` was told.
+    await until(() => p.watch.open().timers === 1);
     await writeFile(two, "22");
-    await Bun.sleep(250);
+    await until(() => p.fires.length >= 1);
+    await Bun.sleep(100);
     expect(p.fires).toEqual([{ path: one, count: 2 }]);
     p.watch.close();
   });
@@ -296,8 +336,10 @@ describe("several files", () => {
     const file = join(dir, "same.md");
     await writeFile(file, "1");
     const p = probe([file, file]);
+    await live(p);
     await writeFile(file, "22");
-    await Bun.sleep(200);
+    await until(() => p.fires.length >= 1);
+    await Bun.sleep(100);
     expect(p.fires).toEqual([{ path: file, count: 1 }]);
     p.watch.close();
   });
@@ -357,6 +399,7 @@ describe("closing", () => {
     await writeFile(file, "a");
     // Longer debounce so macOS FSEvents delivery always lands before the debounce timer fires.
     const p = probe([file, join(dir, "gone", "x.md")], { debounceMs: 500, pollMs: 500 });
+    await live(p);
     expect(p.watch.open().handles).toBe(1);
     // The missing folder keeps the poll on; a write puts the debounce on.
     await writeFile(file, "bb");

@@ -1013,7 +1013,7 @@ describe("`watch` runs a trick, and never loops on its own writes", () => {
     const file = join(dir, "todo.md");
     await writeFile(file, "a");
     const counted = countingFactory();
-    const r = await rig([OK], { watchOptions: { ...FAST, factory: counted.factory } });
+    const r = await rig([OK], { watchOptions: { ...FAST, debounceMs: 1000, maxWaitMs: 1000, factory: counted.factory } });
     const trick = await makeTrick(r.configDir, "react", watchManifest(file), { "config.toml": "a = 1\n" });
     await switchOn(r.stateDir, "react");
     await tickAt(r, T0);
@@ -1024,12 +1024,11 @@ describe("`watch` runs a trick, and never loops on its own writes", () => {
     expect(counted.opened).toEqual([dir, dir]);
     expect(counted.closed).toEqual([dir]);
     await writeFile(file, "ab");
-    await tick(10);
-    expect(r.service.reactionCounts().timers).toBe(1);
+    await until(() => r.service.reactionCounts().timers === 1, "a pending watch timer");
     await r.service.setSwitch(HOST, "react", false);
     expect(counted.closed).toEqual([dir, dir]);
     expect(r.service.reactionCounts()).toEqual({ subscribed: false, watchers: 0, handles: 0, timers: 0, waiting: 0 });
-    await tick(150);
+    await tick(1100);
     expect(r.specs.length).toBe(2);
     r.service.stop();
   });

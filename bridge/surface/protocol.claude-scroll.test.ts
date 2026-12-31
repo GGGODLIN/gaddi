@@ -248,6 +248,74 @@ describe("a long send with the person's own rows on the screen", () => {
     expect(pane.keysSeen).not.toContain("Enter");
   });
 
+  // An answer had quoted the dialog word for word, so none of its rows is new when the real one opens.
+  test("a dialog whose rows all stood on the screen before the typing: no Enter", async () => {
+    const dialog = ["  shell \u00b7 sleep 600", "", "\u276f 1. Exit and stop tasks", "  2. Move to background and exit", "  3. Stay", "", "  Enter to confirm \u00b7 Esc to cancel", "", "\u25cf Ready.", ""];
+    const pane = new ScrolledClaudePane("claude");
+    pane.transcript = ["", ...ECHO, "", ...dialog];
+    let open = false;
+    pane.afterInput = (p) => {
+      if (p.box.length < LONG.length) return;
+      open = true;
+      p.transcript = ["", ...dialog];
+    };
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000006", text: LONG, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(open).toBe(true);
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.keysSeen).not.toContain("Enter");
+  });
+
+  // Claude Code lets snow fall over a fresh chat (protocol.snow.test.ts): the rows over the echo differ in every read.
+  const snow = (n: number): string[] => [` \u2590\u259b\u2588\u2588\u2588\u259b\u2588   Claude Code v2.1.358${" ".repeat(n)}\u2804 \u273b`, `${" ".repeat(n)}\u2808\u2880  *   /snow to turn off`];
+
+  test("snow falls over the person's own wrapped prompt: Enter goes, sent", async () => {
+    const pane = new ScrolledClaudePane("claude");
+    let reads = 0;
+    pane.beforeRead = () => {
+      pane.transcript = [...snow(++reads), ...ECHO, ...pane.transcript.filter((row) => row.startsWith("> "))];
+    };
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000004", text: LONG, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(receipt).toMatchObject({ outcome: "sent" });
+  });
+
+  test("a dialog that comes up under the falling snow: no Enter", async () => {
+    const pane = new ScrolledClaudePane("claude");
+    let reads = 0;
+    pane.beforeRead = () => {
+      const dialog = pane.box.length >= LONG.length ? ["\u276f Allow", "  Deny", "", "  Enter to confirm \u00b7 Esc to cancel", ""] : [];
+      pane.transcript = [...snow(++reads), ...ECHO, ...dialog];
+    };
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000005", text: LONG, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.keysSeen).not.toContain("Enter");
+  });
+
+  // The snow's marks are `*`, `\u273b` and one-dot braille: an option may start with one.
+  test.each([
+    [["\u276f Allow", "    Deny"], ["\u276f Allow", "  * Deny"]],
+    [["\u276f Allow", "    Deny"], ["\u276f Allow", "  \u273b Deny"]],
+    [["\u276f   Allow", "  Deny"], ["\u276f * Allow", "  Deny"]],
+    [["\u276f Allow   it", "  Deny"], ["\u276f Allow * it", "  Deny"]],
+  ])("the old rows %j, then a dialog that differs by a snow mark %j: no Enter", async (old, dialog) => {
+    const pane = new ScrolledClaudePane("claude");
+    pane.transcript = [...old, ""];
+    pane.afterInput = (p) => {
+      if (p.box.length >= LONG.length) p.transcript = [...dialog, ""];
+    };
+    const { protocol } = rig({ pane, version: "2.1.358" });
+    const { receipt } = await protocol.handle({ id: "own-rows-000007", text: LONG, mode: "send" }, { session: "main", paneId: "%1", harness: "claude" });
+    expect(receipt).toMatchObject({ outcome: "typed_not_submitted" });
+    expect(pane.keysSeen.filter((key) => key === "Enter" || key === "Tab")).toEqual([]);
+  });
+
+  test("Claude's own survey over the box: Enter goes, sent", async () => {
+    const { receipt } = await sent(["\u25cf Ready.", "", "\u25cf How is Claude doing this session? (optional)", "  1: Bad    2: Fine   3: Good   0: Dismiss", ""], LONG);
+    expect(receipt).toMatchObject({ outcome: "sent" });
+  });
+
   test("a message that is a list of its own: Enter goes, sent", async () => {
     const { receipt } = await sent(["\u25cf Ready.", ""], list);
     expect(receipt).toMatchObject({ outcome: "sent" });
