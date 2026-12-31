@@ -6986,7 +6986,7 @@ export class SendProtocol {
     // Once the text is written, a box it made look like a dialog is still known by the text and the row S0 read under it.
     const edge = s0?.frame == null ? null : s0.texts[s0.frame.bottom]!;
     const idle = own !== null && edge !== null ? (typedIdle(rows, own, state.typedText ?? state.request.text, edge) ?? own) : own;
-    // The rows of a free screen S0 read are known: only new ones can be a dialog's.
+    // The rows of a free screen S0 read are known: only new ones, or a key row, can be a dialog's.
     const stood = s0?.frame != null && s0.surface.modal === "none" ? s0.texts.slice(0, s0.frame.top) : undefined;
     // The frame the Surface reads too (inputFrameOf): a box scrolled past its prompt row over a dialog is none.
     const frame = idle === null ? null : inputFrameOf(rows, idle, stood);
