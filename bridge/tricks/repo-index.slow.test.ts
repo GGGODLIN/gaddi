@@ -134,7 +134,8 @@ describe.if(posix)("a git that hangs", () => {
     // A git that does what git does, except `fetch`: that one starts a long sleep and hangs on it.
     await writeFile(join(bin, "git"), `#!/bin/sh\nfor a in "$@"; do\n  if [ "$a" = fetch ]; then echo $$ > "$HUNG_PID"; exec sleep 60; fi\ndone\nexec ${real} "$@"\n`);
     await chmod(join(bin, "git"), 0o755);
-    const r = await rig(fx.bare, { timeoutMs: 1500 });
+    // The deadline covers the steps before the fetch too: with 1.5 s a loaded Mac was stopped in one of those.
+    const r = await rig(fx.bare, { timeoutMs: 6000 });
     const hung = new RepoIndexTricks({ ...r.deps, git: undefined, allowFile: false, now: undefined, env: { PATH: `${bin}:/usr/bin:/bin`, HOME: join(root, "home"), HUNG_PID: pidFile } });
     const started = Date.now();
     const answer = await hung.list({ rid: rid(), url: LINK });
@@ -153,5 +154,5 @@ describe.if(posix)("a git that hangs", () => {
     expect(alive).toBe(false);
     // The slot is free and the temp folder went.
     expect((await readdir(tricksStateDir(r.stateDir)).catch(() => [])).filter((n) => n.startsWith(REPO_FETCH_PREFIX))).toEqual([]);
-  });
+  }, 30_000);
 });
