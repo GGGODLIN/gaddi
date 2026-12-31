@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { JsonObject, JsonValue } from "../json.ts";
 import { classifyUserText, createClaudeReducer, parseClaudeTranscript } from "./claude.ts";
+import { MAX_TEXT_CHARS } from "./text.ts";
 
 // `user` rows Claude Code 2.1.358 wrote in a session of its own (2026-12-29, an empty config folder, made-up
 // words): the row shapes are the program's, only the ids are shortened. Each case names what the phone drew.
@@ -84,6 +85,29 @@ describe("a shell command typed with `!`", () => {
     const text = classifyUserText("<bash-stdout>- a\n  ~~~~ here\n```\n+ b</bash-stdout><bash-stderr></bash-stderr>")?.text ?? "";
     expect(text.split("\n").filter((line) => /^\s*(?:```|~~~)/.test(line))).toEqual(["```", "```"]);
     expect(text.replaceAll("\u200b", "")).toBe("```\n- a\n  ~~~~ here\n```\n+ b\n```");
+  });
+
+  test("long multi-line output is clamped before fencing so its closing fence stays intact", () => {
+    const big = `${"line of diff\n".repeat(2500)}end`;
+    const entries = read(user(`<bash-stdout>${big}</bash-stdout><bash-stderr></bash-stderr>`));
+    expect(entries).toHaveLength(1);
+    const part = entries[0]!.parts[0]!;
+    expect(part.kind).toBe("text");
+    if (part.kind === "text") {
+      expect(part.truncated).toBe(true);
+      expect(part.text.startsWith("```\n")).toBe(true);
+      expect(part.text.endsWith("\n```")).toBe(true);
+    }
+  });
+
+  test("a fenced local command note still has the transcript length limit", () => {
+    const output = `\`\`\`\n${"x".repeat(MAX_TEXT_CHARS + 1)}\n\`\`\``;
+    const [entry] = read(user(`<local-command-stdout>${output}</local-command-stdout>`));
+    expect(entry?.parts[0]).toMatchObject({
+      kind: "text",
+      text: output.slice(0, MAX_TEXT_CHARS),
+      truncated: true,
+    });
   });
 
   test("a command that printed nothing leaves no blank turn", () => {

@@ -23,6 +23,15 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **Add to it and Replace work when the cursor sits inside a Claude Code draft.** When the terminal cursor was not at the end of the draft, both buttons were refused and showed the same draft card again. Gaddi now moves the cursor to the end of the draft first. Nothing to turn on. Thanks @Mapel (#986, fixes #985). ([3f98c19](https://github.com/AltanS/collie/commit/3f98c19), [5d99bbb](https://github.com/AltanS/collie/commit/5d99bbb))
+- **A key press from the Keys board redraws a scrolled-up mirror.** While you are scrolled up in a terminal mirror, tapping a key now refreshes the screen without snapping you back to the bottom, while Find and Load older stay frozen. Nothing to turn on. Thanks @rezzminator (#987). ([961cffb](https://github.com/AltanS/collie/commit/961cffb), [5d99bbb](https://github.com/AltanS/collie/commit/5d99bbb))
+- **Sends, photos and file paths reach omp 19.9 past word completions and popups.** Inline grey word completions, `@file` and mid-line `/command` popups, photos, messages ending in a file path and ask skip hints no longer stop Enter from submitting your message. Nothing to turn on. Thanks @rezzminator (#998, #1003). ([c19a1f2](https://github.com/AltanS/collie/commit/c19a1f2), [120c445](https://github.com/AltanS/collie/commit/120c445), [5d99bbb](https://github.com/AltanS/collie/commit/5d99bbb))
+- **omp 19.9 questions, approvals, plan review, `/resume`, `/switch` and commands work from the phone.** Tool approvals with keycap footers, four-option plan review, wide `/switch`, multi-question and checkbox Ask forms, `/resume` and `/login` show their cards again, and the command palette matches omp 19.9's current commands (replacing `/drop` with `/delete`). Nothing to turn on. Thanks @rezzminator (#995, #996, #997, closes #866). ([6300e8d](https://github.com/AltanS/collie/commit/6300e8d), [5c2ff0c](https://github.com/AltanS/collie/commit/5c2ff0c), [a7017b1](https://github.com/AltanS/collie/commit/a7017b1), [5d99bbb](https://github.com/AltanS/collie/commit/5d99bbb))
+- **Chat shows omp 19.9's diffs, file writes, past questions, code runs, notices and todo list.** Edit and write cards show real diffs and file names, `/clear` starts Chat fresh, system reminders and the silent abort marker stay hidden, notices show their titles, answered questions show the chosen labels, and `eval` and `$` Python runs show code and output. Nothing to turn on. Thanks @rezzminator (#994, #999). ([1fa7368](https://github.com/AltanS/collie/commit/1fa7368), [f299ff3](https://github.com/AltanS/collie/commit/f299ff3), [5d99bbb](https://github.com/AltanS/collie/commit/5d99bbb))
+- **`collie doctor` no longer warns on blind sends to Devin panes.** Name-only agents have no input profile yet, so Gaddi cannot confirm whether a send landed, and `collie doctor` now keeps their send, hold and screen rows informational like a shell's. Nothing to turn on. Thanks @pypeaday (#982). ([cf0ff2c](https://github.com/AltanS/collie/commit/cf0ff2c))
+
 ## [2.20.4] - 2026-12-31
 
 ### Changed
