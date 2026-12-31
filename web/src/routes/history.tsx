@@ -220,6 +220,8 @@ export function HistoryRoute() {
     return () => sizes.disconnect();
   }, [shown, skipNewest]);
 
+  // Set by a jump that draws more turns: it leaves the tail even when its target ends up beside the newest turn.
+  const leaveTail = useRef(false);
   /**
    * Send the reader to a turn by index, rendering far enough back to reach it first. React needs a
    * paint before the element exists, so the scroll runs in an effect keyed on the cursor.
@@ -230,6 +232,7 @@ export function HistoryRoute() {
       const needed = Math.min(entries.length - index + 10, entries.length); // a little context above the target
       const top = entries.length - renderCount;
       const bottom = entries.length - skipNewest;
+      leaveTail.current = needed > renderCount;
       if (index < top - RENDER_STEP || index >= bottom) {
         setRenderCount(Math.min(entries.length - index + JUMP_CONTEXT, entries.length));
         setSkipNewest(Math.max(0, entries.length - index - 1 - JUMP_CONTEXT));
@@ -250,8 +253,8 @@ export function HistoryRoute() {
     landed.current = cursorUuid;
     node.scrollIntoView({ block: "center" });
     // A list that follows its newest turn takes the reader back down when it or the screen changes size, so it has
-    // to stop, and only `scrollToChild` stops it. Not for a target that leaves you at the newest turn anyway.
-    if (skipNewest === 0 && el.scrollHeight - el.scrollTop - el.clientHeight <= TAIL_STEP) return;
+    // to stop, and only `scrollToChild` stops it. Not for a target already drawn that leaves you at the newest turn anyway.
+    if (!leaveTail.current && skipNewest === 0 && el.scrollHeight - el.scrollTop - el.clientHeight <= TAIL_STEP) return;
     listRef.current?.scrollToChild(node, true);
     node.scrollIntoView({ block: "center" });
   }, [cursorUuid, shown, skipNewest]);

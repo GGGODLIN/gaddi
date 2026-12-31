@@ -23,6 +23,28 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Added
+
+- **Devin CLI panes show their name and status on herdr-core.** Gaddi showed a Devin pane as a plain shell. It now shows whether Devin is working, done or waiting for you, with Devin's own status message, and Gaddi's Claude hooks stay silent when Devin runs hooks imported from `~/.claude/settings.json`. Gaddi cannot read Devin's screen yet, so it sends your message without checking that the message box is free, as in a shell. Nothing to turn on, and there is no switch to turn it off. Thanks @pypeaday (#969).
+
+### Changed
+
+- **Built on upstream Collie 1.34.0.** AltanS/collie v1.34.0, commit f0308a3c5.
+
+### Fixed
+
+- **Gaddi no longer replaces a systemd service that you or another tool declare.** On Linux, Home Manager or a dotfiles tool can own the service file that runs Gaddi. Until now `collie start`, `collie restart` and every update, also one from the phone, deleted that tool's link and wrote Gaddi's own file there, so your declared settings were lost. When the file was read-only instead, the bridge stopped and did not come back. Gaddi now only asks systemd to start, stop or restart such a service. If the service starts another copy of Gaddi than the one an update replaces, the update leaves the bridge running and says what to change. Is there a folder `current` in your install? Then make sure that your unit starts `current/bin/collie` before you take this update, because the updater of Gaddi 2.20.3 can still replace a unit that starts another file. Did Gaddi replace your link already? Delete `~/.config/systemd/user/collie.service`, apply your own setup again, then run `collie restart`. `docs/install.md` → *Your own systemd unit* has an example. Nothing to turn on.
+- **Claude Code 2.1.358's question dialogs show their cards again.** Questions on several tabs, questions with more than one answer, typed answers and the final review have their buttons back. The "A dialog is waiting" notice now goes away with the dialog, without dropping a hook-held permission. Nothing to turn on. Thanks @rezzminator (#978).
+- **Claude Code's offer to set up auto mode can be answered from the phone.** Claude Code asks "Teach auto mode about your environment?" above its message box. The phone showed no buttons and treated the box as free. It now shows a card, the setup lists that follow have a Toggle button, and the status line rows hide while a dialog card is open so the buttons stay in view. Nothing to turn on. Thanks @OowhitecatoO (#947).
+- **A subagent's report shows in Chat where Claude received it.** Outside auto mode and in Code Mode, a returned report now appears as a System note where it landed, also when it arrives mid-turn. The Agent card shows the report itself, keeps any security warning on a flagged report, and still says when a subagent failed. Nothing to turn on. Thanks @OowhitecatoO (#968).
+- **Claude Code's falling snow no longer holds back slash commands.** Gaddi took the moving flakes above a new chat for a changed screen and did not press Enter. It now ignores the snow on Claude panes while normal turn lines keep working. Nothing to turn on. Thanks @rezzminator (#975).
+- **Pi's permission dialog shows as a card again with pi-permission-system 53.** That version added two rows, Edit pattern and Save as a rule, which Gaddi did not know. The card has buttons for the four Yes and No answers, and works over taller footers. Use the Keys pad for the two new rows. Nothing to turn on. Thanks @paxcalpt (#956).
+- **An empty Antigravity box no longer looks like an unsent draft.** In accept-edits, plan and best-of-n modes, Gaddi took the grey hint in the box for your own text. Pasted text stays recognised as a draft. Nothing to turn on. Thanks @kingsgold (#950).
+- **A send slower than 10 seconds keeps its connection.** The bridge no longer closes a slow send while the phone still waits for its answer. Nothing to turn on. Thanks @rezzminator (#976).
+- **Messages to a busy agent go out on an overloaded machine.** Gaddi waits longer for its own slow screen reads before refusing a send, and Replace waits for an input box that is still emptying. Nothing to turn on. Thanks @rezzminator (#973).
+- **A model's own tag stays in the pane's model label.** Names such as `openrouter:deepseek/deepseek-r1:free` and `ollama:qwen3-coder:30b` now show `deepseek-r1:free` and `qwen3-coder:30b` instead of only the tag. Nothing to turn on. Thanks @xfurqan0 (#967).
+- **Downgrades protect systemd units that another tool manages.** On a checkout with such a unit, Gaddi refuses to switch in place to a fork release that could overwrite the unit or leave the service stopped.
+
 ## [2.20.3] - 2026-12-30
 
 ### Changed

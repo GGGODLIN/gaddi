@@ -49,6 +49,7 @@ import { signInShown } from "./secret-field";
 import { edgeListHolds, readCuesFor, runningSign, type CueRead } from "./cues";
 import { coveredFrame, dialogRowShown, findInputFrame, frameEdge, otherScreenUnder, overlayInRows, pastPrompt, rowText, type Frame, type FrameRow, type IdleProfile } from "./frame";
 import { LOST_STOP_READS, LOST_STOP_SPAN_MS, SETTLE_MS, type EdgeKind } from "./edges";
+import { snowless } from "./snow";
 import { isFree, type Ask, type Surface, type SurfaceComposer, type SurfaceModal, type SurfaceReason, type SurfaceTurn } from "./surface";
 
 /** The sources the fold reads. */
@@ -304,7 +305,7 @@ function nothingNew(rows: readonly FrameRow[], found: Frame, idle: IdleProfile, 
   const none = (part: readonly FrameRow[]): boolean => readCuesFor(part, null, idle).strength === "none";
   const { first, last } = found.interior;
   const typed = readCuesFor(rows.slice(first, last + 1), null, idle);
-  return none(rowsSince(rows.slice(0, found.top), stood)) && none(rows.slice(last + 1)) && typed.strength !== "strong" && typed.cues.every((cue) => cue.kind === "numbered-list");
+  return none(rowsSince(rows.slice(0, found.top), stood, idle.volatile.above.snow === true)) && none(rows.slice(last + 1)) && typed.strength !== "strong" && typed.cues.every((cue) => cue.kind === "numbered-list");
 }
 
 /**
@@ -314,9 +315,12 @@ function nothingNew(rows: readonly FrameRow[], found: Frame, idle: IdleProfile, 
  * start under it, and then that row counts as new. All below the run is new, a row that reads like an old one too.
  * New text with no blank row between it and the run, at either end, is read with that block of the run, since one of
  * a dialog's own rows may be the one that matched. Blank rows are left out: a few in a row end the run of rows a dialog is looked for in.
+ * Where snow falls (`idle.volatile.above.snow`) both screens are compared with it taken off; the rows returned keep it.
  */
-function rowsSince(above: readonly FrameRow[], stood: readonly string[]): readonly FrameRow[] {
-  const texts = above.map((row) => rowText(row).trimEnd());
+function rowsSince(above: readonly FrameRow[], before: readonly string[], snow: boolean): readonly FrameRow[] {
+  const read = (text: string): string => (snow ? snowless(text) : text);
+  const texts = above.map((row) => read(rowText(row).trimEnd()));
+  const stood = before.map(read);
   let start = 0;
   let end = 0;
   for (const first of [0, 1]) {

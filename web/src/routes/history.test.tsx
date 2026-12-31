@@ -177,6 +177,7 @@ describe("HistoryRoute — a long conversation", () => {
     const user = userEvent.setup();
     render(<RouterProvider router={makeRouter(() => ({ ...emptyHistory(), total: 1000, entries: turns(0, 1000) }))} />);
     await screen.findByText("turn 999");
+    expect(screen.queryByRole("button", { name: "Scroll to latest" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next message you sent" }));
     expect(screen.getByText("turn 0")).toBeInTheDocument();
     expect(drawn().length).toBeLessThan(200);
@@ -192,5 +193,18 @@ describe("HistoryRoute — a long conversation", () => {
     await screen.findByText("turn 999");
     await user.click(screen.getByRole("button", { name: "Previous message you sent" }));
     expect(screen.queryByRole("button", { name: "Scroll to latest" })).not.toBeInTheDocument();
+  });
+
+  it("a jump that draws older turns stops following, also with its target beside the newest turn", async () => {
+    const user = userEvent.setup();
+    render(<RouterProvider router={makeRouter(() => ({ ...emptyHistory(), total: 1000, entries: turns(0, 1000) }))} />);
+    await screen.findByText("turn 999");
+    const previous = screen.getByRole("button", { name: "Previous message you sent" });
+    await user.click(previous);
+    // jsdom lays nothing out, so every target stands at the bottom. Turn 900 is not drawn yet.
+    await user.click(previous);
+    expect(screen.getByText("turn 900")).toBeInTheDocument();
+    expect(screen.getByText("turn 999")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Scroll to latest" })).toBeInTheDocument();
   });
 });

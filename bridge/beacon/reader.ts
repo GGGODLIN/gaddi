@@ -1,10 +1,10 @@
 // The sweep: every beacon in the directory, decided live or expired, as of now.
 //
-// Pure and injectable. The directory and the pid probe are seams the caller supplies, so the whole
-// of this module runs under `bun test` with no temp files and no live process — the repo convention
-// (sessions.test.ts, state-engine.test.ts). The concrete filesystem and platform implementations of
-// those seams live OUTSIDE bridge/beacon/ — no filesystem call of any kind appears under this
-// directory, and M11/04 greps for that rather than trusting it.
+// Injectable, and with one memo and no other state (`markersByName`). The directory and the pid probe
+// are seams the caller supplies, so the whole of this module runs under `bun test` with no temp files
+// and no live process — the repo convention (sessions.test.ts, state-engine.test.ts). The concrete
+// filesystem and platform implementations of those seams live OUTSIDE bridge/beacon/ — no filesystem
+// call of any kind appears under this directory, and M11/04 greps for that rather than trusting it.
 //
 // A BEACON IS A HINT, NEVER A CONTROL CHANNEL (.adr/0024). Nothing this module returns may cause a
 // send, a key, a rename or a close. Its output feeds the snapshot join (M11/03) and the journal key
@@ -61,7 +61,9 @@ async function pidIsStillOurs(record: BeaconRecord, liveness: BeaconLiveness): P
 
 /**
  * The markers behind each file name. A name IS the digest of its markers, so this can never go stale:
- * a file nobody asks about is read once and skipped after, and one a pane needs is read every sweep.
+ * a beacon nobody asks about is read once and skipped after, and one a pane needs is read every sweep.
+ * A file that did not parse is not remembered, so a torn write is read again. Kept per directory object:
+ * a caller that builds a new seam for each sweep gets the same answers and reads every file each time.
  */
 const markersByName = new WeakMap<BeaconDirectory, Map<string, readonly BeaconMarker[]>>();
 
@@ -118,7 +120,8 @@ async function readOne(
 }
 
 /**
- * Every readable beacon in the directory, live and expired, ordered by key.
+ * Every readable beacon in the directory whose markers are `wanted` (all of them when no filter is given),
+ * live and expired, ordered by key.
  *
  * TOTAL OVER GARBAGE. An unlistable directory, a file that is not ours, a torn write, a newer
  * schema, a symlink the seam declined to follow, a read that failed mid-sweep — each is skipped and
