@@ -46,13 +46,29 @@ describe("signLocalBuild: a local macOS build keeps one identity across updates"
     expect(r.files.exists(`${APP}/Contents/left-over`)).toBe(false);
   });
 
-  test("the app cannot be signed: no half-made app stays behind", () => {
+  test("the app cannot be signed: the build goes on and says why", () => {
     const r = run({ [CODESIGN_IDENTITY_ENV]: ID }, "darwin", {
       answers: [["codesign", { perCall: (n) => (n === 1 ? {} : { code: 1, stderr: "errSecInternalComponent" }) }]],
     });
     expect(r.outcome).toBe("failed");
-    expect(r.files.exists(`${APP}/Contents/Info.plist`)).toBe(false);
     expect(r.warnings.join("\n")).toContain("errSecInternalComponent");
+  });
+
+  test("the app's folder cannot be written: the build goes on and says why", () => {
+    const files = fakeFiles({ [BIN]: "" });
+    files.write = () => {
+      throw new Error("EACCES: permission denied");
+    };
+    const warnings: string[] = [];
+    const outcome = signLocalBuild(ROOT, BIN, {
+      env: { [CODESIGN_IDENTITY_ENV]: ID },
+      host: hostFor("darwin"),
+      exec: fakeExec({}),
+      files,
+      warn: (line) => warnings.push(line),
+    });
+    expect(outcome).toBe("failed");
+    expect(warnings.join("\n")).toContain("EACCES");
   });
 
   test("set off macOS: skipped, and the reason is said", () => {

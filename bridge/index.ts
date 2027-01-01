@@ -1346,7 +1346,7 @@ const updateMonitor = new UpdateMonitor({
 // functions (`UpdateActionDeps`) and no `Bun.spawn` at all.
 //
 // WHICH BINARY. `bin/collie` in the checkout when there is one — that is what the operator's own
-// `collie update` would run, and on a compiled install it is exactly `process.execPath`. The
+// `collie update` would run, and on a compiled install it is the code of `process.execPath`. The
 // fallback matters for the source-mode bridge (`bun bridge/index.ts`), where `execPath` is Bun
 // itself: there, with no compiled binary present, there is nothing honest to spawn, and the route
 // answers 503 rather than shelling out to something that is not Collie.

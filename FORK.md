@@ -164,8 +164,9 @@ Each entry says what it is, where it lives, and what it assumes.
   identifier `com.gggodlin.gaddi.collie`, and makes `bin/Collie.app`, the same binary in the smallest
   possible app with that bundle id. The LaunchAgent then executes the app's binary (`Program`) with
   `bin/collie` still as its `argv[0]`. Unset, nothing runs and there is no app. Set off macOS, or when
-  a step fails or runs past 60 s, the build goes on without the app and says why. Every build drops the
-  app of an earlier one first, so the service never runs an older build's code.
+  a step fails or runs past 60 s, the build goes on without a signed app and says why. A build that
+  signs nothing and finds an earlier app puts its own binary under the app executable's name, because a
+  LaunchAgent written for the app names that file; the next `start` names `bin/collie` again.
 - **Why.** macOS privacy (TCC) asks once per program for the Desktop folder, and until the operator
   answers, the bridge's file reads wait and pages hang while `/api/health` answers (fork 2.17.4,
   2026-11-28; fork 2.20.5, 2027-01-01). Signing alone did not help: TCC knows a bare executable by its
@@ -177,7 +178,7 @@ Each entry says what it is, where it lives, and what it assumes.
   `Program` key in `launchAgentPlist` ([`cli/unit.ts`](/cli/unit.ts)); tests in
   [`cli/codesign.test.ts`](/cli/codesign.test.ts), [`cli/build.test.ts`](/cli/build.test.ts) and
   [`cli/lifecycle.test.ts`](/cli/lifecycle.test.ts). `bun run build:cli` and the release workflow's
-  compile do not sign and make no app.
+  compile make no app and do not sign with this identity.
 - **Assumes.** A code-signing certificate in the operator's login keychain that `codesign` may use
   without a prompt (the operator's Apple Development certificate, 2026-11-28).
 - **To upstream.** Could go as a general opt-in for macOS hosts, with the identifier made neutral or

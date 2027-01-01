@@ -131,9 +131,14 @@ export function macAppBundle(root: string): string {
   return `${root}/bin/${MAC_APP}`;
 }
 
-/** The file launchd executes when {@link macAppBundle} is there. */
+/** The file launchd executes when the app of `root` is a signed one. */
 export function macAppExecutable(root: string): string {
   return `${macAppBundle(root)}/${MAC_APP_EXECUTABLE}`;
+}
+
+/** Only a signed app has this file ({@link macAppBundle}); the stand-in a later unsigned build leaves does not. */
+export function macAppInfo(root: string): string {
+  return `${macAppBundle(root)}/Contents/Info.plist`;
 }
 
 /** The binary's own path under the one name the rest of Collie knows: an app's executable reads as its `bin/collie`. */

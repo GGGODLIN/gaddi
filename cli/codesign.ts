@@ -23,7 +23,7 @@ export const CODESIGN_TIMEOUT_MS = 60_000;
 
 export type SignOutcome = "unset" | "not-macos" | "signed" | "failed";
 
-export interface SignDeps {
+interface SignDeps {
   readonly env: Environment;
   readonly host: Host;
   readonly exec: Pick<Exec, "capture">;
@@ -55,8 +55,8 @@ const INFO_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 
 /**
  * Sign the freshly compiled binary at `binary`, and make the signed app in {@link macAppStaging},
- * when the operator named an identity. A failure never fails the build: the app is left out, the
- * LaunchAgent then starts `bin/collie` as every build before did, and the line says why.
+ * when the operator named an identity. A failure never fails the build: there is no signed app then,
+ * `start` has the LaunchAgent run `bin/collie` as before, and the line says why.
  */
 export function signLocalBuild(root: string, binary: string, deps: SignDeps): SignOutcome {
   const identity = deps.env[CODESIGN_IDENTITY_ENV]?.trim() ?? "";
@@ -66,18 +66,21 @@ export function signLocalBuild(root: string, binary: string, deps: SignDeps): Si
     return "not-macos";
   }
   const staging = macAppStaging(root);
-  deps.files.removeTree(staging);
   const sign = (path: string): string | null =>
     failure(deps, "codesign", ["--force", "--sign", identity, "--identifier", CODESIGN_IDENTIFIER, path]);
   const assemble = (): string | null => {
-    deps.files.mkdirp(`${staging}/Contents/MacOS`);
-    deps.files.write(`${staging}/Contents/Info.plist`, INFO_PLIST);
+    try {
+      deps.files.removeTree(staging);
+      deps.files.mkdirp(`${staging}/Contents/MacOS`);
+      deps.files.write(`${staging}/Contents/Info.plist`, INFO_PLIST);
+    } catch (err) {
+      return String(err);
+    }
     // `-c` is an APFS clone, so the second copy costs no time; `cp` copies where the volume cannot.
     return failure(deps, "cp", ["-c", binary, `${staging}/Contents/MacOS/collie`]);
   };
   const reason = sign(binary) ?? assemble() ?? sign(staging);
   if (reason === null) return "signed";
-  deps.files.removeTree(staging);
   deps.warn(`warn: could not sign Collie with ${CODESIGN_IDENTITY_ENV}: ${reason}`);
   deps.warn("      macOS may ask again for folder access after this update, and pages hang until it is answered");
   return "failed";

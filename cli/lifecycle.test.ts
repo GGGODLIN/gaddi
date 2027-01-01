@@ -581,17 +581,38 @@ describe("start, on launchd", () => {
     // A bridge that does not answer SIGTERM lives until launchd's own 5 s SIGKILL, and until then every
     // bootstrap fails with EIO while `print` still shows the job (macOS 27, 2027-01-01).
     let old = 5;
+    let loaded = false;
+    let slept = 0;
     const h = darwin({
       answers: [
-        ["launchctl bootstrap", { perCall: () => (old > 0 ? { code: 5, stderr: "Bootstrap failed: 5: Input/output error" } : {}) }],
-        [JOB, { perCall: () => (old > 0 ? { stdout: "\tstate = SIGTERMed\n\tpid = 77\n" } : { stdout: "\tstate = running\n\tpid = 4242\n" }) }],
+        [
+          "launchctl bootstrap",
+          {
+            perCall: () => {
+              if (old > 0) return { code: 5, stderr: "Bootstrap failed: 5: Input/output error" };
+              loaded = true;
+              return {};
+            },
+          },
+        ],
+        [
+          JOB,
+          {
+            perCall: () => {
+              if (old > 0) return { stdout: "\tstate = SIGTERMed\n\tpid = 77\n" };
+              return loaded ? { stdout: "\tstate = running\n\tpid = 4242\n" } : { code: 113 };
+            },
+          },
+        ],
       ],
     });
-    h.deps.sleep = () => {
+    h.deps.sleep = (ms) => {
       old -= 1;
+      slept += ms;
       return Promise.resolve();
     };
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
+    expect(slept).toBe(5_000);
     expect(h.io.stdout).toContain("bridge started (launchd: herdr.collie)");
     expect(h.io.stderr.join("\n")).not.toContain("unsupervised");
     expect(h.files.exists(`${CONFIG}/collie.pid`)).toBe(false);
@@ -616,8 +637,9 @@ describe("start, on launchd", () => {
 
   test("the agent starts the signed app's executable when a build made one, and keeps the argv", async () => {
     const app = `${ROOT}/bin/Collie.app/Contents/MacOS/collie`;
-    // `web/dist` is there, or `start` would build first, and a build that signs nothing drops the app.
-    const h = darwin({ files: { [app]: "", [`${ROOT}/web/dist/index.html`]: "<!doctype html>" } });
+    // `web/dist` is there, or `start` would build first, and a build that signs nothing leaves a stand-in.
+    const info = `${ROOT}/bin/Collie.app/Contents/Info.plist`;
+    const h = darwin({ files: { [app]: "", [info]: "", [`${ROOT}/web/dist/index.html`]: "<!doctype html>" } });
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
     const plist = h.files.read(join(HOME, "Library", "LaunchAgents", "herdr.collie.plist")) ?? "";
     expect(plist).toContain(`<key>Program</key>\n    <string>${app}</string>`);
@@ -625,8 +647,9 @@ describe("start, on launchd", () => {
     expect(plist).toContain(`<key>ProgramArguments</key>\n    <array>\n        <string>${BINARY}</string>`);
   });
 
-  test("without the app the agent names no Program", async () => {
-    const h = darwin();
+  test("without a signed app the agent names no Program, also beside the stand-in", async () => {
+    const standIn = `${ROOT}/bin/Collie.app/Contents/MacOS/collie`;
+    const h = darwin({ files: { [standIn]: "", [`${ROOT}/web/dist/index.html`]: "<!doctype html>" } });
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
     expect(h.files.read(join(HOME, "Library", "LaunchAgents", "herdr.collie.plist"))).not.toContain("<key>Program</key>");
   });
@@ -635,10 +658,17 @@ describe("start, on launchd", () => {
     // EIO is also how launchd reports "gui/<uid> doesn't exist" — every Mac administered purely
     // over SSH. Giving up would take a working host to NO bridge, since stop already killed the
     // unsupervised one on the way in.
+    let slept = 0;
     const h = darwin({
-      answers: [["launchctl bootstrap", { code: 5, stderr: "Bootstrap failed: 5" }]],
+      answers: [["launchctl bootstrap", { code: 5, stderr: "Bootstrap failed: 5" }], [JOB, { code: 113 }]],
     });
+    h.deps.sleep = (ms) => {
+      slept += ms;
+      return Promise.resolve();
+    };
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
+    // No job is closing there, so the wait for one costs that Mac nothing.
+    expect(slept).toBe(2_000);
     expect(h.exec.calls.filter((c) => c.startsWith("launchctl bootstrap")).length).toBe(3);
     const err = h.io.stderr.join("\n");
     expect(err).toContain("warn: launchctl bootstrap failed after 3 attempts");
