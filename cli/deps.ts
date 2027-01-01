@@ -1,4 +1,4 @@
-import { HOST } from "../bridge/host.ts";
+import { HOST, plainBinaryPath } from "../bridge/host.ts";
 import { cmdRestart, type LifecycleDeps } from "./lifecycle.ts";
 import type { Io } from "./io.ts";
 import type { SiblingContext } from "./sibling-bridges.ts";
@@ -122,6 +122,6 @@ export function updateDeps(io: Io): UpdateDeps {
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     pid: process.pid,
     ppid: process.ppid,
-    execPath: process.execPath,
+    execPath: plainBinaryPath(process.execPath),
   };
 }

@@ -23,6 +23,11 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+### Fixed
+
+- **Restarting a stuck Gaddi on a Mac keeps it running as a login service.** When the old process took more than about two seconds to close, a restart or an update gave up on macOS's service manager and started Gaddi without it, so it no longer came back after a crash or a login. It now waits for the old process to close. Nothing to turn on.
+- **A signed Mac build keeps its folder access from one update to the next.** macOS asked again for the Desktop folder after every update, and pages did not load until someone answered on the Mac. Builds signed through `COLLIE_CODESIGN_IDENTITY` now run as one app that macOS recognises. It asks one last time after this update, so be at the Mac for it. Builds without that setting work as before.
+
 ## [2.20.5] - 2027-01-01
 
 ### Changed

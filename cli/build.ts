@@ -1,7 +1,7 @@
 import { basename, dirname, join, resolve } from "node:path";
 
-import { collieBinary, HOST, type Host } from "../bridge/host.ts";
-import { signLocalBinary } from "./codesign.ts";
+import { collieBinary, HOST, type Host, macAppBundle } from "../bridge/host.ts";
+import { macAppStaging, signLocalBuild } from "./codesign.ts";
 import type { CliContext } from "./context.ts";
 import { EXIT, type Io } from "./io.ts";
 import type { EnvOverride, Exec, Files } from "./sys.ts";
@@ -123,6 +123,12 @@ export function swapBinary(
     throw err;
   }
   tryRemove(files, aside);
+}
+
+/** Remove the signed app an earlier build left (`cli/codesign.ts`), if there is one. */
+function dropMacApp(files: Files, root: string): void {
+  const app = macAppBundle(root);
+  if (files.exists(app)) files.removeTree(app);
 }
 
 /** The pauses between the tries of one Windows rename: five tries in about four seconds. */
@@ -384,6 +390,7 @@ export function compileCliToLive(
 
   try {
     const live = collieBinary(paths.root, deps.host);
+    dropMacApp(deps.files, paths.root);
     swapBinary(deps.files, compiledPath(output, deps.host), live, deps.host);
   } catch (err) {
     deps.io.err(`error: could not publish the compiled collie binary (${String(err)})`);
@@ -460,8 +467,14 @@ export function cmdBuild(deps: BuildDeps): number {
     deps.files.remove(binaryWritten);
     return EXIT.FAIL;
   }
-  // Fork-only (FORK.md "A local macOS build signs bin/collie with the operator's identity").
-  signLocalBinary(binaryWritten, deps.ctx.env, deps.host ?? HOST, deps.exec, (line) => deps.io.err(line));
+  // Fork-only (FORK.md "A local macOS build signs Collie with the operator's identity, as an app").
+  const signed = signLocalBuild(root, binaryWritten, {
+    env: deps.ctx.env,
+    host: deps.host ?? HOST,
+    exec: deps.exec,
+    files: deps.files,
+    warn: (line) => deps.io.err(line),
+  });
 
   // 5. The web bundle, into staging. Always a production bundle: Vite takes NODE_ENV from the
   // environment, and a shell that exports NODE_ENV=development (a common dotfile line) got React's
@@ -480,11 +493,16 @@ export function cmdBuild(deps: BuildDeps): number {
     // Neither artifact has been swapped in: `web/dist` is exactly what it was, and the running
     // binary is still the one that started this build.
     deps.files.remove(binaryWritten);
+    if (signed === "signed") deps.files.removeTree(macAppStaging(root));
     return EXIT.FAIL;
   }
 
   // 6. The swaps, last. The binary first because it is the smaller window, then the served bundle.
+  // An app of an earlier signed build goes before the binary changes: a LaunchAgent that finds no app
+  // starts `bin/collie`, and one that found the old app would run the old build's code.
+  dropMacApp(deps.files, root);
   swapBinary(deps.files, binaryWritten, collieBinary(root, deps.host), deps.host);
+  if (signed === "signed") deps.files.rename(macAppStaging(root), macAppBundle(root));
   deps.files.removeTree(webDist(root));
   deps.files.rename(staging, webDist(root));
   return EXIT.OK;

@@ -403,6 +403,28 @@ describe("build: the ordered steps", () => {
     expect(sign).toBeLessThan(all.findIndex((call) => call.includes("bun run build -- --outDir dist-staging")));
   });
 
+  test("macOS, signed: the last build's app goes before the binary swap, and the new one comes after", () => {
+    const app = `${ROOT}/bin/Collie.app`;
+    const h = harness({
+      env: { COLLIE_CODESIGN_IDENTITY: "X" },
+      files: { [app]: "", [`${app}/Contents/MacOS/collie`]: "OLD" },
+    });
+    h.deps.host = hostFor("darwin");
+    expect(cmdBuild(h.deps)).toBe(EXIT.OK);
+    const at = (op: string): number => h.files.ops.lastIndexOf(posix(op));
+    expect(at(`rm -rf ${app}`)).toBeGreaterThan(-1);
+    expect(at(`rm -rf ${app}`)).toBeLessThan(at(`mv ${BINARY_NEW} ${BINARY}`));
+    expect(at(`mv ${BINARY_NEW} ${BINARY}`)).toBeLessThan(at(`mv ${app}.new ${app}`));
+  });
+
+  test("a build that signs nothing leaves no app of an earlier signed build to run", () => {
+    const app = `${ROOT}/bin/Collie.app`;
+    const h = harness({ files: { [app]: "", [`${app}/Contents/MacOS/collie`]: "OLD" } });
+    h.deps.host = hostFor("darwin");
+    expect(cmdBuild(h.deps)).toBe(EXIT.OK);
+    expect(h.files.exists(`${app}/Contents/MacOS/collie`)).toBe(false);
+  });
+
   test("Windows: the swap renames the `.exe` Bun wrote onto the live `.exe`", () => {
     // `bun build --compile --outfile bin/collie.new` writes `bin/collie.new.exe` on Windows. Renaming
     // the bare name died with ENOENT after the web bundle had already built, so neither swap landed.

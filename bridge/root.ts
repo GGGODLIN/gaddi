@@ -2,6 +2,8 @@ import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { plainBinaryPath } from "./host.ts";
+
 // Where the Collie checkout lives — the one path every other path is derived from (web/dist,
 // herdr-plugin.toml, bridge/*.ts for the source stamp).
 //
@@ -55,7 +57,7 @@ export function resolvePluginRoot(deps: RootDeps): string {
   if (deps.source !== null && !isEmbedded(deps.source)) {
     candidates.push(dirname(dirname(deps.source)));
   }
-  candidates.push(dirname(dirname(deps.execPath)));
+  candidates.push(dirname(dirname(plainBinaryPath(deps.execPath))));
 
   for (const c of candidates) {
     if (deps.exists(join(c, MARKER))) return c;

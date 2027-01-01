@@ -1,14 +1,16 @@
-// Fork-only (FORK.md "A local macOS build signs bin/collie with the operator's identity").
+// Fork-only (FORK.md "A local macOS build signs Collie with the operator's identity, as an app").
 //
-// macOS privacy (TCC) knows an ad-hoc signed binary only by its content hash, so every update's
-// fresh bin/collie is a new program and asks again for the Desktop folder. Until someone answers,
-// the bridge's file reads wait on that prompt and every paired request hangs while /api/health
-// still answers (fork 2.17.4, 2026-11-28: 25 minutes). Signed with one identity and one identifier,
-// each version is the same program to TCC, and the operator's one "Allow" carries over.
+// macOS privacy (TCC) asks once per program for a folder such as Desktop, and until someone answers,
+// the bridge's file reads wait on that prompt: pages hang while /api/health still answers (fork
+// 2.17.4, 2026-11-28: 25 minutes; fork 2.20.5, 2027-01-01). Which program it is, TCC decides from the
+// file that runs. A bare executable is known by its full PATH, whatever its code identifier says, and
+// every staged update has a new path (`versions/<v>/bin/collie`). An executable inside an .app is
+// known by the bundle id, wherever the .app is. So a signed build also makes `bin/Collie.app`, the
+// same binary in the smallest possible app, and the LaunchAgent executes that one.
 
-import type { Host } from "../bridge/host.ts";
+import { type Host, macAppBundle } from "../bridge/host.ts";
 import type { Environment } from "./context.ts";
-import type { Exec } from "./sys.ts";
+import type { Exec, Files } from "./sys.ts";
 
 /** The `.env` name holding the signing identity: a certificate's SHA-1 or its full name. */
 export const CODESIGN_IDENTITY_ENV = "COLLIE_CODESIGN_IDENTITY";
@@ -21,35 +23,73 @@ export const CODESIGN_TIMEOUT_MS = 60_000;
 
 export type SignOutcome = "unset" | "not-macos" | "signed" | "failed";
 
+export interface SignDeps {
+  readonly env: Environment;
+  readonly host: Host;
+  readonly exec: Pick<Exec, "capture">;
+  readonly files: Pick<Files, "mkdirp" | "removeTree" | "write">;
+  readonly warn: (line: string) => void;
+}
+
+/** Where a build assembles the app before the swap. */
+export const macAppStaging = (root: string): string => `${macAppBundle(root)}.new`;
+
+// LSUIElement: a background service, so no Dock icon.
+const INFO_PLIST = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>${CODESIGN_IDENTIFIER}</string>
+    <key>CFBundleName</key>
+    <string>Collie</string>
+    <key>CFBundleExecutable</key>
+    <string>collie</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>LSUIElement</key>
+    <true/>
+</dict>
+</plist>
+`;
+
 /**
- * Sign the freshly compiled binary at `path` when the operator named an identity. A failure never
- * fails the build: the binary stays ad-hoc signed, as every build was before, and the line says why.
+ * Sign the freshly compiled binary at `binary`, and make the signed app in {@link macAppStaging},
+ * when the operator named an identity. A failure never fails the build: the app is left out, the
+ * LaunchAgent then starts `bin/collie` as every build before did, and the line says why.
  */
-export function signLocalBinary(
-  path: string,
-  env: Environment,
-  host: Host,
-  exec: Pick<Exec, "capture">,
-  warn: (line: string) => void,
-): SignOutcome {
-  const identity = env[CODESIGN_IDENTITY_ENV]?.trim() ?? "";
+export function signLocalBuild(root: string, binary: string, deps: SignDeps): SignOutcome {
+  const identity = deps.env[CODESIGN_IDENTITY_ENV]?.trim() ?? "";
   if (identity === "") return "unset";
-  if (host.platform !== "darwin") {
-    warn(`warn: ${CODESIGN_IDENTITY_ENV} is set, but this is not macOS — the binary is not re-signed`);
+  if (deps.host.platform !== "darwin") {
+    deps.warn(`warn: ${CODESIGN_IDENTITY_ENV} is set, but this is not macOS — the binary is not re-signed`);
     return "not-macos";
   }
-  const r = exec.capture(
-    "codesign",
-    ["--force", "--sign", identity, "--identifier", CODESIGN_IDENTIFIER, path],
-    CODESIGN_TIMEOUT_MS,
-  );
-  if (r.found && r.code === 0) return "signed";
-  const reason = !r.found
-    ? "codesign not found"
-    : r.code === 124
-      ? `codesign did not finish in ${CODESIGN_TIMEOUT_MS / 1000} s (a keychain prompt may be waiting for an answer)`
-      : (r.stderr.trim().split("\n")[0] ?? "") || `codesign exited ${r.code}`;
-  warn(`warn: could not sign the collie binary with ${CODESIGN_IDENTITY_ENV}: ${reason}`);
-  warn("      it stays unsigned, so macOS may ask again for folder access after this update");
+  const staging = macAppStaging(root);
+  deps.files.removeTree(staging);
+  const sign = (path: string): string | null =>
+    failure(deps, "codesign", ["--force", "--sign", identity, "--identifier", CODESIGN_IDENTIFIER, path]);
+  const assemble = (): string | null => {
+    deps.files.mkdirp(`${staging}/Contents/MacOS`);
+    deps.files.write(`${staging}/Contents/Info.plist`, INFO_PLIST);
+    // `-c` is an APFS clone, so the second copy costs no time; `cp` copies where the volume cannot.
+    return failure(deps, "cp", ["-c", binary, `${staging}/Contents/MacOS/collie`]);
+  };
+  const reason = sign(binary) ?? assemble() ?? sign(staging);
+  if (reason === null) return "signed";
+  deps.files.removeTree(staging);
+  deps.warn(`warn: could not sign Collie with ${CODESIGN_IDENTITY_ENV}: ${reason}`);
+  deps.warn("      macOS may ask again for folder access after this update, and pages hang until it is answered");
   return "failed";
+}
+
+/** Run one tool, bounded, and say why it failed; null when it did not. */
+function failure(deps: SignDeps, tool: string, args: string[]): string | null {
+  const r = deps.exec.capture(tool, args, CODESIGN_TIMEOUT_MS);
+  if (r.found && r.code === 0) return null;
+  if (!r.found) return `${tool} not found`;
+  if (r.code === 124) {
+    return `${tool} did not finish in ${CODESIGN_TIMEOUT_MS / 1000} s (a keychain prompt may be waiting for an answer)`;
+  }
+  return (r.stderr.trim().split("\n")[0] ?? "") || `${tool} exited ${r.code}`;
 }

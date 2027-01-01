@@ -157,21 +157,27 @@ Each entry says what it is, where it lives, and what it assumes.
   bullet.
 - **To upstream.** Leave it out. Upstream numbers its own releases already.
 
-### A local macOS build signs bin/collie with the operator's identity (2026-11-28)
+### A local macOS build signs Collie with the operator's identity, as an app (2026-11-28, 2027-01-01)
 
 - **What.** When `COLLIE_CODESIGN_IDENTITY` is set (in the config folder's `.env` or the shell),
   `collie build` on macOS re-signs the freshly compiled binary with that identity and the fixed
-  identifier `com.gggodlin.gaddi.collie`, before the web build and the swap. Unset, nothing runs. Set
-  off macOS, or when `codesign` fails or runs past 60 s, the build goes on with the ad-hoc binary and
-  says why.
-- **Why.** macOS privacy (TCC) knows an ad-hoc binary only by its content hash, so every update's new
-  `bin/collie` asked again for the Desktop folder, and until the operator answered, every paired
-  request hung while `/api/health` answered (fork 2.17.4, 2026-11-28). With one identity and one
-  identifier, the operator's "Allow" carries over to later versions.
+  identifier `com.gggodlin.gaddi.collie`, and makes `bin/Collie.app`, the same binary in the smallest
+  possible app with that bundle id. The LaunchAgent then executes the app's binary (`Program`) with
+  `bin/collie` still as its `argv[0]`. Unset, nothing runs and there is no app. Set off macOS, or when
+  a step fails or runs past 60 s, the build goes on without the app and says why. Every build drops the
+  app of an earlier one first, so the service never runs an older build's code.
+- **Why.** macOS privacy (TCC) asks once per program for the Desktop folder, and until the operator
+  answers, the bridge's file reads wait and pages hang while `/api/health` answers (fork 2.17.4,
+  2026-11-28; fork 2.20.5, 2027-01-01). Signing alone did not help: TCC knows a bare executable by its
+  full path, and every staged update has a new one (`versions/<v>/bin/collie`). It knows an app by its
+  bundle id. Measured on macOS 27.0.1 with a probe signed the same way: two folders gave two
+  identities as bare files, and one identity as apps.
 - **Where.** [`cli/codesign.ts`](/cli/codesign.ts), called from `cmdBuild` in
-  [`cli/build.ts`](/cli/build.ts); tests in [`cli/codesign.test.ts`](/cli/codesign.test.ts) and
-  [`cli/build.test.ts`](/cli/build.test.ts). `bun run build:cli` and the release workflow's compile do
-  not sign.
+  [`cli/build.ts`](/cli/build.ts); the app's paths in [`bridge/host.ts`](/bridge/host.ts); the
+  `Program` key in `launchAgentPlist` ([`cli/unit.ts`](/cli/unit.ts)); tests in
+  [`cli/codesign.test.ts`](/cli/codesign.test.ts), [`cli/build.test.ts`](/cli/build.test.ts) and
+  [`cli/lifecycle.test.ts`](/cli/lifecycle.test.ts). `bun run build:cli` and the release workflow's
+  compile do not sign and make no app.
 - **Assumes.** A code-signing certificate in the operator's login keychain that `codesign` may use
   without a prompt (the operator's Apple Development certificate, 2026-11-28).
 - **To upstream.** Could go as a general opt-in for macOS hosts, with the identifier made neutral or

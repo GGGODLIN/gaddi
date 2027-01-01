@@ -235,7 +235,12 @@ export function xmlEscape(value: string): string {
 /** The plist's file mode. launchd refuses to bootstrap a world-writable plist, whatever the umask left behind. */
 export const AGENT_FILE_MODE = 0o644;
 
-export function launchAgentPlist(spec: ServiceSpec): string {
+/**
+ * `program` is the signed app's executable when this build made one (`cli/codesign.ts`), else null.
+ * launchd then executes that file while `argv[0]` stays `<root>/bin/collie`, so everything that reads
+ * this file or a process list keeps matching the one path it knows.
+ */
+export function launchAgentPlist(spec: ServiceSpec, program: string | null = null): string {
   const env = bridgeEnvironment(spec);
   const args = bridgeCommand(spec)
     .map((a) => `        <string>${xmlEscape(a)}</string>`)
@@ -243,12 +248,13 @@ export function launchAgentPlist(spec: ServiceSpec): string {
   const envEntries = Object.entries(env)
     .map(([k, v]) => `        <key>${xmlEscape(k)}</key>\n        <string>${xmlEscape(v)}</string>`)
     .join("\n");
+  const programEntry = program === null ? "" : `\n    <key>Program</key>\n    <string>${xmlEscape(program)}</string>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>${xmlEscape(agentLabel(spec.instance))}</string>
+    <string>${xmlEscape(agentLabel(spec.instance))}</string>${programEntry}
     <key>ProgramArguments</key>
     <array>
 ${args}
