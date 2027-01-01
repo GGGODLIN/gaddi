@@ -23,10 +23,16 @@ Running a crew? Update the lead first; members follow on their own. Details:
 
 ## [Unreleased]
 
+## [2.20.6] - 2027-01-01
+
+### Changed
+
+- **Built on upstream Collie 1.34.1.** AltanS/collie v1.34.1, commit 912d35075. ([d1447cad5](https://github.com/GGGODLIN/gaddi/commit/d1447cad5))
+
 ### Fixed
 
-- **Restarting a stuck Gaddi on a Mac keeps it running as a login service.** When the old process took more than about two seconds to close, a restart or an update gave up on macOS's service manager and started Gaddi without it, so it no longer came back after a crash or a login. It now waits for the old process to close. Nothing to turn on.
-- **A signed Mac build keeps its folder access from one update to the next.** macOS asked again for the Desktop folder after every update, and pages did not load until someone answered on the Mac. Builds signed through `COLLIE_CODESIGN_IDENTITY` now run as one app that macOS recognises. It can ask once more the first time that app starts, so be at the Mac for this update. Builds without that setting work as before.
+- **Restarting a stuck Gaddi on a Mac keeps it running as a login service.** When the old process took more than about two seconds to close, a restart or an update gave up on macOS's service manager and started Gaddi without it, so it no longer came back after a crash or a login. It now waits for the old process to close. Nothing to turn on. ([5ea27eb02](https://github.com/GGGODLIN/gaddi/commit/5ea27eb02), [12657e9d2](https://github.com/GGGODLIN/gaddi/commit/12657e9d2))
+- **A signed Mac build keeps its folder access from one update to the next.** macOS asked again for the Desktop folder after every update, and pages did not load until someone answered on the Mac. Builds signed through `COLLIE_CODESIGN_IDENTITY` now run as one app that macOS recognises. It can ask once more the first time that app starts, so be at the Mac for this update. Builds without that setting work as before. ([5ea27eb02](https://github.com/GGGODLIN/gaddi/commit/5ea27eb02), [12657e9d2](https://github.com/GGGODLIN/gaddi/commit/12657e9d2))
 
 ## [2.20.5] - 2027-01-01
 
