@@ -157,16 +157,13 @@ function wordsOf(entry: TranscriptEntry): string {
   return entry.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n");
 }
 
-/**
- * A queue card's text ends in an ellipsis when the bridge cut it (`MAX_QUEUED_CHARS`, 200, in
- * bridge/journal/claude.ts). A card shorter than this holds the whole message, whatever its last character.
- */
-const CUT_CARD_MIN_CHARS = 150;
+/** The longest text the bridge puts on a queue card whole (`MAX_QUEUED_CHARS` in bridge/journal/claude.ts). */
+const QUEUE_CARD_CHARS = 200;
 
-/** Whether a queue card's text is the cut start of the message `sent`. */
+/** Whether a queue card's text is the cut start of the message `sent`, made as the bridge makes it. */
 function cutOf(card: string, sent: string): boolean {
-  const shown = card.trim();
-  return shown.length >= CUT_CARD_MIN_CHARS && shown.endsWith("…") && sent.trim().startsWith(shown.slice(0, -1));
+  const words = sent.trim();
+  return words.length > QUEUE_CARD_CHARS && card.trim() === `${words.slice(0, QUEUE_CARD_CHARS - 1).trimEnd()}…`;
 }
 
 /**

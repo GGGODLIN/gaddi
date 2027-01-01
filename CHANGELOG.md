@@ -33,6 +33,8 @@ Running a crew? Update the lead first; members follow on their own. Details:
 - **`collie doctor` no longer warns on blind sends to Devin panes.** Name-only agents have no input profile yet, so Gaddi cannot confirm whether a send landed, and `collie doctor` now keeps their send, hold and screen rows informational like a shell's. Nothing to turn on. Thanks @pypeaday (#982). ([cf0ff2c](https://github.com/AltanS/collie/commit/cf0ff2c))
 - **A message no longer goes into a dialog that opens just before it is typed.** Gaddi puts one character in the box and takes it out again before it types. A dialog that opened above the box at that moment could get your text, though never the Enter. Gaddi now stops there and types nothing. Nothing to turn on.
 - **Replace sends a lone question mark to Claude as text.** In place of a draft, a message of only `?` opened Claude Code's shortcut panel instead, and the next messages were refused. Nothing to turn on.
+- **A subagent's report says when it was cut.** Gaddi keeps the first 2,000 characters of a result. When the subagent's own log cannot be read, the sheet showed that start as if it were the whole report. It now says the output was truncated, as the other cards do. Nothing to turn on.
+- **Code examples, queued messages and long command names are matched more strictly.** A deeper-indented fence stays inside its code block, a queued message leaves the thread only for its own card, and a command name cut by the list is not run while another row carries that name. Nothing to turn on.
 
 ## [2.20.4] - 2026-12-31
 

@@ -506,14 +506,14 @@ function readRefDef(line: string): [string, string] | null {
 /** First pass: definitions outside code and math. The first definition of a label wins. */
 function collectRefDefs(lines: readonly string[], math: boolean): RefDefs {
   const defs = new Map<string, string>();
-  let open: string | null = null;
+  let open: RegExpExecArray | null = null;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     if (open !== null) {
       if (closesFence(open, line)) open = null;
       continue;
     }
-    open = FENCE.exec(line)?.[1] ?? null;
+    open = FENCE.exec(line);
     if (open !== null || defs.size >= MAX_REF_DEFS) continue;
     const display = math ? readDisplayMath(lines, i) : null;
     if (display !== null) {
@@ -529,13 +529,20 @@ function collectRefDefs(lines: readonly string[], math: boolean): RefDefs {
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const FENCE = /^\s*(`{3,}|~{3,})\s*(\S*)/;
 /**
- * Whether `line` closes the block the marks `open` opened: its own marks are of the same character, at
- * least as many, with nothing after them. Any other fence is a line of the block, so a block that shows
- * a block stays whole. The same rule as `latest-reply.ts`, and CommonMark's.
+ * Whether `line` closes the block the line `open` opened ({@link FENCE}'s match): its own marks are of the
+ * same character, at least as many, with nothing after them, and it is not indented four columns deeper.
+ * Any other fence is a line of the block, so a block that shows a block stays whole. CommonMark's rule, but
+ * with the indent counted from the opening fence: a block in a nested list stands as deep as its item.
  */
-const closesFence = (open: string, line: string): boolean => {
+const closesFence = (open: RegExpExecArray, line: string): boolean => {
   const marks = line.trim();
-  return marks.length >= open.length && marks === open[0]!.repeat(marks.length);
+  return marks.length >= open[1]!.length && marks === open[1]![0]!.repeat(marks.length) && indentOf(line) < indentOf(open[0]) + 4;
+};
+/** The column a line's text starts in; a tab goes to the next multiple of four. */
+const indentOf = (line: string): number => {
+  let column = 0;
+  for (const ch of line.slice(0, line.length - line.trimStart().length)) column += ch === "\t" ? 4 - (column % 4) : 1;
+  return column;
 };
 const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 const UL_ITEM = /^\s*[-*+]\s+(.*)$/;
@@ -697,11 +704,10 @@ function parseBlocks(lines: readonly string[], doc: DocContext, depth: number): 
     // Fenced code first: its body is literal, so nothing inside is parsed as Markdown.
     const fence = FENCE.exec(line);
     if (fence) {
-      const open = fence[1]!;
       const lang = fence[2] ?? "";
       const body: string[] = [];
       i++;
-      while (i < lines.length && !closesFence(open, lines[i]!)) body.push(lines[i++]!);
+      while (i < lines.length && !closesFence(fence, lines[i]!)) body.push(lines[i++]!);
       i++; // consume the closing fence (or run off the end on an unterminated block)
       blocks.push({ kind: "code", lang, text: body.join("\n") });
       continue;

@@ -102,8 +102,9 @@ describe("a line handed over to a queue card", () => {
     expect(open(long, [])).toBe(1);
   });
 
-  it("stays when a short queued message only happens to end in an ellipsis", () => {
+  it("stays when another queued message only happens to end in an ellipsis", () => {
     expect(open("wait for the tests", ["wait…"])).toBe(1);
+    expect(open(long, [`${long.slice(0, 170).trimEnd()}…`])).toBe(1);
   });
 });
 
