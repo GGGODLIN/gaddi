@@ -1090,8 +1090,11 @@ export function AgentChat({
     if (following || findOpen || olderPinned) setKeyWait(null);
   }, [following, findOpen, olderPinned]);
   const takingKeys = keyWait !== null && !findOpen && !olderPinned && !loadingOlder;
+  // The screen shown was taken for a key press while the reader was scrolled up: nothing may move them.
+  const keptPlace = useRef(false);
   useEffect(() => {
     if (!following && !takingKeys) return;
+    keptPlace.current = !following;
     // Functional update that returns the previous object when nothing changed keeps React's
     // Object.is bailout — no re-render per poll while the pane is quiet.
     setShown((prev) =>
@@ -1717,10 +1720,11 @@ export function AgentChat({
   const replyOpen = visibleExchange !== null && collapsedReply !== visibleExchange.reply.uuid;
   const hiddenMirrorLines = replyOpen && placement ? placement.endLine + 1 : 0;
 
-  // A full-reply card always opens at its prompt, regardless of the previous scroll state.
+  // A full-reply card always opens at its prompt, regardless of the previous scroll state, unless a key press
+  // redrew a scrolled-up mirror and the card came with that screen.
   const replyAnchor = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (!replyOpen) return;
+    if (!replyOpen || keptPlace.current) return;
     listRef.current?.scrollToChild(replyAnchor.current, true);
   }, [replyOpen, visibleExchange?.reply.uuid]);
 

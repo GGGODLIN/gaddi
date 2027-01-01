@@ -17,6 +17,7 @@ import { SETTLE_DEADLINE_MS } from "@/lib/harness/guard";
 import { submitPromptOption } from "@/lib/prompt-action";
 import { server } from "@/test/setup";
 import { fixtureAgents, paneTextWithDraft } from "@/test/handlers";
+import { fullReply, fullReplyHistory, fullReplyPrompt } from "@/test/fork-supplement-data";
 import { withHeaderHost } from "@/test/header-host";
 import { AgentChat } from "./agent-chat";
 
@@ -223,5 +224,26 @@ describe("AgentChat — a key press while scrolled up", () => {
     land({ text: NEW, revision: 3, olderRead: false });
     expect(screen.getByText(/an older row above/)).toBeInTheDocument();
     expect(newLine()).not.toBeInTheDocument();
+  });
+
+  it("stays where the reader is when the new screen brings the full-reply card", async () => {
+    const user = newUser();
+    let reads = 0;
+    server.use(
+      http.get(/\/api\/pane\/[^/]+\/history/, () => {
+        reads++;
+        return HttpResponse.json(fullReplyHistory(fullReply, fullReplyPrompt));
+      }),
+    );
+    const land = renderPane({ text: OLD, revision: 1 }, { ...fixtureAgents[0]!, hasSession: true, readableLines: 51 });
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
+    scrollUp();
+    const scroller = oldLine()!.closest(".overflow-y-auto")!;
+    const moved = vi.fn();
+    scroller.scrollTo = moved;
+    land({ text: paneTextWithDraft(`${fullReply.slice(120)}\n\nAfter output`), revision: 2 });
+    await pressDown(user);
+    await waitFor(() => expect(screen.getByRole("button", { name: /full reply/i })).toBeInTheDocument());
+    expect(moved).not.toHaveBeenCalled();
   });
 });
