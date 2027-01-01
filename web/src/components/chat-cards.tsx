@@ -147,6 +147,8 @@ export interface SubagentTarget {
   readonly agentId?: string;
   readonly status: ChatToolStatus;
   readonly output?: string;
+  /** The bridge kept only the start of `output`. */
+  readonly outputTruncated?: boolean;
 }
 
 export interface SubagentSheetHandle {
@@ -1110,6 +1112,7 @@ function ToolCardBody({
   const taskSummary = tool.kind === "task" ? tool.summary : "";
   const taskAgentId = tool.kind === "task" ? tool.agentId : undefined;
   const taskOutput = tool.kind === "task" ? tool.output : undefined;
+  const taskOutputTruncated = tool.kind === "task" && tool.outputTruncated === true;
   const isActiveSubagent =
     tool.kind === "task" && subagentSheet !== null && subagentSheet.activeCardKey === subagentCardKey;
   const syncSubagent = subagentSheet?.sync;
@@ -1122,8 +1125,9 @@ function ToolCardBody({
       agentId: taskAgentId,
       status,
       output: taskOutput,
+      outputTruncated: taskOutputTruncated,
     });
-  }, [isActiveSubagent, syncSubagent, subagentCardKey, taskAgent, taskSummary, taskAgentId, status, taskOutput]);
+  }, [isActiveSubagent, syncSubagent, subagentCardKey, taskAgent, taskSummary, taskAgentId, status, taskOutput, taskOutputTruncated]);
   // A card waiting on the reader recolours the edge it always has (DESIGN.md §2): the border is in
   // every card's base, so the body arriving changes paint, not the box.
   const frame = useRunFrame();
@@ -1258,6 +1262,7 @@ function ToolCardBody({
                 agentId: tool.agentId,
                 status,
                 output,
+                outputTruncated: truncated,
               })
           : undefined;
       return (

@@ -28,6 +28,8 @@ export interface CommandListRead {
    * the list shows `/clear (new)` for a typed `/new`. Absent when the pointed entry names none.
    */
   readonly pointedAlias?: string;
+  /** The other name of every entry that shows one, the pointed one included. Absent when none does. */
+  readonly aliases?: readonly string[];
 }
 
 interface CompiledCommandList {
@@ -179,9 +181,10 @@ function footerFrom(texts: readonly string[], at: number, footer: CompiledComman
   return true;
 }
 
-/** A list read with the pointed entry's other name ({@link CommandListRead.pointedAlias}) when it carries one. */
-function withAlias(read: CommandListRead, alias: string | null): CommandListRead {
-  return alias === null ? read : { ...read, pointedAlias: alias };
+/** A list read with the other names its entries show: the pointed one's ({@link CommandListRead.pointedAlias}) and all of them. */
+function withAlias(read: CommandListRead, alias: string | null, aliases: readonly string[]): CommandListRead {
+  if (aliases.length === 0) return read;
+  return alias === null ? { ...read, aliases } : { ...read, pointedAlias: alias, aliases };
 }
 
 /**
@@ -194,6 +197,7 @@ function listUnderFrom(texts: readonly string[], first: number, patterns: Compil
   let pointed: string | null = null;
   let alias: string | null = null;
   const entries: string[] = [];
+  const aliases: string[] = [];
   let last = first - 1;
   for (let i = first; i < texts.length; i++) {
     const text = texts[i]!.trimEnd();
@@ -215,10 +219,11 @@ function listUnderFrom(texts: readonly string[], first: number, patterns: Compil
         alias = row.alias;
       }
       entries.push(row.command);
+      if (row.alias !== null) aliases.push(row.alias);
     }
     last = i;
   }
-  return entries.length === 0 ? null : withAlias({ pointed, side: "under", first, last, entries }, alias);
+  return entries.length === 0 ? null : withAlias({ pointed, side: "under", first, last, entries }, alias, aliases);
 }
 
 /**
@@ -262,7 +267,8 @@ function listAbove(texts: readonly string[], top: number, patterns: CompiledComm
   const pointers = rows.flatMap(({ row }) => (row.kind === "pointer" ? [row] : []));
   if (pointers.length > 1) return null;
   const entries = rows.flatMap(({ row }) => (row.kind === "wrapped" ? [] : [row.command]));
-  return withAlias({ pointed: pointers[0]?.command ?? null, side: "above", first: rows[0]!.at, last: top - 1, entries }, pointers[0]?.alias ?? null);
+  const aliases = rows.flatMap(({ row }) => (row.kind === "wrapped" || row.alias === null ? [] : [row.alias]));
+  return withAlias({ pointed: pointers[0]?.command ?? null, side: "above", first: rows[0]!.at, last: top - 1, entries }, pointers[0]?.alias ?? null, aliases);
 }
 
 /**
@@ -295,6 +301,7 @@ function listInside(texts: readonly string[], prompt: number, bottom: number, pa
   let pointed: string | null = null;
   let alias: string | null = null;
   const entries: string[] = [];
+  const aliases: string[] = [];
   for (let i = prompt + 1; i < bottom; i++) {
     const row = listRow(texts[i]!.trimEnd(), patterns, rows?.[i], fill);
     if (row === null) return null;
@@ -307,9 +314,10 @@ function listInside(texts: readonly string[], prompt: number, bottom: number, pa
         alias = row.alias;
       }
       entries.push(row.command);
+      if (row.alias !== null) aliases.push(row.alias);
     }
   }
-  return entries.length === 0 ? null : withAlias({ pointed, side: "inside", first: prompt + 1, last: bottom - 1, entries }, alias);
+  return entries.length === 0 ? null : withAlias({ pointed, side: "inside", first: prompt + 1, last: bottom - 1, entries }, alias, aliases);
 }
 
 /**
@@ -388,8 +396,8 @@ export function pointsAt(read: CommandListRead, typed: string, list: CommandList
   if (read.pointed === null) return false;
   if (read.pointed === text) return true;
   // The pointed entry's other name (`/clear (new)` for a typed `/new`): Enter runs the one command both
-  // names stand for. Not while an entry on screen is the typed text itself: that is another command.
-  if (read.pointedAlias === text && !read.entries.includes(text)) return true;
+  // names stand for. Not while another entry on screen has that name too: that is another command.
+  if (read.pointedAlias === text) return !read.entries.includes(text) && read.aliases?.filter((alias) => alias === text).length === 1;
   if (pointsAtCut(read, text)) return true;
   if (list === undefined) return false;
   if (pointsAtPathEnd(read, text, list)) return true;
@@ -409,20 +417,20 @@ const CUT_MIN_CHARS = 16;
  * (`…erification-before-completion` for `/verification-before-completion`). The list then shows only the
  * tail, so this says yes only where the tail can be no other command on it: `text` is one word and ends in
  * the whole tail, at least {@link CUT_MIN_CHARS} characters; more than the slash is hidden, since the
- * ellipsis took a column too; no plugin name (`one:`) is hidden, because two plugins may hold the same
- * command; and no second entry is `text` or could be it. Anything else waits for the person, as before.
+ * ellipsis took a column too; it is no plugin's command (`/one:name`), because what is hidden may be another
+ * plugin's name; and no second entry is `text`, could be it, or shows it as its other name. Anything else waits
+ * for the person, as before.
  *
  * The pointer itself is the other half of the proof: for a name that is no command (`/xerification-…`, one
  * letter off) Claude Code 2.1.358 lists the same cut row with no pointer on it, and Enter then answers
  * "Unknown command" (live, 2026-12-29).
  */
 function pointsAtCut(read: CommandListRead, text: string): boolean {
-  if (read.pointed === null || /\s/u.test(text)) return false;
+  if (read.pointed === null || /[\s:]/u.test(text) || read.aliases?.includes(text) === true) return false;
   const couldBe = (entry: string): boolean => entry === text || (entry.startsWith(CUT) && text.endsWith(entry.slice(CUT.length)));
   if (!read.pointed.startsWith(CUT) || !couldBe(read.pointed)) return false;
   const tail = read.pointed.length - CUT.length;
-  const hidden = text.slice(0, text.length - tail);
-  return tail >= CUT_MIN_CHARS && hidden.length > CUT.length && !hidden.includes(":") && read.entries.filter(couldBe).length === 1;
+  return tail >= CUT_MIN_CHARS && text.length - tail > CUT.length && read.entries.filter(couldBe).length === 1;
 }
 
 /**

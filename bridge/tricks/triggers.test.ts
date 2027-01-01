@@ -77,6 +77,17 @@ function countingFactory(): Counted {
 // itself (bridge/tricks/watch.test.ts) runs on Windows.
 const watchTest = test.skipIf(process.platform === "win32");
 
+/**
+ * Wait until a file watch that was just opened reports, and has nothing old left to tell; `timers` counts its open
+ * timers. The same wait as `live` in watch.test.ts, which says why macOS needs it.
+ */
+async function watchLive(timers: () => number): Promise<void> {
+  if (process.platform !== "darwin") return;
+  const idle = timers();
+  await Bun.sleep(300);
+  await until(() => timers() <= idle, "a watch with nothing old left to tell");
+}
+
 const FAST: WatchOptions = { debounceMs: 40, maxWaitMs: 160, pollMs: 60 };
 
 // ── TrickReactions against a fake host ───────────────────────────────────────────────────────────────
@@ -290,6 +301,7 @@ describe("the watch of a trick, in the runner", () => {
     host.verdict = "wait";
     const reactions = new TrickReactions(host, { bus, watch: { ...FAST } });
     reactions.sync([target("w", ["turn.end"], [file])]);
+    await watchLive(() => reactions.counts().timers);
     // A new size: NTFS often keeps the modified time of a same-size rewrite this quick (149 of 200 in the VM),
     // and the watch's stat check would see no change.
     await writeFile(file, "bb");
@@ -311,6 +323,7 @@ describe("the watch of a trick, in the runner", () => {
     host.verdict = "wait";
     const reactions = new TrickReactions(host, { bus, watch: { ...FAST } });
     reactions.sync([target("w", ["turn.end"], [file])]);
+    await watchLive(() => reactions.counts().timers);
     bus.publish({ type: "turn.end", session: sessionOf("a:1") });
     await tick();
     await writeFile(file, "bb");
@@ -463,6 +476,7 @@ describe("the wire: what a program receives in `trigger`", () => {
     const file = join(dir, "todo.md");
     await writeFile(file, "a");
     const r = await onRig([OK], watchManifest(file));
+    await watchLive(() => r.service.reactionCounts().timers);
     await writeFile(file, "ab");
     await ran(r, 2);
     expect(kinds(r)).toEqual(["start", "watch"]);
@@ -936,6 +950,7 @@ describe("`watch` runs a trick, and never loops on its own writes", () => {
     const file = join(dir, "todo.md");
     await writeFile(file, "first");
     const r = await onRig([OK], watchManifest(file));
+    await watchLive(() => r.service.reactionCounts().timers);
     await writeFile(join(dir, ".todo.md.swp"), "second");
     await rename(join(dir, ".todo.md.swp"), file);
     await tick(300);
@@ -948,6 +963,7 @@ describe("`watch` runs a trick, and never loops on its own writes", () => {
     const file = join(dir, "todo.md");
     await writeFile(file, "0");
     const r = await onRig([OK], watchManifest(file));
+    await watchLive(() => r.service.reactionCounts().timers);
     for (const text of ["1", "22", "333", "4444", "55555"]) {
       await writeFile(file, text);
       await tick(4);
@@ -969,6 +985,7 @@ describe("`watch` runs a trick, and never loops on its own writes", () => {
         }),
     };
     const r = await onRig([OK, slow, OK], watchManifest(file));
+    await watchLive(() => r.service.reactionCounts().timers);
     await writeFile(file, "b");
     await tick(100);
     expect(r.specs.length).toBe(2);
@@ -1023,6 +1040,7 @@ describe("`watch` runs a trick, and never loops on its own writes", () => {
     await tickAt(r, T0 + 3000);
     expect(counted.opened).toEqual([dir, dir]);
     expect(counted.closed).toEqual([dir]);
+    await watchLive(() => r.service.reactionCounts().timers);
     await writeFile(file, "ab");
     await until(() => r.service.reactionCounts().timers === 1, "a pending watch timer");
     await r.service.setSwitch(HOST, "react", false);

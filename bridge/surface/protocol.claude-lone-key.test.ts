@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from "bun:test";
 import { withKeyText } from "./protocol.ts";
-import { FakePane, rig, useScratchDir } from "./protocol.rig.ts";
+import { FakePane, OFFERED, rig, useScratchDir } from "./protocol.rig.ts";
 
 useScratchDir();
 
@@ -45,6 +45,15 @@ describe("a message Claude Code would take for a key", () => {
     expect((await send("go on")).receipt).toMatchObject({ outcome: "sent" });
   });
 
+  test("is text in place of a draft too", async () => {
+    const pane = helpPane();
+    pane.box = "old draft";
+    const { send } = rig({ pane, paste: false, version: "2.1.358" });
+    expect((await send("?", { mode: "replace", rowsHash: OFFERED })).receipt).toMatchObject({ outcome: "sent" });
+    expect(pane.transcript.at(-1)).toContain("?");
+    expect(pane.status).not.toBe(PANEL);
+  });
+
   test("a question with words is typed as it is", async () => {
     const pane = helpPane();
     const { send } = rig({ pane, paste: false, version: "2.1.358" });
@@ -52,10 +61,11 @@ describe("a message Claude Code would take for a key", () => {
     expect(pane.calls.some((call) => call.includes("why? "))).toBe(false);
   });
 
-  test("only a message that is the key and nothing else, and only a send", async () => {
+  test("only a message that is the key and nothing else, and only where the box is empty by then", async () => {
     const match = await rig().deps.profile("claude");
     const request = { id: "req-key-000001", text: " ? ", mode: "send" } as const;
     expect(withKeyText(request, match).text).toBe("? ");
+    expect(withKeyText({ ...request, mode: "replace" }, match).text).toBe("? ");
     for (const mode of ["submit", "discard", "append"] as const) expect(withKeyText({ ...request, mode }, match).text).toBe(" ? ");
     expect(withKeyText({ ...request, text: "??" }, match).text).toBe("??");
     expect(withKeyText(request, null).text).toBe(" ? ");

@@ -87,8 +87,11 @@ describe("Claude Code's command list: a name cut at its start", () => {
     refused("/verification-before-completion", [CUT, "    \u2026erification-before-completion  Another plugin's"]);
     // The whole name stands on the list, so the cut row is another command.
     refused("/verification-before-completion", [CUT, "    /verification-before-completion  The project's own"]);
-    // A plugin's name is hidden, and two plugins may hold the same command.
-    refused("/one:refactor-the-dependencies", ["  \u276f \u2026refactor-the-dependencies  (two) Refactor"]);
+    // Another row names the typed command as its other name.
+    refused("/verification-before-completion", [CUT, "    /verify (verification-before-completion)  The real one"]);
+    refused("/review", ["  \u276f \u2026ode-review (review)  Review", "    /audit (review)  Audit"]);
+    // A plugin's name is hidden, all of it or its start, and two plugins may hold the same command.
+    for (const cut of ["", ":", "ne:"]) refused("/one:refactor-the-dependencies", [`  \u276f \u2026${cut}refactor-the-dependencies  (two) Refactor`]);
     // Too little is left to tell two names apart.
     refused("/code-review", ["  \u276f \u2026review  Review"]);
   });

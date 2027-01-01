@@ -273,7 +273,7 @@ function printed(stream: string): string {
  */
 export function classifyUserText(
   raw: string,
-): { role: "user" | "note"; text: string } | null {
+): { role: "user" | "note"; text: string; truncated?: boolean } | null {
   const text = stripAnsi(raw);
 
   if (isEnvelope("system-reminder", text)) return null;
@@ -299,7 +299,16 @@ export function classifyUserText(
     const said = [output[1]!, output[2]!].map(printed).filter((stream) => stream !== "").join("\n");
     if (said === "") return null;
     // A note is drawn as Markdown, which would take a diff's `-` and `+` for bullets.
-    return { role: "note", text: said.includes("\n") ? fenced(said) : said };
+    // Clamp before fencing so a long multi-line output never loses its closing fence.
+    if (said.includes("\n")) {
+      const clamped = clamp(said, MAX_TEXT_CHARS);
+      const formatted = fenced(clamped.text);
+      if (clamped.truncated || formatted.length > MAX_TEXT_CHARS) {
+        return { role: "note", text: formatted, truncated: clamped.truncated ?? false };
+      }
+      return { role: "note", text: formatted };
+    }
+    return { role: "note", text: said };
   }
 
   if (isEnvelope("task-notification", text)) {
@@ -370,9 +379,13 @@ function localCommandContent(row: RawRow): string | null {
  * back to a session that sat idle (2.1.34x). Its own tail, "(turn off recaps in /config)", is a hint for the
  * terminal and is cut. Null for any other row, and for an empty one.
  */
+const RECAP_HINT = "(turn off recaps in /config)";
+
 function awaySummary(row: RawRow): string | null {
   if (row.subtype !== "away_summary" || typeof row.content !== "string") return null;
-  const text = stripAnsi(row.content).replace(/\s*\(turn off recaps in \/config\)\s*$/, "").trim();
+  let text = stripAnsi(row.content).trimEnd();
+  if (text.endsWith(RECAP_HINT)) text = text.slice(0, -RECAP_HINT.length);
+  text = text.trim();
   return text === "" ? null : text;
 }
 
@@ -1396,7 +1409,7 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
       if (row.isSidechain === true && !opts.includeSidechains) return NO_CHANGE;
       const at = typeof row.timestamp === "string" ? row.timestamp : "";
       const id = typeof row.uuid === "string" ? row.uuid : "";
-      entries.push({ uuid: id, ts: at, role: "assistant", parts: [{ kind: "text", text: recap, recap: true }] });
+      entries.push({ uuid: id, ts: at, role: "assistant", parts: [{ kind: "text", ...clamp(recap, MAX_TEXT_CHARS), recap: true }] });
       return reduction(entries, changed);
     }
     const systemCommand = type === "system" ? localCommandContent(row) : null;
@@ -1450,7 +1463,11 @@ export function createClaudeReducer(opts: { includeSidechains?: boolean } = {}):
         const classified = classifyUserText(content);
         if (classified === null) return NO_CHANGE;
         if (classified.role === "note") roleOverride = "note";
-        parts.push({ kind: "text", ...clamp(classified.text, MAX_TEXT_CHARS) });
+        // Only notes explicitly clamped before formatting may keep a fence beyond the limit.
+        const bounded = classified.truncated === undefined
+          ? clamp(classified.text, MAX_TEXT_CHARS)
+          : { text: classified.text, truncated: classified.truncated };
+        parts.push({ kind: "text", ...bounded });
       }
     } else if (Array.isArray(content)) {
       for (const b of content) {

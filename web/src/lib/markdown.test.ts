@@ -251,6 +251,18 @@ describe("parseMarkdown", () => {
     }
   });
 
+  it("a fence indented four columns deeper is a line of the block, and one in a nested list closes its own", () => {
+    expect(parseMarkdown("````\n    ````\nlast\n````\nafter")).toEqual([
+      { kind: "code", lang: "", text: "    ````\nlast" },
+      expect.objectContaining({ kind: "paragraph" }),
+    ]);
+    // Eight spaces, and a tab closed by five spaces: the same column, give or take one.
+    for (const [open, close] of [["        ", "        "], ["\t", "     "]] as const) {
+      const blocks = parseMarkdown(`- a\n    - b\n\n${open}\`\`\`sh\n${open}ls\n${close}\`\`\`\n\nafter`);
+      expect(blocks.at(-1)).toEqual({ kind: "paragraph", spans: [text("after")] });
+    }
+  });
+
   it("an unterminated fence still yields a code block rather than eating the rest as prose", () => {
     expect(parseMarkdown("```\nno closing fence")).toEqual([
       { kind: "code", lang: "", text: "no closing fence" },
