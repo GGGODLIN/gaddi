@@ -152,4 +152,36 @@ describe("Add to it and Replace over a draft whose cursor is not at its end (iss
       }
     }
   });
+
+  // The box still shows its draft under this one, so only the dialog's own rows tell.
+  test("a dialog that opens over the box as the probe is taken out: no text, no clear, no Enter", async () => {
+    for (const mode of ["replace", "append"] as const) {
+      // At the end there is one probe; inside the draft there are two, and the last Backspace is the second.
+      for (const [at, lastBack] of [[DRAFT.length, 1], [7, 1], [7, 2]] as const) {
+        const pane = new CursorPane(DRAFT, at);
+        pane.over = [LIVE_ROW];
+        const write = pane.writeKeys;
+        const after: string[] = [];
+        let backs = 0;
+        let open = false;
+        pane.writeKeys = async (id, keys) => {
+          if (open) after.push(...keys);
+          const ack = await write(id, keys);
+          if (keys.includes("Backspace") && ++backs === lastBack) {
+            open = true;
+            pane.over = ["❯ 1. Yes, set it up", "  2. No, not now", "", "  Enter to confirm · Esc to cancel", ""];
+          }
+          return ack;
+        };
+        pane.afterInput = (_pane, what) => {
+          if (open) after.push(what);
+        };
+        const answer = await rig({ pane, paste: false }).send("hello there", { mode, rowsHash: OFFERED });
+        const where = `${mode}, cursor at ${String(at)}, Backspace ${String(lastBack)}`;
+        expect(after, where).toEqual([]);
+        expect(answer.receipt, where).toMatchObject({ outcome: "refused" });
+        expect(pane.box, where).toBe(DRAFT);
+      }
+    }
+  });
 });

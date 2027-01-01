@@ -2779,12 +2779,12 @@ export function withMentionEnd(request: SendRequest, match: PaneProfileMatch | n
 }
 
 /**
- * A send whose whole text is a key of the harness in an empty box (the profile's `keyTexts`): the same request with
+ * A send or a Replace whose whole text is a key of the harness in an empty box (the profile's `keyTexts`): the same request with
  * one space after it, so the harness reads text. The space is never compared (white space is not) and the harness
  * drops it from the message. A paste would do the same, but herdr-core writes no paste.
  */
 export function withKeyText(request: SendRequest, match: PaneProfileMatch | null): SendRequest {
-  if (request.mode !== "send" || match?.profile.keyTexts?.includes(request.text.trim()) !== true) return request;
+  if ((request.mode !== "send" && request.mode !== "replace") || match?.profile.keyTexts?.includes(request.text.trim()) !== true) return request;
   return { ...request, text: `${request.text.trim()} ` };
 }
 
@@ -7542,6 +7542,8 @@ export class SendProtocol {
     const gone = (snap: Snap): Verdict => {
       if (s0.frame !== null) {
         if (snap.frame === null) return "wait";
+        // A dialog can open over the box while the probe goes out. The text or the clear comes next, on S0's word.
+        if ((modalAtBox(snap) && !modalAtBox(s0)) || framedCueGrew(s0, snap)) return "wait";
         return boxText(snap.frame) === boxText(s0.frame) ? "pass" : "wait";
       }
       return snap.plain.join("\n") === s0.plain.join("\n") ? "pass" : "wait";
