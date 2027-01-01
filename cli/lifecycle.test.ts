@@ -581,10 +581,17 @@ describe("start, on launchd", () => {
     // EIO is also how launchd reports "gui/<uid> doesn't exist" — every Mac administered purely
     // over SSH. Giving up would take a working host to NO bridge, since stop already killed the
     // unsupervised one on the way in.
+    let slept = 0;
     const h = darwin({
-      answers: [["launchctl bootstrap", { code: 5, stderr: "Bootstrap failed: 5" }]],
+      answers: [["launchctl bootstrap", { code: 5, stderr: "Bootstrap failed: 5" }], [JOB, { code: 113 }]],
     });
+    h.deps.sleep = (ms) => {
+      slept += ms;
+      return Promise.resolve();
+    };
     expect(await cmdStart(h.deps)).toBe(EXIT.OK);
+    // No job is closing there, so the wait for one costs that Mac nothing.
+    expect(slept).toBe(2_000);
     expect(h.exec.calls.filter((c) => c.startsWith("launchctl bootstrap")).length).toBe(3);
     const err = h.io.stderr.join("\n");
     expect(err).toContain("warn: launchctl bootstrap failed after 3 attempts");

@@ -2,7 +2,7 @@ import { join } from "node:path";
 
 import { installRootOf } from "../bridge/install-lock-file.ts";
 import { bridgeRunsBehind, installedFilesVersion } from "./bridge-behind.ts";
-import type { Host } from "../bridge/host.ts";
+import { type Host, macAppExecutable, macAppInfo } from "../bridge/host.ts";
 import { storedInstanceValue } from "../bridge/instance-name.ts";
 import {
   systemdUserSession as probeSystemdUser,
@@ -429,11 +429,12 @@ export function writeUnit(deps: LifecycleDeps): boolean {
 
 export function writeAgent(deps: LifecycleDeps): boolean {
   if (!requireBinary(deps)) return false;
+  const signedApp = deps.files.exists(macAppInfo(deps.ctx.root));
   const spec = serviceSpec(deps.ctx, resolveTailscaleHosts(deps), deps.host);
   deps.files.mkdirp(deps.ctx.configDir);
   deps.files.write(
     agentFilePath(deps.ctx.home, deps.ctx.instance),
-    launchAgentPlist(spec),
+    launchAgentPlist(spec, signedApp ? macAppExecutable(deps.ctx.root) : null),
     AGENT_FILE_MODE,
   );
   return true;
@@ -559,6 +560,15 @@ function launchdJobPid(deps: LifecycleDeps, target: string): string | undefined 
   return /^[ \t]*pid = (\d+)/m.exec(r.stdout)?.[1];
 }
 
+/** How many seconds `start` waits for a booted-out job to leave launchd: three times its own 5 s SIGKILL. */
+const LAUNCHD_DRAIN_READS = 15;
+
+/** Does launchd still hold `target`, running or on its way out? */
+function launchdHoldsJob(deps: LifecycleDeps, target: string): boolean {
+  const r = deps.exec.capture("launchctl", ["print", target]);
+  return r.found && r.code === 0;
+}
+
 /**
  * After a successful `bootstrap`: start the job, then check that a process came up. `bootstrap`
  * loads the job and `RunAtLoad` should start it, but on macOS 26 a fresh install was seen loaded
@@ -608,10 +618,21 @@ async function startLaunchd(deps: LifecycleDeps): Promise<number> {
   // exits — bootstrapping into that window fails with "Bootstrap failed: 5: Input/output error",
   // which would end `start` with the bridge DOWN: the outage this branch exists to remove, on the
   // path (`restart`, and so `update`) an operator hits most. Retry across the window.
+  //
+  // A bridge that does not answer SIGTERM holds that window open until launchd's SIGKILL, 5 s after
+  // the bootout. `print` shows the old job for exactly as long, so a refusal is followed by a wait
+  // until it is gone: three attempts a second apart gave up with the old bridge still closing.
   const plist = agentFilePath(deps.ctx.home, deps.ctx.instance);
+  let drainReads = 0;
   for (let attempt = 1; attempt <= 3; attempt++) {
     const r = deps.exec.capture("launchctl", ["bootstrap", launchdDomain(uid), plist]);
     if (r.found && r.code === 0) return confirmLaunchdJob(deps, target);
+    let waited = false;
+    while (drainReads < LAUNCHD_DRAIN_READS && launchdHoldsJob(deps, target)) {
+      drainReads++;
+      waited = true;
+      await deps.sleep(1000);
+    }
     if (attempt === 3) {
       // Out of retries. The likeliest cause is not a race at all: `gui/<uid>` exists only with a
       // console session, so a Mac administered purely over SSH has no domain to bootstrap into and
@@ -624,7 +645,7 @@ async function startLaunchd(deps: LifecycleDeps): Promise<number> {
       deps.io.err("      once and re-run start to get login-start and restart-on-failure.");
       return startUnsupervised(deps);
     }
-    await deps.sleep(1000);
+    if (!waited) await deps.sleep(1000);
   }
   /* c8 ignore next */
   return EXIT.FAIL;

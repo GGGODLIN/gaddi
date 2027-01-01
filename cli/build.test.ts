@@ -403,6 +403,43 @@ describe("build: the ordered steps", () => {
     expect(sign).toBeLessThan(all.findIndex((call) => call.includes("bun run build -- --outDir dist-staging")));
   });
 
+  const APP = `${ROOT}/bin/Collie.app`;
+  const OLD_APP = { [APP]: "", [`${APP}/Contents/Info.plist`]: "OLD", [`${APP}/Contents/MacOS/collie`]: "OLD" };
+
+  test("macOS, signed: the new app takes the old one's place after the binary swap", () => {
+    const h = harness({ env: { COLLIE_CODESIGN_IDENTITY: "X" }, files: OLD_APP });
+    h.deps.host = hostFor("darwin");
+    expect(cmdBuild(h.deps)).toBe(EXIT.OK);
+    const at = (op: string): number => h.files.ops.lastIndexOf(posix(op));
+    expect(at(`mv ${BINARY_NEW} ${BINARY}`)).toBeGreaterThan(-1);
+    expect(at(`mv ${BINARY_NEW} ${BINARY}`)).toBeLessThan(at(`rm -rf ${APP}`));
+    expect(at(`rm -rf ${APP}`)).toBeLessThan(at(`mv ${APP}.new ${APP}`));
+    expect(h.files.read(`${APP}/Contents/Info.plist`)).toContain("com.gggodlin.gaddi.collie");
+  });
+
+  test("macOS, not signed: a LaunchAgent written for an earlier app still finds the new binary there", () => {
+    const h = harness({ files: { ...OLD_APP, [BINARY_NEW]: "NEW" } });
+    h.deps.host = hostFor("darwin");
+    expect(cmdBuild(h.deps)).toBe(EXIT.OK);
+    expect(h.files.read(`${APP}/Contents/MacOS/collie`)).toBe(h.files.read(BINARY));
+    expect(h.files.read(`${APP}/Contents/MacOS/collie`)).not.toBe("OLD");
+    // No Info.plist, so the next start names bin/collie again.
+    expect(h.files.exists(`${APP}/Contents/Info.plist`)).toBe(false);
+  });
+
+  test("macOS, never signed: no app appears", () => {
+    const h = harness();
+    h.deps.host = hostFor("darwin");
+    expect(cmdBuild(h.deps)).toBe(EXIT.OK);
+    expect(h.files.ops.join("\n")).not.toContain("Collie.app");
+  });
+
+  test("off macOS a folder of that name is not touched", () => {
+    const h = harness({ files: OLD_APP });
+    expect(cmdBuild(h.deps)).toBe(EXIT.OK);
+    expect(h.files.read(`${APP}/Contents/MacOS/collie`)).toBe("OLD");
+  });
+
   test("Windows: the swap renames the `.exe` Bun wrote onto the live `.exe`", () => {
     // `bun build --compile --outfile bin/collie.new` writes `bin/collie.new.exe` on Windows. Renaming
     // the bare name died with ENOENT after the web bundle had already built, so neither swap landed.

@@ -1,7 +1,7 @@
 import { basename, dirname, join, resolve } from "node:path";
 
-import { collieBinary, HOST, type Host } from "../bridge/host.ts";
-import { signLocalBinary } from "./codesign.ts";
+import { collieBinary, HOST, type Host, macAppBundle, macAppExecutable } from "../bridge/host.ts";
+import { macAppStaging, signLocalBuild, type SignOutcome } from "./codesign.ts";
 import type { CliContext } from "./context.ts";
 import { EXIT, type Io } from "./io.ts";
 import type { EnvOverride, Exec, Files } from "./sys.ts";
@@ -123,6 +123,28 @@ export function swapBinary(
     throw err;
   }
   tryRemove(files, aside);
+}
+
+/**
+ * Bring `bin/Collie.app` (`cli/codesign.ts`) to the binary that was just swapped in. A signed build
+ * puts its new app there. Any other build that finds an app leaves a stand-in, the new binary under
+ * the app executable's name and nothing else: a LaunchAgent written for the app names that file, and
+ * launchd does not fall back to `bin/collie` when it is gone. The next `start` sees no `Info.plist`
+ * and names `bin/collie` again. Runs after the binary swap, and only on macOS.
+ */
+function swapMacApp(files: Files, root: string, host: Host, outcome: SignOutcome): void {
+  if (host.platform !== "darwin") return;
+  const app = macAppBundle(root);
+  const staging = macAppStaging(root);
+  if (outcome !== "signed") {
+    if (!files.exists(app)) return;
+    files.removeTree(staging);
+    const executable = macAppExecutable(root).replace(app, staging);
+    files.mkdirp(dirname(executable));
+    files.link(collieBinary(root, host), executable);
+  }
+  files.removeTree(app);
+  files.rename(staging, app);
 }
 
 /** The pauses between the tries of one Windows rename: five tries in about four seconds. */
@@ -385,6 +407,7 @@ export function compileCliToLive(
   try {
     const live = collieBinary(paths.root, deps.host);
     swapBinary(deps.files, compiledPath(output, deps.host), live, deps.host);
+    swapMacApp(deps.files, paths.root, deps.host ?? HOST, "unset");
   } catch (err) {
     deps.io.err(`error: could not publish the compiled collie binary (${String(err)})`);
     cleanOwnedDirectory(deps, staging, "CLI output staging directory");
@@ -460,8 +483,14 @@ export function cmdBuild(deps: BuildDeps): number {
     deps.files.remove(binaryWritten);
     return EXIT.FAIL;
   }
-  // Fork-only (FORK.md "A local macOS build signs bin/collie with the operator's identity").
-  signLocalBinary(binaryWritten, deps.ctx.env, deps.host ?? HOST, deps.exec, (line) => deps.io.err(line));
+  // Fork-only (FORK.md "A local macOS build signs Collie with the operator's identity, as an app").
+  const signed = signLocalBuild(root, binaryWritten, {
+    env: deps.ctx.env,
+    host: deps.host ?? HOST,
+    exec: deps.exec,
+    files: deps.files,
+    warn: (line) => deps.io.err(line),
+  });
 
   // 5. The web bundle, into staging. Always a production bundle: Vite takes NODE_ENV from the
   // environment, and a shell that exports NODE_ENV=development (a common dotfile line) got React's
@@ -480,11 +509,13 @@ export function cmdBuild(deps: BuildDeps): number {
     // Neither artifact has been swapped in: `web/dist` is exactly what it was, and the running
     // binary is still the one that started this build.
     deps.files.remove(binaryWritten);
+    if (signed === "signed") deps.files.removeTree(macAppStaging(root));
     return EXIT.FAIL;
   }
 
   // 6. The swaps, last. The binary first because it is the smaller window, then the served bundle.
   swapBinary(deps.files, binaryWritten, collieBinary(root, deps.host), deps.host);
+  swapMacApp(deps.files, root, deps.host ?? HOST, signed);
   deps.files.removeTree(webDist(root));
   deps.files.rename(staging, webDist(root));
   return EXIT.OK;

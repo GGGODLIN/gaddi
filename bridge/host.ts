@@ -123,6 +123,30 @@ export function collieBinary(root: string, host: Host = HOST): string {
   return host.path.join(root, "bin", binaryName(host));
 }
 
+const MAC_APP = "Collie.app";
+const MAC_APP_EXECUTABLE = "Contents/MacOS/collie";
+
+/** `<root>/bin/Collie.app`: the same binary in a signed app, made only by a signed macOS build (`cli/codesign.ts`). */
+export function macAppBundle(root: string): string {
+  return `${root}/bin/${MAC_APP}`;
+}
+
+/** The file launchd executes when the app of `root` is a signed one. */
+export function macAppExecutable(root: string): string {
+  return `${macAppBundle(root)}/${MAC_APP_EXECUTABLE}`;
+}
+
+/** Only a signed app has this file ({@link macAppBundle}); the stand-in a later unsigned build leaves does not. */
+export function macAppInfo(root: string): string {
+  return `${macAppBundle(root)}/Contents/Info.plist`;
+}
+
+/** The binary's own path under the one name the rest of Collie knows: an app's executable reads as its `bin/collie`. */
+export function plainBinaryPath(execPath: string): string {
+  const tail = `/bin/${MAC_APP}/${MAC_APP_EXECUTABLE}`;
+  return execPath.endsWith(tail) ? `${execPath.slice(0, -tail.length)}/bin/collie` : execPath;
+}
+
 // ── Where a path sits ────────────────────────────────────────────────────────
 
 /** A path cut into its root (`/`, `C:\`, `\\srv\share\`) and its folder names. */

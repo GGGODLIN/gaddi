@@ -929,9 +929,9 @@ export const CONFIG_SETTINGS: readonly ConfigSetting[] = [
     env: "COLLIE_CODESIGN_IDENTITY",
     section: "update",
     kind: "string",
-    // Fork-only (FORK.md "A local macOS build signs bin/collie with the operator's identity").
+    // Fork-only (FORK.md "A local macOS build signs Collie with the operator's identity, as an app").
     default: "",
-    doc: "macOS only: a code-signing certificate (its SHA-1 or full name) that each local build signs the collie binary with, so macOS keeps folder permissions across updates. Empty leaves the binary ad-hoc signed.",
+    doc: "macOS only: a code-signing certificate (its SHA-1 or full name) that each local build signs Collie with. The service then runs as a signed app, and macOS keeps its folder permissions across updates. Empty leaves the binary ad-hoc signed and makes no app.",
   },
   {
     key: "update_health_timeout_ms",

@@ -30,6 +30,12 @@ function resolve(opts: {
 }
 
 describe("resolvePluginRoot", () => {
+  test("compiled, run from the signed macOS app: the checkout that holds the app", () => {
+    expect(
+      resolve({ execPath: `${CHECKOUT}/bin/Collie.app/Contents/MacOS/collie`, source: "/$bunfs/root/collie", present: [MARKER] }),
+    ).toBe(CHECKOUT);
+  });
+
   test("source mode: the module's own directory's parent", () => {
     expect(
       resolve({
